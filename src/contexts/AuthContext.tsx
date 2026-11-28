@@ -4,8 +4,6 @@ import type { AuthProviderType, AuthRuntimeConfig, AuthUser } from '../types/con
 import { getSupabaseClient } from '../lib/supabase';
 import {
   fetchAuthConfig,
-  loginLocal,
-  registerLocal,
   setAuthTokenProvider,
 } from '../services/api';
 
@@ -23,6 +21,7 @@ interface AuthContextValue {
   configError: string | null;
   authUrlError: string | null;
   initializing: boolean;
+  retryConfig: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<SignUpResult>;
   resendConfirmation: (email: string) => Promise<void>;
@@ -266,10 +265,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const result = await loginLocal(email.trim(), password);
-      tokenRef.current = result.token;
-      setToken(result.token);
-      setUser(result.user);
+      throw new Error(
+        'Autenticador Supabase não configurado neste servidor. Configure SUPABASE_URL e SUPABASE_ANON_KEY nas variáveis de ambiente e recarregue.'
+      );
     },
     [syncRuntimeConfig]
   );
@@ -324,12 +322,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      const result = await registerLocal(name.trim(), email.trim(), password);
-      tokenRef.current = result.token;
-      setToken(result.token);
-      setUser(result.user);
-      setConfig((prev) => ({ ...prev, hasLocalUsers: true }));
-      return { needsEmailConfirmation: false };
+      throw new Error(
+        'Autenticador Supabase não configurado neste servidor. Configure SUPABASE_URL e SUPABASE_ANON_KEY nas variáveis de ambiente para criar contas no Supabase.'
+      );
     },
     [syncRuntimeConfig]
   );
@@ -419,6 +414,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [config.provider, config.supabaseUrl]);
 
+  const retryConfig = useCallback(async () => {
+    try {
+      await syncRuntimeConfig();
+    } catch {
+      // Error recorded in configError state
+    }
+  }, [syncRuntimeConfig]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -429,6 +432,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       configError,
       authUrlError,
       initializing,
+      retryConfig,
       signIn,
       signUp,
       resendConfirmation,
@@ -444,6 +448,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       configError,
       authUrlError,
       initializing,
+      retryConfig,
       signIn,
       signUp,
       resendConfirmation,

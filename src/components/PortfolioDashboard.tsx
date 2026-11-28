@@ -4,6 +4,7 @@ import {
   ArrowRight,
   BarChart2,
   CheckCircle2,
+  Download,
   FileText,
   Loader2,
   Minus,
@@ -34,6 +35,7 @@ import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts
 import { ObraBudgetRechartsCard } from './ObraBudgetRechartsCard';
 import { PortfolioKpiSection } from './PortfolioKpiSection';
 import { exportConsolidatedReportToPdf } from '../utils/pdfReport';
+import { formatBackupByteSize, type ExportBackupResult } from '../utils/backupExport';
 
 interface PortfolioDashboardProps {
   obras: Obra[];
@@ -47,6 +49,7 @@ interface PortfolioDashboardProps {
   onViewLedger: () => void;
   onViewReports: () => void;
   onOpenSettings?: () => void;
+  onExportBackupJson?: () => ExportBackupResult;
 }
 
 type ResultFilter = 'todas' | 'lucro' | 'prejuizo';
@@ -66,6 +69,7 @@ export function PortfolioDashboard({
   onViewLedger,
   onViewReports,
   onOpenSettings,
+  onExportBackupJson,
 }: PortfolioDashboardProps) {
   // Multi-obra global dashboard scope
   const [scopeObraId, setScopeObraId] = useState<string>('todas');
@@ -82,6 +86,7 @@ export function PortfolioDashboard({
   const [showAllEntries, setShowAllEntries] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [backupNotice, setBackupNotice] = useState('');
 
   const costCurveChartRef = useRef<HTMLDivElement>(null);
   const billingChartRef = useRef<HTMLDivElement>(null);
@@ -350,6 +355,33 @@ export function PortfolioDashboard({
               Relatórios Gerenciais
             </button>
 
+            {onExportBackupJson && (
+              <button
+                type="button"
+                data-testid="portfolio-export-json-btn"
+                onClick={() => {
+                  setPdfError('');
+                  setBackupNotice('');
+                  try {
+                    const result = onExportBackupJson();
+                    setBackupNotice(
+                      `Backup "${result.filename}" exportado (${formatBackupByteSize(result.byteSize)}).`
+                    );
+                  } catch (err) {
+                    setPdfError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Não foi possível exportar o backup JSON.'
+                    );
+                  }
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5 text-slate-500" />
+                Backup JSON
+              </button>
+            )}
+
             {hasObras && (
               <button
                 type="button"
@@ -518,6 +550,22 @@ export function PortfolioDashboard({
             <button
               type="button"
               onClick={() => setPdfError('')}
+              className="font-medium underline shrink-0"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
+        {backupNotice && (
+          <div
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800 flex items-center justify-between gap-2"
+          >
+            <span>{backupNotice}</span>
+            <button
+              type="button"
+              onClick={() => setBackupNotice('')}
               className="font-medium underline shrink-0"
             >
               Fechar

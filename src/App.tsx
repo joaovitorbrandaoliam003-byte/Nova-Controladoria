@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart2,
   Building2,
+  Download,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
@@ -50,6 +51,7 @@ import {
   removeSavedCustomCategory,
   renameSavedCustomCategory,
 } from './utils/customCategories';
+import { exportSystemBackupToJson } from './utils/backup';
 import {
   ConfirmModal,
   CostCenterModal,
@@ -74,6 +76,7 @@ export default function App() {
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [savedCustomCategories, setSavedCustomCategories] = useState<string[]>([]);
+  const [sidebarBackupFeedback, setSidebarBackupFeedback] = useState('');
 
   // Modal states
   const [obraModalOpen, setObraModalOpen] = useState(false);
@@ -541,6 +544,36 @@ export default function App() {
 
         <button
           type="button"
+          data-testid="sidebar-backup-json-btn"
+          onClick={() => {
+            try {
+              exportSystemBackupToJson({
+                obras,
+                customCategories: mergedCustomCategories,
+                user,
+              });
+              setSidebarBackupFeedback('Backup JSON baixado.');
+              window.setTimeout(() => setSidebarBackupFeedback(''), 4000);
+            } catch (err) {
+              setActionError(
+                err instanceof Error
+                  ? err.message
+                  : 'Não foi possível exportar o backup JSON.'
+              );
+            }
+          }}
+          className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Exportar Backup (JSON)
+        </button>
+
+        {sidebarBackupFeedback && (
+          <p className="px-3 text-[11px] text-emerald-400">{sidebarBackupFeedback}</p>
+        )}
+
+        <button
+          type="button"
           onClick={() => {
             setMobileMenuOpen(false);
             void signOut();
@@ -773,6 +806,7 @@ export default function App() {
               ) : route.view === 'settings' ? (
                 <SettingsView
                   obras={obras}
+                  user={user}
                   savedCustomCategories={savedCustomCategories}
                   mergedCustomCategories={mergedCustomCategories}
                   onAddCustomCategory={handleAddCustomCategory}

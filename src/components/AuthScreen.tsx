@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, Lock, Mail, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 type AuthMode = 'login' | 'register' | 'reset';
@@ -8,13 +8,16 @@ export function AuthScreen() {
   const {
     provider,
     supabaseHost,
+    missingEnv,
     configError,
     authUrlError,
+    retryConfig,
     signIn,
     signUp,
     resendConfirmation,
     resetPassword,
   } = useAuth();
+  const [retryingConfig, setRetryingConfig] = useState(false);
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -142,8 +145,27 @@ export function AuthScreen() {
     }
   };
 
+  const isSupabaseReady = provider === 'supabase' && !configError;
+
+  const missingVarNames = [
+    ...(missingEnv?.url !== false ? ['SUPABASE_URL'] : []),
+    ...(missingEnv?.key !== false ? ['SUPABASE_ANON_KEY'] : []),
+  ];
+
+  const handleRetryConfig = async () => {
+    setRetryingConfig(true);
+    try {
+      await retryConfig();
+    } finally {
+      setRetryingConfig(false);
+    }
+  };
+
   const isUnconfirmedEmailError =
     provider === 'supabase' && error.toLowerCase().includes('ainda não foi confirmado');
+
+  const isInvalidCredentialsError =
+    provider === 'supabase' && error.toLowerCase().includes('e-mail ou senha inválidos');
 
   const titleText =
     mode === 'login'
@@ -212,11 +234,16 @@ export function AuthScreen() {
         </div>
 
         <div className="hidden lg:flex mt-10 items-center gap-2.5 text-xs text-slate-400">
-          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+          <ShieldCheck
+            className={`h-4 w-4 shrink-0 ${
+              provider === 'supabase' ? 'text-emerald-400' : 'text-amber-400'
+            }`}
+            aria-hidden="true"
+          />
           <span>
             {provider === 'supabase'
               ? `Autenticador Supabase ativo${supabaseHost ? ` (${supabaseHost})` : ''}.`
-              : 'Acesso protegido por autenticação de sessão criptografada.'}
+              : 'Autenticador Supabase aguardando variáveis de ambiente neste servidor.'}
           </span>
         </div>
       </aside>
@@ -266,6 +293,43 @@ export function AuthScreen() {
             <p className="mt-1.5 text-sm text-slate-500">{subtitleText}</p>
           </div>
 
+          {!isSupabaseReady && (
+            <div
+              role="alert"
+              data-testid="supabase-missing-env-alert"
+              className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-2.5 leading-relaxed"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-amber-950">
+                    Autenticador Supabase não configurado neste servidor
+                  </p>
+                  <p className="text-amber-900">
+                    Este ambiente não recebeu{' '}
+                    <span className="font-mono font-semibold">
+                      {missingVarNames.join(' e ')}
+                    </span>
+                    . O acesso por conta local está desativado para garantir autenticação exclusiva pelo Supabase.
+                  </p>
+                  <p className="text-amber-800">
+                    Adicione as variáveis nos <strong>Secrets do AI Studio</strong> (ou em{' '}
+                    <strong>Environment Variables</strong> na Vercel, seguido de Redeploy) e tente novamente.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={retryingConfig}
+                onClick={() => void handleRetryConfig()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${retryingConfig ? 'animate-spin' : ''}`} />
+                {retryingConfig ? 'Verificando...' : 'Verificar configuração novamente'}
+              </button>
+            </div>
+          )}
+
           <form key={mode} onSubmit={handleSubmit} className="mt-6 space-y-4 tab-panel-enter">
             {error && (
               <div
@@ -282,6 +346,24 @@ export function AuthScreen() {
                   >
                     Reenviar e-mail de confirmação
                   </button>
+                )}
+                {isInvalidCredentialsError && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('register')}
+                      className="inline-flex h-8 items-center rounded-md bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 transition-colors"
+                    >
+                      Criar conta neste projeto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('reset')}
+                      className="inline-flex h-8 items-center rounded-md border border-rose-300 bg-white px-3 text-xs font-semibold text-rose-900 hover:bg-rose-100 transition-colors"
+                    >
+                      Redefinir senha
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -429,8 +511,8 @@ export function AuthScreen() {
 
             <button
               type="submit"
-              disabled={submitting}
-              className="h-11 w-full rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 transition-colors"
+              disabled={submitting || !isSupabaseReady}
+              className="h-11 w-full rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
             >
               {submitting
                 ? mode === 'register'

@@ -825,92 +825,30 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', (_req, res) => {
     if (getSupabaseServerConfig()) {
       res.status(400).json({
         error: 'O cadastro está configurado exclusivamente via autenticador Supabase.',
       });
       return;
     }
-    const body = req.body ?? {};
-    const name = cleanText(body.name, 100);
-    const email = cleanText(body.email, 160).toLowerCase();
-    const password = typeof body.password === 'string' ? body.password : '';
-
-    if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      res.status(400).json({ error: 'Informe nome completo e e-mail válido.' });
-      return;
-    }
-    if (password.length < 6) {
-      res.status(400).json({ error: 'A senha deve conter no mínimo 6 caracteres.' });
-      return;
-    }
-
-    const db = ensureDb();
-    const users = db.users ?? [];
-    if (users.some((u) => u.email === email)) {
-      res.status(409).json({ error: 'Já existe uma conta cadastrada com este e-mail.' });
-      return;
-    }
-
-    const { hash, salt } = hashPassword(password);
-    const created: StoredUser = {
-      id: `usr-${crypto.randomUUID().slice(0, 10)}`,
-      name,
-      email,
-      passwordHash: hash,
-      passwordSalt: salt,
-      createdAt: new Date().toISOString(),
-    };
-    users.push(created);
-    db.users = users;
-    saveDb(db);
-
-    const authUser: AuthUser = {
-      id: created.id,
-      email: created.email,
-      name: created.name,
-      provider: 'local',
-    };
-    const token = signSessionToken(authUser);
-    res.status(201).json({ token, user: authUser });
+    res.status(503).json({
+      error:
+        'Autenticador Supabase não configurado neste servidor. Defina as variáveis SUPABASE_URL e SUPABASE_ANON_KEY no ambiente (Secrets, Vercel ou .env) e reinicie o deploy.',
+    });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', (_req, res) => {
     if (getSupabaseServerConfig()) {
       res.status(400).json({
         error: 'O login está configurado exclusivamente via autenticador Supabase.',
       });
       return;
     }
-    const body = req.body ?? {};
-    const email = cleanText(body.email, 160).toLowerCase();
-    const password = typeof body.password === 'string' ? body.password : '';
-
-    if (!email || !password) {
-      res.status(400).json({ error: 'Informe e-mail e senha para entrar.' });
-      return;
-    }
-
-    const db = ensureDb();
-    const users = db.users ?? [];
-    const found = users.find((u) => u.email === email);
-    if (!found || !verifyPassword(password, found.passwordHash, found.passwordSalt)) {
-      res.status(401).json({
-        error:
-          'E-mail ou senha inválidos no autenticador local (variáveis do Supabase não configuradas neste servidor).',
-      });
-      return;
-    }
-
-    const authUser: AuthUser = {
-      id: found.id,
-      email: found.email,
-      name: found.name,
-      provider: 'local',
-    };
-    const token = signSessionToken(authUser);
-    res.json({ token, user: authUser });
+    res.status(503).json({
+      error:
+        'Autenticador Supabase não configurado neste servidor. Defina as variáveis SUPABASE_URL e SUPABASE_ANON_KEY no ambiente (Secrets, Vercel ou .env) e reinicie o deploy.',
+    });
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
