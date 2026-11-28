@@ -1,0 +1,8 @@
+{
+  "name": "Gestsão de Obra",
+  "description": "Sistema de controle e controladoria financeira de obras com gestão de centros de custo, orçamento previsto vs. realizado e apuração de lucro ou prejuízo por obra.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

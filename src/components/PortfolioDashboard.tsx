@@ -1,0 +1,1336 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BarChart2,
+  CheckCircle2,
+  FileText,
+  Loader2,
+  Minus,
+  Plus,
+  Search,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import type { Lancamento, LancamentoType, Obra, ObraStatus } from '../types/construction';
+import {
+  computeCategoryBreakdown,
+  computeExpenseReport,
+  computeMonthlyBillingSeries,
+  computeObraSummary,
+  computePortfolioCostTimeline,
+  computePortfolioKpiMetrics,
+  computePortfolioSummary,
+  formatCompactCurrency,
+  formatCurrency,
+  formatDateBR,
+  formatPercent,
+  formatQuantity,
+  formatSignedCurrency,
+  getCriticalCostCenters,
+} from '../utils/finance';
+import { CostEvolutionChart } from './CostEvolutionChart';
+import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
+import { ObraBudgetRechartsCard } from './ObraBudgetRechartsCard';
+import { PortfolioKpiSection } from './PortfolioKpiSection';
+import { exportConsolidatedReportToPdf } from '../utils/pdfReport';
+
+interface PortfolioDashboardProps {
+  obras: Obra[];
+  customCategories?: string[];
+  onSelectObra: (obraId: string) => void;
+  onNewObra: () => void;
+  onNewEntry: (obraId?: string) => void;
+  onNewPlannedCost: (obraId?: string) => void;
+  onNewMeasurement: () => void;
+  onToggleEntryStatus?: (obraId: string, entry: Lancamento) => Promise<void>;
+  onViewLedger: () => void;
+  onViewReports: () => void;
+  onOpenSettings?: () => void;
+}
+
+type ResultFilter = 'todas' | 'lucro' | 'prejuizo';
+type SortOption = 'impacto' | 'lucro_desc' | 'nome_asc';
+type LedgerTab = 'todos' | LancamentoType;
+type BottomPanelTab = 'discriminados' | 'fornecedores';
+
+export function PortfolioDashboard({
+  obras,
+  customCategories = [],
+  onSelectObra,
+  onNewObra,
+  onNewEntry,
+  onNewPlannedCost,
+  onNewMeasurement,
+  onToggleEntryStatus,
+  onViewLedger,
+  onViewReports,
+  onOpenSettings,
+}: PortfolioDashboardProps) {
+  // Multi-obra global dashboard scope
+  const [scopeObraId, setScopeObraId] = useState<string>('todas');
+  const [scopeStatus, setScopeStatus] = useState<'todos' | ObraStatus>('todos');
+
+  // Table & Ledger controls
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<ResultFilter>('todas');
+  const [sortBy, setSortBy] = useState<SortOption>('impacto');
+
+  const [bottomTab, setBottomTab] = useState<BottomPanelTab>('discriminados');
+  const [ledgerType, setLedgerType] = useState<LedgerTab>('todos');
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [showAllEntries, setShowAllEntries] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+
+  const costCurveChartRef = useRef<HTMLDivElement>(null);
+  const billingChartRef = useRef<HTMLDivElement>(null);
+  const rechartsComparisonRef = useRef<HTMLDivElement>(null);
+  const categoryChartRef = useRef<HTMLDivElement>(null);
+
+  // Scoped obras driving ALL dashboard KPIs, charts, alerts, and tables
+  const scopedObras = useMemo(() => {
+    return obras.filter((obra) => {
+      if (scopeObraId !== 'todas' && obra.id !== scopeObraId) return false;
+      if (scopeStatus !== 'todos' && obra.status !== scopeStatus) return false;
+      return true;
+    });
+  }, [obras, scopeObraId, scopeStatus]);
+
+  const effectiveScopeObras = useMemo(
+    () => (scopedObras.length > 0 || scopeObraId !== 'todas' || scopeStatus !== 'todos' ? scopedObras : obras),
+    [scopedObras, obras, scopeObraId, scopeStatus]
+  );
+
+  const portfolio = useMemo(
+    () => computePortfolioSummary(effectiveScopeObras),
+    [effectiveScopeObras]
+  );
+
+  const portfolioKpis = useMemo(
+    () => computePortfolioKpiMetrics(effectiveScopeObras),
+    [effectiveScopeObras]
+  );
+
+  const executiveReport = useMemo(
+    () => computeExpenseReport(effectiveScopeObras, {}),
+    [effectiveScopeObras]
+  );
+
+  const obrasWithSummaries = useMemo(
+    () =>
+      effectiveScopeObras.map((obra) => ({
+        obra,
+        summary: computeObraSummary(obra),
+      })),
+    [effectiveScopeObras]
+  );
+
+  const portfolioTimeline = useMemo(
+    () => computePortfolioCostTimeline(effectiveScopeObras),
+    [effectiveScopeObras]
+  );
+
+  const criticalAlerts = useMemo(
+    () => getCriticalCostCenters(effectiveScopeObras),
+    [effectiveScopeObras]
+  );
+
+  const categoryBreakdown = useMemo(
+    () => computeCategoryBreakdown(effectiveScopeObras, customCategories),
+    [effectiveScopeObras, customCategories]
+  );
+
+  const billingSeries = useMemo(
+    () => computeMonthlyBillingSeries(effectiveScopeObras),
+    [effectiveScopeObras]
+  );
+
+  const portfolioMetaStats = useMemo(() => {
+    const estouradosTotal = criticalAlerts.filter((a) => a.situacao === 'estourado').length;
+    const atencaoTotal = criticalAlerts.filter((a) => a.situacao === 'atencao').length;
+    const pctMedido =
+      portfolio.receitaTotalContratada > 0
+        ? (portfolio.receitaTotalMedida / portfolio.receitaTotalContratada) * 100
+        : 0;
+    const pctExecutado =
+      portfolio.custoTotalPrevisto > 0
+        ? (portfolio.custoTotalRealizado / portfolio.custoTotalPrevisto) * 100
+        : 0;
+
+    return {
+      estouradosTotal,
+      atencaoTotal,
+      pctMedido,
+      pctExecutado,
+    };
+  }, [criticalAlerts, portfolio]);
+
+  const allLedgerEntries = useMemo(() => {
+    return effectiveScopeObras
+      .flatMap((obra) => {
+        const ccMap = new Map(obra.costCenters.map((cc) => [cc.id, cc]));
+        return obra.lancamentos.map((entry) => {
+          const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : undefined;
+          return {
+            obraId: obra.id,
+            obraCode: obra.code,
+            obraName: obra.name,
+            ccCode: cc?.code ?? (entry.type === 'receita' ? 'REC' : 'CC-01'),
+            ccName:
+              cc?.name ??
+              (entry.type === 'receita' ? 'Receita / Medição' : 'Centro de Custo'),
+            categoryLabel:
+              entry.type === 'receita'
+                ? 'Receita / Medição'
+                : entry.costCategory || cc?.category || 'Geral',
+            entry,
+          };
+        });
+      })
+      .sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+  }, [effectiveScopeObras]);
+
+  const filteredLedgerEntries = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    return allLedgerEntries.filter((row) => {
+      if (ledgerType !== 'todos' && row.entry.type !== ledgerType) return false;
+      if (!q) return true;
+      return (
+        row.entry.description.toLowerCase().includes(q) ||
+        row.entry.supplierOrClient.toLowerCase().includes(q) ||
+        row.entry.documentNumber.toLowerCase().includes(q) ||
+        row.categoryLabel.toLowerCase().includes(q) ||
+        row.obraName.toLowerCase().includes(q) ||
+        row.ccCode.toLowerCase().includes(q)
+      );
+    });
+  }, [allLedgerEntries, ledgerType, ledgerSearch]);
+
+  const visibleLedgerEntries = useMemo(
+    () => (showAllEntries ? filteredLedgerEntries : filteredLedgerEntries.slice(0, 12)),
+    [filteredLedgerEntries, showAllEntries]
+  );
+
+  const ledgerTotals = useMemo(() => {
+    let realizado = 0;
+    let previsto = 0;
+    let receita = 0;
+    for (const row of filteredLedgerEntries) {
+      if (row.entry.type === 'custo_realizado') realizado += row.entry.amount;
+      else if (row.entry.type === 'custo_previsto') previsto += row.entry.amount;
+      else receita += row.entry.amount;
+    }
+    return {
+      realizado: Math.round(realizado * 100) / 100,
+      previsto: Math.round(previsto * 100) / 100,
+      receita: Math.round(receita * 100) / 100,
+    };
+  }, [filteredLedgerEntries]);
+
+  const filteredObras = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = obrasWithSummaries.filter(({ obra, summary }) => {
+      if (filter === 'lucro' && summary.statusResultado !== 'lucro') return false;
+      if (filter === 'prejuizo' && summary.statusResultado !== 'prejuizo') return false;
+      if (!q) return true;
+      return (
+        obra.name.toLowerCase().includes(q) ||
+        obra.code.toLowerCase().includes(q) ||
+        obra.client.toLowerCase().includes(q) ||
+        obra.location.toLowerCase().includes(q) ||
+        obra.costCenters.some(
+          (cc) =>
+            cc.code.toLowerCase().includes(q) ||
+            cc.name.toLowerCase().includes(q)
+        )
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'lucro_desc') {
+        return b.summary.resultadoRealizado - a.summary.resultadoRealizado;
+      }
+      if (sortBy === 'nome_asc') {
+        return a.obra.name.localeCompare(b.obra.name, 'pt-BR');
+      }
+      return a.summary.desvioOrcamentario - b.summary.desvioOrcamentario;
+    });
+  }, [obrasWithSummaries, search, filter, sortBy]);
+
+  const filteredObrasTotals = useMemo(() => {
+    return filteredObras.reduce(
+      (acc, { summary }) => ({
+        contrato: acc.contrato + summary.receitaContratada,
+        medido: acc.medido + summary.receitaMedida,
+        previsto: acc.previsto + summary.totalPrevisto,
+        realizado: acc.realizado + summary.totalRealizado,
+        desvio: acc.desvio + summary.desvioOrcamentario,
+        resultado: acc.resultado + summary.resultadoRealizado,
+      }),
+      {
+        contrato: 0,
+        medido: 0,
+        previsto: 0,
+        realizado: 0,
+        desvio: 0,
+        resultado: 0,
+      }
+    );
+  }, [filteredObras]);
+
+  const supplierTotals = useMemo(() => {
+    return executiveReport.bySupplier.reduce(
+      (acc, sup) => ({
+        itens: acc.itens + sup.itensCount,
+        realizado: acc.realizado + sup.realizadoTotal,
+        pago: acc.pago + sup.pagoTotal,
+        pendente: acc.pendente + sup.pendenteTotal,
+        previsto: acc.previsto + sup.previstoTotal,
+      }),
+      { itens: 0, realizado: 0, pago: 0, pendente: 0, previsto: 0 }
+    );
+  }, [executiveReport.bySupplier]);
+
+  const hasObras = obras.length > 0;
+  const targetObraForQuickAction = scopeObraId !== 'todas' ? scopeObraId : undefined;
+
+  return (
+    <div className="space-y-8">
+      {/* Executive Dashboard Header + Multi-Obra Scope Bar */}
+      <section className="space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-950 text-balance">
+              Dashboard Geral de Controladoria
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 tabular-nums">
+              {portfolio.totalObras}{' '}
+              {portfolio.totalObras === 1 ? 'obra no painel' : 'obras no painel'}
+              <span aria-hidden="true"> · </span>
+              1 centro de custo único por obra
+              <span aria-hidden="true"> · </span>
+              <span
+                className={
+                  portfolioMetaStats.estouradosTotal > 0
+                    ? 'font-medium text-rose-700'
+                    : 'font-medium text-emerald-700'
+                }
+              >
+                {portfolioMetaStats.estouradosTotal > 0
+                  ? `${portfolioMetaStats.estouradosTotal} ${
+                      portfolioMetaStats.estouradosTotal > 1
+                        ? 'obras acima do orçado'
+                        : 'obra acima do orçado'
+                    }`
+                  : hasObras
+                  ? 'Orçamentos sob controle'
+                  : 'Pronto para lançar obras'}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {!hasObras && (
+              <button
+                type="button"
+                onClick={onNewObra}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Cadastrar Primeira Obra
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onViewReports}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 hover:border-slate-300 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
+            >
+              <BarChart2 className="h-3.5 w-3.5 text-slate-500" />
+              Relatórios Gerenciais
+            </button>
+
+            {hasObras && (
+              <button
+                type="button"
+                data-testid="portfolio-export-pdf-btn"
+                disabled={exportingPdf}
+                onClick={async () => {
+                  if (exportingPdf) return;
+                  setPdfError('');
+                  setExportingPdf(true);
+                  try {
+                    const scopeObra =
+                      scopeObraId !== 'todas'
+                        ? obras.find((o) => o.id === scopeObraId)
+                        : undefined;
+                    const scopeDesc = scopeObra
+                      ? `${scopeObra.code} - ${scopeObra.name}`
+                      : scopeStatus !== 'todos'
+                      ? `Obras (${scopeStatus})`
+                      : `Todas as Obras (${effectiveScopeObras.length})`;
+                    await exportConsolidatedReportToPdf({
+                      obras: effectiveScopeObras,
+                      customCategories,
+                      scopeLabel: scopeDesc,
+                      chartTargets: [
+                        {
+                          element: costCurveChartRef.current,
+                          title: 'Gráfico de Custos: Valor Previsto vs. Valor Gasto',
+                          subtitle: 'Curva S comparando Valor Previsto e Valor Gasto.',
+                        },
+                        {
+                          element: billingChartRef.current,
+                          title: 'Gráfico de Receita vs. Custo Mensal',
+                          subtitle: 'Receita medida comparada aos custos realizados.',
+                        },
+                        {
+                          element: rechartsComparisonRef.current,
+                          title: 'Comparativo por Obra (Recharts)',
+                          subtitle: 'Contrato, Valor Previsto, Valor Gasto e % de execução.',
+                        },
+                        {
+                          element: categoryChartRef.current,
+                          title: 'Custos por Natureza',
+                          subtitle: 'Distribuição dos custos por natureza no escopo.',
+                        },
+                      ],
+                    });
+                  } catch (err) {
+                    setPdfError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Não foi possível gerar o PDF do painel.'
+                    );
+                  } finally {
+                    setExportingPdf(false);
+                  }
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 disabled:cursor-wait transition-colors whitespace-nowrap shrink-0"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5" />
+                )}
+                {exportingPdf ? 'Gerando PDF...' : 'Exportar PDF'}
+              </button>
+            )}
+
+            <div className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => (hasObras ? onNewMeasurement() : onNewObra())}
+                title={hasObras ? 'Registrar receita / medição' : 'Cadastre uma obra primeiro'}
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Receita
+              </button>
+              <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() =>
+                  hasObras ? onNewPlannedCost(targetObraForQuickAction) : onNewObra()
+                }
+                title={hasObras ? 'Registrar custo no Valor Previsto (não altera o Valor Global do Contrato)' : 'Cadastre uma obra primeiro'}
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Valor Previsto
+              </button>
+              <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => (hasObras ? onNewEntry(targetObraForQuickAction) : onNewObra())}
+                title={hasObras ? 'Registrar custo efetivo no Valor Gasto' : 'Cadastre uma obra primeiro'}
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-blue-50 px-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Valor Gasto
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Global Dashboard Scope Filter Bar (Multi-Obra Controller) */}
+        <div className="rounded-xl surface-card px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-semibold text-slate-700">
+              Escopo:
+            </span>
+            <select
+              aria-label="Filtrar todo o dashboard por obra"
+              value={scopeObraId}
+              onChange={(e) => setScopeObraId(e.target.value)}
+              className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900 focus:border-blue-700 focus:outline-none max-w-xs"
+            >
+              <option value="todas">Todas as Obras ({obras.length})</option>
+              {obras.map((o) => {
+                const cc = o.costCenters[0];
+                return (
+                  <option key={o.id} value={o.id}>
+                    {o.code} — {o.name} {cc ? `(${cc.code})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+
+            <select
+              aria-label="Filtrar todo o dashboard por situação da obra"
+              value={scopeStatus}
+              onChange={(e) => setScopeStatus(e.target.value as 'todos' | ObraStatus)}
+              className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-blue-700 focus:outline-none"
+            >
+              <option value="todos">Todas as Situações</option>
+              <option value="Em Andamento">Em Andamento</option>
+              <option value="Planejamento">Planejamento</option>
+              <option value="Concluída">Concluída</option>
+              <option value="Pausada">Pausada</option>
+            </select>
+
+            {(scopeObraId !== 'todas' || scopeStatus !== 'todos') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeObraId('todas');
+                  setScopeStatus('todos');
+                }}
+                className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap px-1"
+              >
+                Limpar escopo
+              </button>
+            )}
+          </div>
+
+          <span className="text-xs text-slate-500 font-mono tabular-nums">
+            Exibindo {effectiveScopeObras.length} de {obras.length}{' '}
+            {obras.length === 1 ? 'obra' : 'obras'}
+          </span>
+        </div>
+
+        {pdfError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 flex items-center justify-between gap-2"
+          >
+            <span>{pdfError}</span>
+            <button
+              type="button"
+              onClick={() => setPdfError('')}
+              className="font-medium underline shrink-0"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Primary 4-Column Executive KPI Matrix + Composição & Fluxo */}
+      <PortfolioKpiSection
+        metrics={portfolioKpis}
+        onViewReports={onViewReports}
+        onViewLedger={onViewLedger}
+      />
+
+      {/* Primary Charts Row 1: Cost Curve (Previsto vs Realizado) + Revenue vs Cost Monthly */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
+        <div
+          ref={costCurveChartRef}
+          data-pdf-chart="portfolio-cost-curve"
+          className="xl:col-span-6 flex flex-col"
+        >
+          <CostEvolutionChart
+            timelineOverride={portfolioTimeline}
+            title="Gráfico de Custos: Valor Previsto vs. Valor Gasto"
+            subtitle="Curva mensal e acumulada (Curva S) comparando valor previsto e valor gasto."
+            className="flex-1"
+          />
+        </div>
+        <div
+          ref={billingChartRef}
+          data-pdf-chart="portfolio-monthly-billing"
+          className="xl:col-span-6 flex flex-col"
+        >
+          <MonthlyBillingChart
+            series={billingSeries}
+            onAddMeasurement={() => (hasObras ? onNewMeasurement() : onNewObra())}
+          />
+        </div>
+      </div>
+
+      {/* Primary Charts Row 2: Multi-Obra Comparison (Custos, Orçamento Previsto e Receita por Obra) */}
+      <div ref={rechartsComparisonRef} data-pdf-chart="portfolio-recharts-budget">
+        <ObraBudgetRechartsCard
+          obrasWithSummaries={obrasWithSummaries}
+          onSelectObra={onSelectObra}
+          onNewObra={onNewObra}
+        />
+      </div>
+
+      {/* Primary Charts Row 3: Cost Breakdown by Category + Cost Center Variance Radar */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
+        <div
+          ref={categoryChartRef}
+          data-pdf-chart="portfolio-category-breakdown"
+          className="xl:col-span-7 flex flex-col"
+        >
+          <CategoryBreakdownChart
+            items={categoryBreakdown}
+            customCategories={customCategories}
+            totalGlobalBudget={portfolio.custoTotalPrevisto}
+            onQuickAction={() =>
+              hasObras ? onNewEntry(targetObraForQuickAction) : onNewObra()
+            }
+            onOpenSettings={onOpenSettings}
+            actionLabel={hasObras ? '+ Valor Gasto' : '+ Nova Obra'}
+          />
+        </div>
+
+        <section
+          aria-label="Radar de desvios por obra e centro de custo"
+          className="xl:col-span-5 rounded-xl surface-card flex flex-col overflow-hidden"
+        >
+          <div className="flex items-start justify-between gap-2 border-b border-slate-200 px-6 py-5">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Radar de Desvios Orçamentários
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Obras e CCs estourados ou acima de 90% do previsto.
+              </p>
+            </div>
+            <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums shrink-0 mt-0.5">
+              {criticalAlerts.length}{' '}
+              {criticalAlerts.length === 1 ? 'alerta' : 'alertas'}
+            </span>
+          </div>
+
+          {criticalAlerts.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center">
+              <CheckCircle2 className="h-8 w-8 text-emerald-600 mb-2" />
+              <p className="text-sm font-semibold text-slate-900">
+                Nenhum centro de custo em risco
+              </p>
+              <p className="mt-1 text-xs text-slate-500 max-w-xs">
+                Todos os centros de custo no escopo selecionado estão abaixo de 90% do orçamento previsto.
+              </p>
+            </div>
+          ) : (
+            <div className="flex-1 divide-y divide-slate-100 overflow-y-auto max-h-[412px]">
+              {criticalAlerts.slice(0, 8).map((alert) => {
+                const isOverrun = alert.situacao === 'estourado';
+                return (
+                  <button
+                    key={`${alert.obraId}-${alert.costCenterId}`}
+                    type="button"
+                    onClick={() => onSelectObra(alert.obraId)}
+                    className="w-full text-left px-5 py-3 hover:bg-slate-50/90 transition-colors flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="font-mono text-slate-500 shrink-0">
+                          {alert.obraCode}
+                        </span>
+                        <span className="text-slate-600 truncate">
+                          {alert.obraName}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-sm font-medium text-slate-900 truncate">
+                        <span className="font-mono text-xs text-slate-500 mr-1.5">
+                          {alert.ccCode}
+                        </span>{' '}
+                        {alert.ccName}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                        <span className="whitespace-nowrap">
+                          Prev: {formatCompactCurrency(alert.previsto)}
+                        </span>
+                        <span className="whitespace-nowrap">
+                          Real: {formatCompactCurrency(alert.realizado)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap ${
+                          isOverrun ? 'text-rose-700' : 'text-amber-700'
+                        }`}
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        {isOverrun ? 'Estourado' : 'Atenção'}
+                      </span>
+                      <p
+                        className={`mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
+                          alert.desvio < 0 ? 'text-rose-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {formatSignedCurrency(alert.desvio)}
+                      </p>
+                      <p className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                        {formatPercent(alert.percentualExecutado)} exec.
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {criticalAlerts.length > 0 && (
+            <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-2.5 text-xs text-slate-500 flex items-center justify-between">
+              <span>
+                {portfolioMetaStats.estouradosTotal} estourados · {portfolioMetaStats.atencaoTotal} em atenção
+              </span>
+              <span>Clique para abrir a obra</span>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Multi-Obra Management Table */}
+      <section className="rounded-xl surface-card overflow-hidden">
+        <div className="border-b border-slate-200 px-6 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Controle de Múltiplas Obras: Centro de Custo Único, Previsto × Realizado e Receita
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              1 obra = 1 centro de custo único. Acompanhe valor contratado, receita medida, orçamento previsto, custo realizado, desvio orçamentário e saldo por obra.
+            </p>
+          </div>
+          <span className="font-mono text-xs text-slate-500 tabular-nums shrink-0">
+            Exibindo {filteredObras.length} de {effectiveScopeObras.length}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-6 py-3.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Buscar obra por nome, código, cliente ou centro de custo"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar obra, código, CC ou cliente..."
+                className="h-9 w-64 rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none"
+              />
+            </div>
+
+            <select
+              aria-label="Ordenar obras"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-blue-700 focus:outline-none"
+            >
+              <option value="impacto">Ordenar: Maior Desvio</option>
+              <option value="lucro_desc">Ordenar: Maior Saldo</option>
+              <option value="nome_asc">Ordenar: Nome (A–Z)</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
+            <button
+              type="button"
+              onClick={() => setFilter('todas')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
+                filter === 'todas'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Todas ({effectiveScopeObras.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('lucro')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
+                filter === 'lucro'
+                  ? 'bg-white text-emerald-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Saldo Positivo ({portfolio.obrasEmLucro})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('prejuizo')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
+                filter === 'prejuizo'
+                  ? 'bg-white text-rose-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Saldo Negativo ({portfolio.obrasEmPrejuizo})
+            </button>
+          </div>
+        </div>
+
+        <div key={filter} className="tab-panel-enter">
+          {filteredObras.length === 0 ? (
+            <div className="px-6 py-12 text-center">
+              <p className="text-sm font-medium text-slate-900">
+                {!hasObras
+                  ? 'Nenhuma obra cadastrada ainda'
+                  : 'Nenhuma obra corresponde aos filtros aplicados'}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
+                {!hasObras
+                  ? 'Cadastre sua primeira obra com centro de custo único e orçamento previsto para começar a acompanhar KPIs, gráficos e desvios.'
+                  : 'Ajuste o termo de busca ou selecione outro filtro acima.'}
+              </p>
+              {!hasObras ? (
+                <button
+                  type="button"
+                  onClick={onNewObra}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 transition-colors whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Cadastrar Primeira Obra
+                </button>
+              ) : (
+                (search.trim() !== '' || filter !== 'todas') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setFilter('todas');
+                    }}
+                    className="mt-3 text-xs font-medium text-blue-700 hover:underline"
+                  >
+                    Limpar filtros
+                  </button>
+                )
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                    <th className="py-3 pl-6 pr-3">Obra e Centro de Custo Único</th>
+                    <th className="py-3 px-3 text-right">Valor Global do Contrato</th>
+                    <th className="py-3 px-3 text-right">Valor Previsto</th>
+                    <th className="py-3 px-3 text-right">Valor Gasto</th>
+                    <th className="py-3 px-3 text-right">Saldo (Prev. − Gasto)</th>
+                    <th className="py-3 px-3 text-right">Apuração (Contrato − Gasto)</th>
+                    <th className="py-3 pl-3 pr-6 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredObras.map(({ obra, summary }) => {
+                    const isProfit = summary.statusResultado === 'lucro';
+                    const isLoss = summary.statusResultado === 'prejuizo';
+                    const primaryCc = obra.costCenters[0];
+                    return (
+                      <tr
+                        key={obra.id}
+                        className="hover:bg-blue-50/35 transition-colors"
+                      >
+                        <td className="py-3.5 pl-6 pr-3 min-w-[240px]">
+                          <button
+                            type="button"
+                            onClick={() => onSelectObra(obra.id)}
+                            className="text-left group"
+                          >
+                            <div className="font-semibold text-slate-900 group-hover:text-blue-700 transition-colors">
+                              {obra.name}
+                            </div>
+                            <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <span className="font-mono whitespace-nowrap">{obra.code}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="whitespace-nowrap">{obra.client}</span>
+                              {primaryCc && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono font-medium text-blue-700 whitespace-nowrap">
+                                    {primaryCc.code} — {primaryCc.name}
+                                  </span>
+                                </>
+                              )}
+                              {summary.centrosEstouradosCount > 0 && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-rose-700 font-medium whitespace-nowrap">
+                                    Estourado
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </button>
+                        </td>
+                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                          <div className="font-mono text-xs tabular-nums text-slate-900 font-medium">
+                            {formatCurrency(summary.receitaContratada)}
+                          </div>
+                          <div className="font-mono text-[11px] tabular-nums text-emerald-700">
+                            Medido: {formatCompactCurrency(summary.receitaMedida)}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
+                          {formatCurrency(summary.totalPrevisto)}
+                        </td>
+                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                          <div className="font-mono text-xs tabular-nums font-semibold text-slate-950">
+                            {formatCurrency(summary.totalRealizado)}
+                          </div>
+                          <div className="font-mono text-[11px] tabular-nums text-slate-500">
+                            {formatPercent(summary.percentualOrcamentoConsumido)} exec.
+                          </div>
+                        </td>
+                        <td
+                          className={`py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
+                            summary.desvioOrcamentario >= 0
+                              ? 'text-emerald-700'
+                              : 'text-rose-700'
+                          }`}
+                        >
+                          {formatSignedCurrency(summary.desvioOrcamentario)}
+                        </td>
+                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex flex-col items-end">
+                            <span
+                              className={`inline-flex items-center gap-1 font-mono text-xs tabular-nums font-semibold ${
+                                isProfit
+                                  ? 'text-emerald-700'
+                                  : isLoss
+                                  ? 'text-rose-700'
+                                  : 'text-slate-700'
+                              }`}
+                            >
+                              {isProfit ? (
+                                <TrendingUp className="h-3.5 w-3.5" />
+                              ) : isLoss ? (
+                                <TrendingDown className="h-3.5 w-3.5" />
+                              ) : (
+                                <Minus className="h-3.5 w-3.5" />
+                              )}
+                              <span>{formatSignedCurrency(summary.resultadoRealizado)}</span>
+                            </span>
+                            <span className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                              Margem {formatPercent(summary.margemRealizadaPercent)} · {obra.status}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onNewEntry(obra.id)}
+                              title={`Lançar valor gasto em ${obra.name}`}
+                              className="rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                            >
+                              + Gasto
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onSelectObra(obra.id)}
+                              aria-label={`Abrir dashboard de ${obra.name}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-blue-700 hover:text-blue-700 transition-colors whitespace-nowrap"
+                            >
+                              Dashboard
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                    <td className="py-3 pl-6 pr-3">
+                      Total exibido ({filteredObras.length}{' '}
+                      {filteredObras.length === 1 ? 'obra' : 'obras'})
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                      <div>{formatCurrency(filteredObrasTotals.contrato)}</div>
+                      <div className="text-[11px] text-emerald-700">
+                        Medido: {formatCompactCurrency(filteredObrasTotals.medido)}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                      {formatCurrency(filteredObrasTotals.previsto)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                      {formatCurrency(filteredObrasTotals.realizado)}
+                    </td>
+                    <td
+                      className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
+                        filteredObrasTotals.desvio >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {formatSignedCurrency(filteredObrasTotals.desvio)}
+                    </td>
+                    <td
+                      className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
+                        filteredObrasTotals.resultado > 0
+                          ? 'text-emerald-700'
+                          : filteredObrasTotals.resultado < 0
+                          ? 'text-rose-700'
+                          : 'text-slate-800'
+                      }`}
+                    >
+                      {formatSignedCurrency(filteredObrasTotals.resultado)}
+                    </td>
+                    <td className="py-3 pl-3 pr-6" />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Bottom Dashboard Section: Gastos Discriminados + Curva ABC de Fornecedores */}
+      <section className="rounded-xl surface-card overflow-hidden">
+        <div className="border-b border-slate-200 px-6 py-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Gastos Discriminados e Curva ABC de Fornecedores
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Detalhamento completo de cada custo realizado, previsto e receita, além do ranking dos principais fornecedores.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setBottomTab('discriminados')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
+                    bottomTab === 'discriminados'
+                      ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Gastos Discriminados ({filteredLedgerEntries.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBottomTab('fornecedores')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
+                    bottomTab === 'fornecedores'
+                      ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Fornecedores ABC ({executiveReport.bySupplier.length})
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={onViewLedger}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap"
+              >
+                Livro razão completo
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {bottomTab === 'discriminados' && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Buscar gastos discriminados no dashboard"
+                  value={ledgerSearch}
+                  onChange={(e) => setLedgerSearch(e.target.value)}
+                  placeholder="Buscar discriminação, fornecedor, NF ou natureza..."
+                  className="h-9 w-72 rounded-lg border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+                {(
+                  [
+                    { id: 'todos', label: 'Todos' },
+                    { id: 'custo_realizado', label: 'Valor Gasto' },
+                    { id: 'custo_previsto', label: 'Valor Previsto' },
+                    { id: 'receita', label: 'Receitas' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLedgerType(tab.id)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
+                      ledgerType === tab.id
+                        ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div key={`${bottomTab}-${ledgerType}`} className="tab-panel-enter">
+          {bottomTab === 'fornecedores' ? (
+            executiveReport.bySupplier.length === 0 ? (
+              <div className="px-6 py-12 text-center text-sm text-slate-500">
+                Lance custos realizados para visualizar o ranking ABC de fornecedores.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                      <th className="py-3 pl-6 pr-3">Curva ABC / Fornecedor ou Credor</th>
+                      <th className="py-3 px-3 text-right">Itens</th>
+                      <th className="py-3 px-3 text-right">Valor Gasto</th>
+                      <th className="py-3 px-3 text-right">Pago</th>
+                      <th className="py-3 px-3 text-right">Pendente</th>
+                      <th className="py-3 px-3 text-right">Valor Previsto (Lanç.)</th>
+                      <th className="py-3 pl-3 pr-6 text-right">% Part. Gasto</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {executiveReport.bySupplier.map((sup, idx) => (
+                      <tr key={sup.supplier} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3.5 pl-6 pr-3">
+                          <span className="font-mono text-xs text-slate-400 mr-2">
+                            #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="font-medium text-slate-900">{sup.supplier}</span>
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-600">
+                          {sup.itensCount}
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                          {formatCurrency(sup.realizadoTotal)}
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
+                          {formatCurrency(sup.pagoTotal)}
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-amber-700 whitespace-nowrap">
+                          {formatCurrency(sup.pendenteTotal)}
+                        </td>
+                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-blue-700 whitespace-nowrap">
+                          {formatCurrency(sup.previstoTotal)}
+                        </td>
+                        <td className="py-3.5 pl-3 pr-6 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                          {formatPercent(sup.participacaoRealizadoPercent)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                      <td className="py-3 pl-6 pr-3">
+                        Total Curva ABC ({executiveReport.bySupplier.length}{' '}
+                        {executiveReport.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums">
+                        {supplierTotals.itens}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        {formatCurrency(supplierTotals.realizado)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                        {formatCurrency(supplierTotals.pago)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                        {formatCurrency(supplierTotals.pendente)}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                        {formatCurrency(supplierTotals.previsto)}
+                      </td>
+                      <td className="py-3 pl-3 pr-6 text-right font-mono tabular-nums">
+                        {supplierTotals.realizado > 0 ? '100,0%' : '0,0%'}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )
+          ) : filteredLedgerEntries.length === 0 ? (
+            <div className="px-6 py-12 text-center">
+              <p className="text-sm font-medium text-slate-900">
+                Nenhuma movimentação encontrada
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Ajuste os filtros acima ou registre um novo gasto realizado, previsto ou medição.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                    <th className="py-2.5 pl-6 pr-3">Data</th>
+                    <th className="py-2.5 px-3">Tipo & Pagamento</th>
+                    <th className="py-2.5 px-3">Obra / CC Único</th>
+                    <th className="py-2.5 px-3">Natureza</th>
+                    <th className="py-2.5 px-3">Discriminação e Fornecedor</th>
+                    <th className="py-2.5 px-3 text-right">Qtd. / Un.</th>
+                    <th className="py-2.5 pl-3 pr-6 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {visibleLedgerEntries.map(
+                    ({ obraId, obraCode, obraName, ccCode, categoryLabel, entry }) => {
+                      const computedUnitPrice =
+                        entry.unitPrice !== undefined
+                          ? entry.unitPrice
+                          : entry.quantity && entry.quantity > 0
+                          ? entry.amount / entry.quantity
+                          : undefined;
+                      return (
+                        <tr key={entry.id} className="hover:bg-blue-50/35 transition-colors">
+                          <td className="py-3 pl-6 pr-3 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
+                            {formatDateBR(entry.date)}
+                          </td>
+                          <td className="py-3 px-3 text-xs whitespace-nowrap">
+                            <div
+                              className={`font-medium ${
+                                entry.type === 'receita'
+                                  ? 'text-emerald-700'
+                                  : entry.type === 'custo_previsto'
+                                  ? 'text-blue-700'
+                                  : 'text-slate-900'
+                              }`}
+                            >
+                              {entry.type === 'custo_realizado'
+                                ? 'Valor Gasto'
+                                : entry.type === 'custo_previsto'
+                                ? 'Valor Previsto'
+                                : 'Receita'}
+                            </div>
+                            {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                              <button
+                                type="button"
+                                onClick={() => void onToggleEntryStatus(obraId, entry)}
+                                className={`mt-0.5 text-[11px] font-medium hover:underline ${
+                                  entry.status === 'Pago'
+                                    ? 'text-emerald-700'
+                                    : 'text-amber-700'
+                                }`}
+                                title="Clique para alternar entre Pago e Pendente"
+                              >
+                                {entry.status === 'Pago'
+                                  ? 'Pago · Reabrir'
+                                  : 'Pendente · Marcar Pago'}
+                              </button>
+                            ) : (
+                              <span className="block text-[11px] text-slate-500">
+                                {entry.type === 'custo_previsto' ? 'Orçamento Previsto' : entry.status}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 max-w-[200px] overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => onSelectObra(obraId)}
+                              className="text-xs font-medium text-blue-700 hover:underline text-left block truncate max-w-full"
+                            >
+                              <span className="font-mono text-slate-500 mr-1">{obraCode}</span>
+                              {obraName}
+                            </button>
+                            <div className="font-mono text-[11px] text-slate-500 truncate">
+                              {ccCode}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-xs text-slate-700 whitespace-nowrap">
+                            {categoryLabel}
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="text-sm text-slate-900 max-w-xs truncate">
+                              {entry.description}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {entry.supplierOrClient} ·{' '}
+                              <span className="font-mono">{entry.documentNumber}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            {entry.type !== 'receita' && entry.quantity !== undefined ? (
+                              <div>
+                                <span className="font-mono text-xs tabular-nums font-medium text-slate-900">
+                                  {formatQuantity(entry.quantity)} {entry.unit || 'un'}
+                                </span>
+                                {computedUnitPrice !== undefined && (
+                                  <span className="block font-mono text-[11px] tabular-nums text-slate-500">
+                                    {formatCurrency(computedUnitPrice)}/{entry.unit || 'un'}
+                                  </span>
+                                )}
+                              </div>
+                            ) : entry.type !== 'receita' && entry.unit ? (
+                              <span className="font-mono text-xs text-slate-600">{entry.unit}</span>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td
+                            className={`py-3 pl-3 pr-6 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
+                              entry.type === 'receita'
+                                ? 'text-emerald-700'
+                                : entry.type === 'custo_previsto'
+                                ? 'text-blue-700'
+                                : 'text-slate-900'
+                            }`}
+                          >
+                            {entry.type === 'receita'
+                              ? `+${formatCurrency(entry.amount)}`
+                              : entry.type === 'custo_previsto'
+                              ? formatCurrency(entry.amount)
+                              : `-${formatCurrency(entry.amount)}`}
+                          </td>
+                        </tr>
+                      );
+                    }
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                    <td className="py-3 pl-6 pr-3" colSpan={5}>
+                      Subtotal filtrado ({filteredLedgerEntries.length}{' '}
+                      {filteredLedgerEntries.length === 1 ? 'registro' : 'registros'})
+                      <span className="font-normal text-slate-600 ml-2">
+                        Valor Gasto:{' '}
+                        <strong className="font-mono text-slate-900">
+                          {formatCurrency(ledgerTotals.realizado)}
+                        </strong>{' '}
+                        · Valor Previsto:{' '}
+                        <strong className="font-mono text-blue-700">
+                          {formatCurrency(ledgerTotals.previsto)}
+                        </strong>{' '}
+                        · Receitas:{' '}
+                        <strong className="font-mono text-emerald-700">
+                          {formatCurrency(ledgerTotals.receita)}
+                        </strong>
+                      </span>
+                    </td>
+                    <td colSpan={2} className="py-3 pl-3 pr-6 text-right whitespace-nowrap">
+                      {filteredLedgerEntries.length > 12 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllEntries((prev) => !prev)}
+                          className="font-medium text-blue-700 hover:underline"
+                        >
+                          {showAllEntries
+                            ? 'Recolher lista'
+                            : `Mostrar todos (${filteredLedgerEntries.length})`}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

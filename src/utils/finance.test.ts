@@ -1,0 +1,1193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildDateFilteredObra,
+  computeCategoryBreakdown,
+  computeCentroCustoSummary,
+  computeExpenseReport,
+  computeFinancialAdvanceSeries,
+  computeMonthlyBillingSeries,
+  computeObraCostTimeline,
+  computeObraMonthComparison,
+  computeObraSummary,
+  computePortfolioCostTimeline,
+  computePortfolioKpiMetrics,
+  computePortfolioSummary,
+  exportExpenseReportToCsv,
+  exportObraToCsv,
+  filterLancamentosByDateRange,
+  formatQuantity,
+  getCriticalCostCenters,
+  getResultadoStatus,
+  isIsoDateInRange,
+  normalizeDateRange,
+} from './finance';
+import {
+  CORE_COST_PILLARS,
+  COST_CATEGORIES,
+  COST_CATEGORY_GROUPS,
+  collectCustomCostCategories,
+  type Obra,
+} from '../types/construction';
+import { mergeCustomCostCategories, normalizeCategoryName } from './customCategories';
+
+const sampleProfitObra: Obra = {
+  id: 'obra-1',
+  code: 'OBR-001',
+  name: 'Residencial Alpha',
+  client: 'Incorporadora Alpha',
+  location: 'São Paulo, SP',
+  manager: 'Eng. Marcos Silva',
+  status: 'Em Andamento',
+  startDate: '2026-01-15',
+  endDate: '2026-12-20',
+  contractValue: 1000000,
+  costCenters: [
+    {
+      id: 'cc-1',
+      code: 'CC-01',
+      name: 'Fundação e Estrutura',
+      category: 'Infraestrutura',
+      plannedBudget: 0,
+    },
+    {
+      id: 'cc-2',
+      code: 'CC-02',
+      name: 'Acabamentos',
+      category: 'Acabamento',
+      plannedBudget: 0,
+    },
+  ],
+  lancamentos: [
+    {
+      id: 'lp-cc1',
+      costCenterId: 'cc-1',
+      type: 'custo_previsto',
+      date: '2026-01-20',
+      description: 'Previsão fundação',
+      supplierOrClient: 'Orçamento Técnico',
+      documentNumber: 'PREV-01',
+      amount: 400000,
+      status: 'Previsto',
+    },
+    {
+      id: 'lp-cc2',
+      costCenterId: 'cc-2',
+      type: 'custo_previsto',
+      date: '2026-02-10',
+      description: 'Previsão acabamentos',
+      supplierOrClient: 'Orçamento Técnico',
+      documentNumber: 'PREV-02',
+      amount: 300000,
+      status: 'Previsto',
+    },
+    {
+      id: 'l-1',
+      costCenterId: 'cc-1',
+      type: 'custo_realizado',
+      date: '2026-03-10',
+      description: 'Concreto usinado',
+      supplierOrClient: 'Concreteira SP',
+      documentNumber: 'NF-101',
+      amount: 350000,
+      status: 'Pago',
+    },
+    {
+      id: 'l-2',
+      costCenterId: 'cc-2',
+      type: 'custo_realizado',
+      date: '2026-04-12',
+      description: 'Porcelanato',
+      supplierOrClient: 'Cerâmica Sul',
+      documentNumber: 'NF-102',
+      amount: 280000,
+      status: 'Pago',
+    },
+    {
+      id: 'l-3',
+      costCenterId: null,
+      type: 'receita',
+      date: '2026-04-01',
+      description: 'Medição 01',
+      supplierOrClient: 'Incorporadora Alpha',
+      documentNumber: 'MED-01',
+      amount: 700000,
+      status: 'Pago',
+    },
+  ],
+};
+
+test('getResultadoStatus classifies lucro, prejuizo, and equilibrio accurately', () => {
+  assert.equal(getResultadoStatus(150000), 'lucro');
+  assert.equal(getResultadoStatus(-45000), 'prejuizo');
+  assert.equal(getResultadoStatus(0), 'equilibrio');
+});
+
+test('computeCentroCustoSummary calculates previsto, realizado, desvio, and situacao', () => {
+  const ccSummary = computeCentroCustoSummary(
+    sampleProfitObra.costCenters[0],
+    sampleProfitObra.lancamentos,
+    630000
+  );
+  assert.equal(ccSummary.orcamentoBase, 0);
+  assert.equal(ccSummary.previsto, 400000);
+  assert.equal(ccSummary.realizado, 350000);
+  assert.equal(ccSummary.desvio, 50000);
+  assert.equal(ccSummary.situacao, 'no_orcamento');
+
+  const ccWarning = computeCentroCustoSummary(
+    sampleProfitObra.costCenters[1],
+    sampleProfitObra.lancamentos,
+    630000
+  );
+  assert.equal(ccWarning.situacao, 'atencao'); // 280k / 300k = 93.3% >= 90%
+});
+
+test('computeObraSummary detects lucro and prejuizo correctly and subtracts costs from contract', () => {
+  const profitSummary = computeObraSummary(sampleProfitObra);
+  assert.equal(profitSummary.orcamentoBase, 0);
+  assert.equal(profitSummary.totalPrevisto, 700000);
+  assert.equal(profitSummary.totalRealizado, 630000);
+  assert.equal(profitSummary.desvioOrcamentario, 70000);
+  assert.equal(profitSummary.resultadoPrevisto, 300000); // 1.000.000 - 700.000
+  assert.equal(profitSummary.resultadoRealizado, 370000); // 1.000.000 - 630.000
+  assert.equal(profitSummary.saldoCaixa, 70000);
+  assert.equal(profitSummary.statusResultado, 'lucro');
+  assert.equal(profitSummary.centrosEstouradosCount, 0);
+
+  const lossObra: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-2',
+    lancamentos: [
+      ...sampleProfitObra.lancamentos,
+      {
+        id: 'l-4',
+        costCenterId: 'cc-2',
+        type: 'custo_realizado',
+        date: '2026-05-01',
+        description: 'Retrabalho fachada',
+        supplierOrClient: 'Empreiteira X',
+        documentNumber: 'NF-205',
+        amount: 500000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const lossSummary = computeObraSummary(lossObra);
+  assert.equal(lossSummary.totalRealizado, 1130000);
+  assert.equal(lossSummary.resultadoRealizado, -130000);
+  assert.equal(lossSummary.statusResultado, 'prejuizo');
+  assert.equal(lossSummary.centrosEstouradosCount, 1);
+});
+
+test('computePortfolioSummary aggregates multiple obras accurately', () => {
+  const lossObra: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-2',
+    contractValue: 500000,
+    costCenters: [
+      {
+        id: 'cc-x',
+        code: 'CC-01',
+        name: 'Estrutura',
+        category: 'Infraestrutura',
+        plannedBudget: 0,
+      },
+    ],
+    lancamentos: [
+      {
+        id: 'lx-prev',
+        costCenterId: 'cc-x',
+        type: 'custo_previsto',
+        date: '2026-04-01',
+        description: 'Previsão aço estrutural',
+        supplierOrClient: 'Orçamento Técnico',
+        documentNumber: 'PREV-99',
+        amount: 400000,
+        status: 'Previsto',
+      },
+      {
+        id: 'lx-1',
+        costCenterId: 'cc-x',
+        type: 'custo_realizado',
+        date: '2026-05-01',
+        description: 'Aço estrutural',
+        supplierOrClient: 'Aços Brasil',
+        documentNumber: 'NF-99',
+        amount: 600000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const portfolio = computePortfolioSummary([sampleProfitObra, lossObra]);
+  assert.equal(portfolio.totalObras, 2);
+  assert.equal(portfolio.obrasEmLucro, 1);
+  assert.equal(portfolio.obrasEmPrejuizo, 1);
+  assert.equal(portfolio.receitaTotalContratada, 1500000);
+  assert.equal(portfolio.orcamentoBaseTotal, 0);
+  assert.equal(portfolio.custoTotalPrevisto, 1100000);
+  assert.equal(portfolio.custoTotalRealizado, 1230000);
+  assert.equal(portfolio.resultadoTotalRealizado, 270000);
+  assert.equal(portfolio.statusConsolidado, 'lucro');
+});
+
+test('exportObraToCsv outputs structured semicolon CSV with unit, quantity, and unit price', () => {
+  const concIdx = sampleProfitObra.lancamentos.findIndex((l) => l.id === 'l-1');
+  const itemizedObra: Obra = {
+    ...sampleProfitObra,
+    lancamentos: sampleProfitObra.lancamentos.map((l, idx) =>
+      idx === concIdx
+        ? {
+            ...l,
+            unit: 'm³',
+            quantity: 100,
+            unitPrice: 3500,
+          }
+        : l
+    ),
+  };
+  const csv = exportObraToCsv(itemizedObra);
+  assert.ok(csv.includes('Residencial Alpha'));
+  assert.ok(csv.includes('CC-01'));
+  assert.ok(csv.includes('Concreto usinado'));
+  assert.ok(csv.includes('Unidade;Quantidade;Valor Unitario (R$)'));
+  assert.ok(csv.includes(';m³;100;3500.00;'));
+  assert.ok(csv.includes('LUCRO'));
+  assert.equal(formatQuantity(12.5), '12,5');
+});
+
+test('computeObraCostTimeline builds chronological series strictly from custo_previsto and custo_realizado', () => {
+  const timeline = computeObraCostTimeline(sampleProfitObra);
+  const summary = computeObraSummary(sampleProfitObra);
+
+  assert.equal(timeline.length, 12); // Jan/26 to Dez/26
+  assert.equal(timeline[0].monthKey, '2026-01');
+  assert.equal(timeline[0].label, 'Jan/26');
+  assert.equal(timeline[timeline.length - 1].monthKey, '2026-12');
+
+  const last = timeline[timeline.length - 1];
+  assert.ok(Math.abs(last.previstoAcumulado - summary.totalPrevisto) < 0.05);
+  assert.ok(Math.abs(last.realizadoAcumulado - summary.totalRealizado) < 0.05);
+  assert.ok(Math.abs(last.desvioAcumulado - summary.desvioOrcamentario) < 0.05);
+
+  const jan = timeline.find((p) => p.monthKey === '2026-01');
+  assert.ok(jan);
+  assert.equal(jan.previstoPeriodo, 400000);
+  assert.equal(jan.orcamentoBasePeriodo, 0);
+
+  // March entry (350,000) appears in 2026-03
+  const march = timeline.find((p) => p.monthKey === '2026-03');
+  assert.ok(march);
+  assert.equal(march.realizadoPeriodo, 350000);
+  assert.equal(march.realizadoAcumulado, 350000);
+});
+
+test('computeObraCostTimeline extends timeline for entries outside planned dates and reflects overrun', () => {
+  const extendedObra: Obra = {
+    ...sampleProfitObra,
+    startDate: '2026-03-01',
+    endDate: '2026-04-30',
+    lancamentos: [
+      ...sampleProfitObra.lancamentos,
+      {
+        id: 'l-extra',
+        costCenterId: 'cc-1',
+        type: 'custo_realizado',
+        date: '2026-06-15',
+        description: 'Serviço pós-prazo',
+        supplierOrClient: 'Empreiteira Y',
+        documentNumber: 'NF-900',
+        amount: 200000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const timeline = computeObraCostTimeline(extendedObra);
+  assert.equal(timeline[0].monthKey, '2026-01'); // Jan entry pulls start back to 2026-01
+  assert.equal(timeline[timeline.length - 1].monthKey, '2026-06');
+  const last = timeline[timeline.length - 1];
+  assert.equal(last.realizadoAcumulado, 830000);
+  assert.equal(last.previstoAcumulado, 700000);
+  assert.equal(last.desvioAcumulado, -130000);
+});
+
+test('computeObraCostTimeline filters strictly by costCenterId and ignores legacy plannedBudget/monthlyTargets', () => {
+  const legacyObra: Obra = {
+    ...sampleProfitObra,
+    startDate: '2026-01-01',
+    endDate: '2026-04-30',
+    costCenters: [
+      {
+        ...sampleProfitObra.costCenters[0],
+        plannedBudget: 999999,
+        monthlyTargets: { '2026-01': 500000 },
+      },
+      {
+        ...sampleProfitObra.costCenters[1],
+        plannedBudget: 888888,
+      },
+    ],
+  };
+
+  const cc1Timeline = computeObraCostTimeline(legacyObra, 'cc-1');
+  assert.equal(cc1Timeline[0].previstoPeriodo, 400000);
+  assert.equal(cc1Timeline[1].previstoPeriodo, 0);
+  assert.equal(cc1Timeline[2].realizadoPeriodo, 350000);
+  assert.equal(cc1Timeline[3].previstoAcumulado, 400000);
+});
+
+test('computeObraMonthComparison compares launched custo_previsto vs custo_realizado per cost center', () => {
+  const targetedObra: Obra = {
+    ...sampleProfitObra,
+    startDate: '2026-01-01',
+    endDate: '2026-04-30',
+    lancamentos: [
+      {
+        id: 'm-prev-1',
+        costCenterId: 'cc-1',
+        type: 'custo_previsto',
+        date: '2026-03-05',
+        description: 'Previsto março CC-01',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'P-01',
+        amount: 300000,
+        status: 'Previsto',
+      },
+      {
+        id: 'm-prev-2',
+        costCenterId: 'cc-2',
+        type: 'custo_previsto',
+        date: '2026-03-05',
+        description: 'Previsto março CC-02',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'P-02',
+        amount: 75000,
+        status: 'Previsto',
+      },
+      {
+        id: 'm-real-1',
+        costCenterId: 'cc-1',
+        type: 'custo_realizado',
+        date: '2026-03-10',
+        description: 'Gasto março CC-01',
+        supplierOrClient: 'Concreteira SP',
+        documentNumber: 'NF-101',
+        amount: 350000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const comp = computeObraMonthComparison(targetedObra, '2026-03');
+  assert.equal(comp.label, 'Mar/26');
+  assert.equal(comp.totalMetaMensal, 375000);
+  assert.equal(comp.totalRealizadoMensal, 350000);
+  assert.equal(comp.totalDesvioMensal, 25000);
+
+  const cc1 = comp.items.find((i) => i.costCenterId === 'cc-1')!;
+  assert.equal(cc1.metaBaseMensal, 0);
+  assert.equal(cc1.metasLancadasMensal, 300000);
+  assert.equal(cc1.metaMensal, 300000);
+  assert.equal(cc1.realizadoMensal, 350000);
+  assert.equal(cc1.desvioMensal, -50000);
+  assert.equal(cc1.situacao, 'estourado');
+
+  const cc2 = comp.items.find((i) => i.costCenterId === 'cc-2')!;
+  assert.equal(cc2.metaMensal, 75000);
+  assert.equal(cc2.realizadoMensal, 0);
+  assert.equal(cc2.situacao, 'no_orcamento');
+});
+
+test('computePortfolioCostTimeline and getCriticalCostCenters aggregate across obras accurately', () => {
+  const overrunObra: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-overrun',
+    code: 'OBR-002',
+    name: 'Obra Crítica',
+    startDate: '2026-02-01',
+    endDate: '2026-04-30',
+    costCenters: [
+      {
+        id: 'cc-o1',
+        code: 'CC-01',
+        name: 'Estrutura Crítica',
+        category: 'Estrutura',
+        plannedBudget: 0,
+      },
+    ],
+    lancamentos: [
+      {
+        id: 'lo-prev',
+        costCenterId: 'cc-o1',
+        type: 'custo_previsto',
+        date: '2026-02-15',
+        description: 'Previsão estrutura',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'P-88',
+        amount: 200000,
+        status: 'Previsto',
+      },
+      {
+        id: 'lo-1',
+        costCenterId: 'cc-o1',
+        type: 'custo_realizado',
+        date: '2026-03-10',
+        description: 'Aço adicional',
+        supplierOrClient: 'Fornecedor',
+        documentNumber: 'NF-88',
+        amount: 260000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const timeline = computePortfolioCostTimeline([sampleProfitObra, overrunObra]);
+  assert.equal(timeline[0].monthKey, '2026-01');
+  const last = timeline[timeline.length - 1];
+  assert.ok(Math.abs(last.previstoAcumulado - 900000) < 0.05);
+  assert.ok(Math.abs(last.realizadoAcumulado - 890000) < 0.05);
+
+  const alerts = getCriticalCostCenters([sampleProfitObra, overrunObra]);
+  assert.equal(alerts[0].obraCode, 'OBR-002');
+  assert.equal(alerts[0].situacao, 'estourado');
+  assert.equal(alerts[0].desvio, -60000);
+  assert.equal(alerts[1].obraCode, 'OBR-001');
+  assert.equal(alerts[1].situacao, 'atencao');
+});
+
+test('computeCategoryBreakdown tracks Equipamentos, Ferramentas, Estruturas Metálicas, Salários, and Encargos', () => {
+  const obraWith5Pillars: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-pillars',
+    costCenters: [
+      { id: 'c1', code: 'CC-01', name: 'Equipamentos', category: 'Equipamentos', plannedBudget: 0 },
+      { id: 'c2', code: 'CC-02', name: 'Ferramentas', category: 'Ferramentas', plannedBudget: 0 },
+      { id: 'c3', code: 'CC-03', name: 'Estruturas', category: 'Estruturas Metálicas', plannedBudget: 0 },
+      { id: 'c4', code: 'CC-04', name: 'Salários', category: 'Salários', plannedBudget: 0 },
+      { id: 'c5', code: 'CC-05', name: 'Encargos', category: 'Encargos', plannedBudget: 0 },
+    ],
+    lancamentos: [
+      {
+        id: 'lp-p3',
+        costCenterId: 'c3',
+        costCategory: 'Estruturas Metálicas',
+        type: 'custo_previsto',
+        date: '2026-02-01',
+        description: 'Previsão estruturas metálicas',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'P-3',
+        amount: 250000,
+        status: 'Previsto',
+      },
+      {
+        id: 'lp-p5',
+        costCenterId: 'c5',
+        costCategory: 'Encargos',
+        type: 'custo_previsto',
+        date: '2026-02-01',
+        description: 'Previsão encargos',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'P-5',
+        amount: 95000,
+        status: 'Previsto',
+      },
+      {
+        id: 'lp-1',
+        costCenterId: 'c1',
+        costCategory: 'Equipamentos',
+        type: 'custo_realizado',
+        date: '2026-03-01',
+        description: 'Locação de grua',
+        supplierOrClient: 'Locadora X',
+        documentNumber: 'NF-1',
+        amount: 90000,
+        status: 'Pago',
+      },
+      {
+        id: 'lp-2',
+        costCenterId: 'c3',
+        costCategory: 'Estruturas Metálicas',
+        type: 'custo_realizado',
+        date: '2026-03-05',
+        description: 'Treliças metálicas',
+        supplierOrClient: 'Metalúrgica Y',
+        documentNumber: 'NF-2',
+        amount: 275000,
+        status: 'Pago',
+      },
+      {
+        id: 'lp-3',
+        costCenterId: 'c4',
+        costCategory: 'Encargos',
+        type: 'custo_realizado',
+        date: '2026-03-10',
+        description: 'Guias INSS/FGTS',
+        supplierOrClient: 'Receita Federal',
+        documentNumber: 'GPS-1',
+        amount: 98000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const breakdown = computeCategoryBreakdown([obraWith5Pillars]);
+  for (const pillar of CORE_COST_PILLARS) {
+    assert.ok(breakdown.some((b) => b.category === pillar && b.isCorePillar));
+  }
+
+  const metal = breakdown.find((b) => b.category === 'Estruturas Metálicas')!;
+  assert.equal(metal.previsto, 250000);
+  assert.equal(metal.realizado, 275000);
+  assert.equal(metal.desvio, -25000);
+
+  const encargos = breakdown.find((b) => b.category === 'Encargos')!;
+  assert.equal(encargos.previsto, 95000);
+  assert.equal(encargos.realizado, 98000);
+});
+
+test('computeMonthlyBillingSeries computes monthly faturamento, payment split, and saldoMes', () => {
+  const series = computeMonthlyBillingSeries([sampleProfitObra]);
+  const apr = series.find((s) => s.monthKey === '2026-04')!;
+  assert.equal(apr.faturamentoMedido, 700000);
+  assert.equal(apr.faturamentoPago, 700000);
+  assert.equal(apr.faturamentoPendente, 0);
+  assert.equal(apr.custoRealizado, 280000);
+  assert.equal(apr.saldoMes, 420000);
+  assert.equal(apr.medicoesCount, 1);
+
+  const mar = series.find((s) => s.monthKey === '2026-03')!;
+  assert.equal(mar.faturamentoMedido, 0);
+  assert.equal(mar.custoRealizado, 350000);
+  assert.equal(mar.saldoMes, -350000);
+});
+
+test('computeCategoryBreakdown handles 1 Obra = 1 Centro de Custo (Geral) with categorized expenses', () => {
+  const singleCcObra: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-single-cc',
+    costCenters: [
+      {
+        id: 'cc-global',
+        code: 'CC-001',
+        name: 'CC — Obra Única',
+        category: 'Geral',
+        plannedBudget: 500000, // legacy value MUST be ignored
+      },
+    ],
+    lancamentos: [
+      {
+        id: 'ls-prev',
+        costCenterId: 'cc-global',
+        costCategory: 'Equipamentos',
+        type: 'custo_previsto',
+        date: '2026-03-01',
+        description: 'Previsão geral',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'PREV-1',
+        amount: 500000,
+        status: 'Previsto',
+      },
+      {
+        id: 'ls-1',
+        costCenterId: 'cc-global',
+        costCategory: 'Equipamentos',
+        type: 'custo_realizado',
+        date: '2026-03-01',
+        description: 'Grua',
+        supplierOrClient: 'Locadora',
+        documentNumber: 'NF-1',
+        amount: 120000,
+        status: 'Pago',
+      },
+      {
+        id: 'ls-2',
+        costCenterId: 'cc-global',
+        costCategory: 'Salários',
+        type: 'custo_realizado',
+        date: '2026-03-15',
+        description: 'Folha',
+        supplierOrClient: 'Interna',
+        documentNumber: 'FP-1',
+        amount: 180000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const breakdown = computeCategoryBreakdown([singleCcObra]);
+  assert.equal(breakdown.some((b) => b.category === 'Geral'), false);
+  const eq = breakdown.find((b) => b.category === 'Equipamentos')!;
+  assert.equal(eq.realizado, 120000);
+  const sal = breakdown.find((b) => b.category === 'Salários')!;
+  assert.equal(sal.realizado, 180000);
+
+  const summary = computeObraSummary(singleCcObra);
+  assert.equal(summary.orcamentoBase, 0);
+  assert.equal(summary.totalPrevisto, 500000);
+  assert.equal(summary.totalRealizado, 300000);
+  assert.equal(summary.desvioOrcamentario, 200000);
+});
+
+test('computeExpenseReport aggregates Previsto vs Realizado across single-CC obras and exports CSV', () => {
+  const obraA: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-r1',
+    code: 'OBR-010',
+    name: 'Galpão Industrial Sul',
+    startDate: '2026-01-01',
+    endDate: '2026-04-30',
+    costCenters: [
+      {
+        id: 'cc-r1',
+        code: 'CC-010',
+        name: 'CC — Galpão Industrial Sul',
+        category: 'Geral',
+        plannedBudget: 400000, // legacy plannedBudget MUST be ignored
+      },
+    ],
+    lancamentos: [
+      {
+        id: 'lr-1',
+        costCenterId: 'cc-r1',
+        costCategory: 'Equipamentos',
+        type: 'custo_realizado',
+        date: '2026-02-10',
+        description: 'Locação de guindaste',
+        unit: 'diária',
+        quantity: 10,
+        unitPrice: 5000,
+        supplierOrClient: 'Locadora Sul',
+        documentNumber: 'NF-501',
+        amount: 50000,
+        status: 'Pago',
+      },
+      {
+        id: 'lr-2',
+        costCenterId: 'cc-r1',
+        costCategory: 'Salários',
+        type: 'custo_realizado',
+        date: '2026-03-15',
+        description: 'Folha de obra março',
+        unit: 'mês',
+        quantity: 1,
+        unitPrice: 150000,
+        supplierOrClient: 'Equipe Própria',
+        documentNumber: 'FP-03',
+        amount: 150000,
+        status: 'Pendente',
+      },
+      {
+        id: 'lp-add',
+        costCenterId: 'cc-r1',
+        costCategory: 'Estruturas Metálicas',
+        type: 'custo_previsto',
+        date: '2026-03-01',
+        description: 'Previsão cobertura metálica',
+        unit: 't',
+        quantity: 5,
+        unitPrice: 20000,
+        supplierOrClient: 'Metalúrgica Alfa',
+        documentNumber: 'PREV-01',
+        amount: 100000,
+        status: 'Previsto',
+      },
+      {
+        id: 'rec-1',
+        costCenterId: null,
+        type: 'receita',
+        date: '2026-03-20',
+        description: 'Medição 01',
+        supplierOrClient: 'Incorporadora Alpha',
+        documentNumber: 'MED-10',
+        amount: 450000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const fullReport = computeExpenseReport([obraA]);
+  assert.equal(fullReport.totalObras, 1);
+  assert.equal(fullReport.receitaContratadaTotal, 1000000);
+  assert.equal(fullReport.receitaMedidaTotal, 450000);
+  assert.equal(fullReport.receitaRecebidaTotal, 450000);
+  assert.equal(fullReport.orcamentoBaseTotal, 0);
+  assert.equal(fullReport.aditivosPrevistosTotal, 100000);
+  assert.equal(fullReport.previstoTotal, 100000); // strictly launched custo_previsto
+  assert.equal(fullReport.realizadoTotal, 200000); // strictly custo_realizado
+  assert.equal(fullReport.comprometidoTotal, 200000);
+  assert.equal(fullReport.pagoTotal, 50000);
+  assert.equal(fullReport.pendenteTotal, 150000);
+  assert.equal(fullReport.desvioTotal, -100000); // 100k previsto - 200k realizado
+  assert.equal(fullReport.resultadoPrevistoTotal, 900000); // 1M contrato - 100k previsto
+  assert.equal(fullReport.resultadoRealizadoTotal, 800000); // 1M contrato - 200k realizado
+  assert.equal(fullReport.margemRealizadaPercent, 80);
+  assert.equal(fullReport.saldoCaixaReal, 400000);
+  assert.equal(fullReport.byObra[0].ccCode, 'CC-010');
+  assert.equal(fullReport.byObra[0].ccName, 'CC — Galpão Industrial Sul');
+  assert.equal(fullReport.byObra[0].orcamentoBase, 0);
+  assert.equal(fullReport.byObra[0].previstoTotal, 100000);
+  assert.equal(fullReport.bySupplier[0].supplier, 'Equipe Própria');
+  assert.equal(fullReport.bySupplier[0].realizadoTotal, 150000);
+  assert.equal(fullReport.items.length, 3);
+
+  const obraSummary = computeObraSummary(obraA);
+  assert.equal(obraSummary.orcamentoBase, 0);
+  assert.equal(obraSummary.totalLancamentosPrevistos, 100000);
+  assert.equal(obraSummary.totalPrevisto, 100000);
+  assert.equal(obraSummary.totalRealizado, 200000);
+  assert.equal(obraSummary.desvioOrcamentario, -100000);
+
+  const marchRow = fullReport.byMonth.find((m) => m.monthKey === '2026-03')!;
+  assert.equal(marchRow.orcamentoBasePeriodo, 0);
+  assert.equal(marchRow.lancamentosPrevistosPeriodo, 100000);
+  assert.equal(marchRow.previstoPeriodo, 100000);
+  assert.equal(marchRow.realizadoPeriodo, 150000);
+  assert.equal(marchRow.receitaMedidaPeriodo, 450000);
+  assert.equal(marchRow.saldoCaixaPeriodo, 300000);
+
+  const timeline = computeObraCostTimeline(obraA);
+  const marchPoint = timeline.find((p) => p.monthKey === '2026-03')!;
+  assert.equal(marchPoint.orcamentoBasePeriodo, 0);
+  assert.equal(marchPoint.lancamentoPrevistoPeriodo, 100000);
+  assert.equal(marchPoint.previstoPeriodo, 100000);
+  assert.equal(marchPoint.realizadoPeriodo, 150000);
+  assert.equal(timeline[timeline.length - 1].previstoAcumulado, 100000);
+
+  const marchComp = computeObraMonthComparison(obraA, '2026-03');
+  assert.equal(marchComp.items[0].metaBaseMensal, 0);
+  assert.equal(marchComp.items[0].metasLancadasMensal, 100000);
+  assert.equal(marchComp.items[0].metaMensal, 100000);
+  assert.equal(marchComp.items[0].realizadoMensal, 150000);
+
+  const catBreakdown = computeCategoryBreakdown([obraA]);
+  const metalCat = catBreakdown.find((c) => c.category === 'Estruturas Metálicas')!;
+  assert.equal(metalCat.orcamentoBase, 0);
+  assert.equal(metalCat.lancamentosPrevistos, 100000);
+  assert.equal(metalCat.previsto, 100000);
+  assert.equal(metalCat.realizado, 0);
+
+  // Month range filter (2026-03 only: 100k previsto, 150k realizado)
+  const marchReport = computeExpenseReport([obraA], {
+    monthFrom: '2026-03',
+    monthTo: '2026-03',
+  });
+  assert.equal(marchReport.orcamentoBaseTotal, 0);
+  assert.equal(marchReport.aditivosPrevistosTotal, 100000);
+  assert.equal(marchReport.previstoTotal, 100000);
+  assert.equal(marchReport.realizadoTotal, 150000);
+  assert.equal(marchReport.comprometidoTotal, 150000);
+  assert.equal(marchReport.items.length, 2);
+
+  // Category filter
+  const equipReport = computeExpenseReport([obraA], { category: 'Equipamentos' });
+  assert.equal(equipReport.realizadoTotal, 50000);
+  assert.equal(equipReport.items.length, 1);
+
+  const csv = exportExpenseReportToCsv(fullReport);
+  assert.ok(csv.includes('RELATORIO GERENCIAL DE CONTROLADORIA - PREVISTO VS REALIZADO'));
+  assert.ok(csv.includes('RESUMO POR OBRA E CENTRO DE CUSTO UNICO'));
+  assert.ok(csv.includes('CURVA ABC POR FORNECEDOR / CREDOR'));
+  assert.ok(csv.includes('EXTRATO DISCRIMINADO - CUSTO PREVISTO VS CUSTO REALIZADO'));
+  assert.ok(csv.includes('Custo Previsto (R$);Custo Realizado Gasto (R$)'));
+  assert.ok(csv.includes('CC-010'));
+  assert.ok(csv.includes('Locação de guindaste'));
+  assert.ok(csv.includes('100000.00'));
+  assert.ok(csv.includes('200000.00'));
+});
+
+test('expanded COST_CATEGORY_GROUPS and collectCustomCostCategories handle broad and custom cost natures', () => {
+  assert.ok(COST_CATEGORY_GROUPS.length >= 5);
+  assert.ok(COST_CATEGORIES.length >= 30);
+  assert.ok((COST_CATEGORIES as readonly string[]).includes('Locação de Máquinas e Andaimes'));
+  assert.ok((COST_CATEGORIES as readonly string[]).includes('Impostos e Tributos'));
+  assert.ok((COST_CATEGORIES as readonly string[]).includes('Concreto, Aço e Formas'));
+
+  const obraWithCustom: Obra = {
+    id: 'obra-custom',
+    code: 'OBR-C1',
+    name: 'Galpão Industrial',
+    client: 'Cliente Teste',
+    location: 'SP',
+    manager: 'Eng. Silva',
+    status: 'Em Andamento',
+    startDate: '2026-01-01',
+    endDate: '2026-06-30',
+    contractValue: 800000,
+    costCenters: [
+      {
+        id: 'cc-c1',
+        code: 'OBR-C1',
+        name: 'Galpão Industrial',
+        category: 'Geral',
+        plannedBudget: 0,
+      },
+    ],
+    lancamentos: [
+      {
+        id: 'lc-1',
+        costCenterId: 'cc-c1',
+        costCategory: 'Locação de Máquinas e Andaimes',
+        type: 'custo_realizado',
+        date: '2026-02-10',
+        description: 'Plataforma elevatória',
+        supplierOrClient: 'Locadora X',
+        documentNumber: 'NF-10',
+        amount: 25000,
+        status: 'Pago',
+      },
+      {
+        id: 'lc-2',
+        costCenterId: 'cc-c1',
+        costCategory: 'Climatização / HVAC',
+        type: 'custo_realizado',
+        date: '2026-02-15',
+        description: 'Chiller industrial',
+        supplierOrClient: 'TermoSul',
+        documentNumber: 'NF-11',
+        amount: 95000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const customCats = collectCustomCostCategories([obraWithCustom]);
+  assert.deepEqual(customCats, ['Climatização / HVAC']);
+
+  const breakdown = computeCategoryBreakdown([obraWithCustom], [
+    'Climatização / HVAC',
+    'Energia Solar',
+  ]);
+  assert.ok(breakdown.some((b) => b.category === 'Locação de Máquinas e Andaimes' && b.realizado === 25000));
+  assert.ok(breakdown.some((b) => b.category === 'Climatização / HVAC' && b.realizado === 95000));
+  assert.ok(breakdown.some((b) => b.category === 'Energia Solar' && b.realizado === 0));
+
+  const customReport = computeExpenseReport([obraWithCustom], {
+    category: 'Climatização / HVAC',
+  });
+  assert.equal(customReport.realizadoTotal, 95000);
+  assert.equal(customReport.items.length, 1);
+
+  assert.equal(normalizeCategoryName('  Automação   Predial  '), 'Automação Predial');
+  const merged = mergeCustomCostCategories(
+    [obraWithCustom],
+    ['Automação Predial', 'Equipamentos', '  SPDA e Aterramento ']
+  );
+  assert.deepEqual(merged, [
+    'Automação Predial',
+    'Climatização / HVAC',
+    'SPDA e Aterramento',
+  ]);
+});
+
+test('regression SVO5 Mina Cuiaba: legacy plannedBudget never sums with contract or previsto, and costs subtract from contract', () => {
+  const svo5Obra: Obra = {
+    id: 'obra-svo5',
+    code: 'PR 2024 273',
+    name: 'Contratação Construção Sistema SVO5 – Mina Cuiabá',
+    client: 'AngloGold',
+    location: 'Sabará, MG',
+    manager: 'Eng. Responsável',
+    status: 'Em Andamento',
+    startDate: '2026-01-01',
+    endDate: '2026-12-31',
+    contractValue: 8082040.06,
+    costCenters: [
+      {
+        id: 'cc-svo5',
+        code: 'PR 2024 273',
+        name: 'Contratação Construção Sistema SVO5 – Mina Cuiabá',
+        category: 'Geral',
+        // Legacy row saved with planned_budget = contract_value in production DB:
+        plannedBudget: 8082040.06,
+        monthlyTargets: { '2026-01': 8082040.06 },
+      },
+    ],
+    lancamentos: [
+      {
+        id: 'sal-1',
+        costCenterId: 'cc-svo5',
+        costCategory: 'Salários',
+        type: 'custo_previsto',
+        date: '2026-01-15',
+        description: 'Previsão folha de salários',
+        supplierOrClient: 'Folha',
+        documentNumber: 'PREV-001',
+        amount: 747047.64,
+        status: 'Previsto',
+      },
+    ],
+  };
+
+  const s1 = computeObraSummary(svo5Obra);
+  assert.equal(s1.receitaContratada, 8082040.06);
+  assert.equal(s1.orcamentoBase, 0);
+  assert.equal(s1.totalPrevisto, 747047.64);
+  assert.equal(s1.totalRealizado, 0);
+  assert.equal(Math.round(s1.resultadoPrevisto * 100) / 100, 7334992.42); // 8.082.040,06 - 747.047,64
+  assert.equal(s1.resultadoRealizado, 8082040.06); // 8.082.040,06 - 0
+  assert.equal(s1.desvioOrcamentario, 747047.64);
+
+  const withRealizedExpense: Obra = {
+    ...svo5Obra,
+    lancamentos: [
+      ...svo5Obra.lancamentos,
+      {
+        id: 'gasto-1',
+        costCenterId: 'cc-svo5',
+        costCategory: 'Salários',
+        type: 'custo_realizado',
+        date: '2026-02-05',
+        description: 'Pagamento folha fevereiro',
+        supplierOrClient: 'Folha',
+        documentNumber: 'FP-02',
+        amount: 100000,
+        status: 'Pago',
+      },
+    ],
+  };
+
+  const s2 = computeObraSummary(withRealizedExpense);
+  assert.equal(s2.receitaContratada, 8082040.06);
+  assert.equal(s2.totalPrevisto, 747047.64);
+  assert.equal(s2.totalRealizado, 100000);
+  assert.equal(Math.round(s2.resultadoPrevisto * 100) / 100, 7334992.42);
+  assert.equal(Math.round(s2.resultadoRealizado * 100) / 100, 7982040.06); // 8.082.040,06 - 100.000
+  assert.equal(Math.round(s2.desvioOrcamentario * 100) / 100, 647047.64); // 747.047,64 - 100.000
+});
+
+test('computeFinancialAdvanceSeries produces monthly planned vs real spending and cumulative progress percentages', () => {
+  const series = computeFinancialAdvanceSeries(sampleProfitObra);
+  assert.equal(series.length, 12);
+
+  // Jan: 400k previstoMensal, 0 gastoRealMensal
+  assert.equal(series[0].monthKey, '2026-01');
+  assert.equal(series[0].previstoMensal, 400000);
+  assert.equal(series[0].gastoRealMensal, 0);
+  assert.equal(series[0].previstoAcumulado, 400000);
+  assert.equal(series[0].avancoPrevistoPercent, 57.1); // 400k / 700k = 57.1%
+  assert.equal(series[0].avancoRealPercent, 0);
+  assert.equal(series[0].isMonthOverrun, false);
+
+  // Mar: 0 previstoMensal, 350k gastoRealMensal -> month overrun true, accumulated still below 700k
+  const mar = series.find((p) => p.monthKey === '2026-03')!;
+  assert.equal(mar.previstoMensal, 0);
+  assert.equal(mar.gastoRealMensal, 350000);
+  assert.equal(mar.desvioMensal, -350000);
+  assert.equal(mar.isMonthOverrun, true);
+  assert.equal(mar.previstoAcumulado, 700000);
+  assert.equal(mar.gastoRealAcumulado, 350000);
+  assert.equal(mar.avancoPrevistoPercent, 100);
+  assert.equal(mar.avancoRealPercent, 50); // 350k / 700k = 50%
+  assert.equal(mar.consumoContratoPercent, 35); // 350k / 1M = 35%
+  assert.equal(mar.isAccumulatedOverrun, false);
+
+  // Final month: 630k / 700k = 90% advance, 63% of contract
+  const last = series[series.length - 1];
+  assert.equal(last.gastoRealAcumulado, 630000);
+  assert.equal(last.avancoRealPercent, 90);
+  assert.equal(last.consumoContratoPercent, 63);
+  assert.equal(last.saldoAcumulado, 70000);
+});
+
+test('normalizeDateRange, isIsoDateInRange, and filterLancamentosByDateRange handle inclusive, open, and swapped ranges', () => {
+  const empty = normalizeDateRange('', '');
+  assert.equal(empty.isActive, false);
+
+  const swapped = normalizeDateRange('2026-04-30', '2026-02-01');
+  assert.equal(swapped.isActive, true);
+  assert.equal(swapped.wasSwapped, true);
+  assert.equal(swapped.from, '2026-02-01');
+  assert.equal(swapped.to, '2026-04-30');
+
+  assert.equal(isIsoDateInRange('2026-02-10', '2026-02-10', '2026-03-10'), true); // inclusive start
+  assert.equal(isIsoDateInRange('2026-03-10', '2026-02-10', '2026-03-10'), true); // inclusive end
+  assert.equal(isIsoDateInRange('2026-02-09', '2026-02-10', '2026-03-10'), false);
+  assert.equal(isIsoDateInRange('2026-03-11', '2026-02-10', '2026-03-10'), false);
+  assert.equal(isIsoDateInRange('2026-03-10', '2026-02-10', ''), true); // open end
+  assert.equal(isIsoDateInRange('2026-01-20', '', '2026-02-10'), true); // open start
+
+  const febToMar = filterLancamentosByDateRange(
+    sampleProfitObra.lancamentos,
+    '2026-02-01',
+    '2026-03-31'
+  );
+  assert.deepEqual(
+    febToMar.map((l) => l.id),
+    ['lp-cc2', 'l-1']
+  );
+
+  // Swapped bounds still produce the same inclusive interval
+  const swappedFiltered = filterLancamentosByDateRange(
+    sampleProfitObra.lancamentos,
+    '2026-03-31',
+    '2026-02-01'
+  );
+  assert.deepEqual(
+    swappedFiltered.map((l) => l.id),
+    ['lp-cc2', 'l-1']
+  );
+});
+
+test('buildDateFilteredObra scopes timeline, category breakdown, and billing charts strictly to the selected period', () => {
+  const scopedObra = buildDateFilteredObra(sampleProfitObra, '2026-02-01', '2026-03-31');
+  assert.equal(scopedObra.contractValue, sampleProfitObra.contractValue);
+  assert.equal(scopedObra.lancamentos.length, 2);
+
+  const timeline = computeObraCostTimeline(scopedObra);
+  assert.deepEqual(
+    timeline.map((p) => p.monthKey),
+    ['2026-02', '2026-03']
+  );
+  assert.equal(timeline[0].previstoPeriodo, 300000);
+  assert.equal(timeline[0].realizadoPeriodo, 0);
+  assert.equal(timeline[1].previstoPeriodo, 0);
+  assert.equal(timeline[1].realizadoPeriodo, 350000);
+  assert.equal(timeline[1].previstoAcumulado, 300000);
+  assert.equal(timeline[1].realizadoAcumulado, 350000);
+
+  const billing = computeMonthlyBillingSeries([scopedObra]);
+  assert.deepEqual(
+    billing.map((b) => b.monthKey),
+    ['2026-02', '2026-03']
+  );
+  assert.equal(billing[1].custoRealizado, 350000);
+  assert.equal(billing[1].faturamentoMedido, 0);
+
+  const categories = computeCategoryBreakdown([scopedObra]);
+  const infra = categories.find((c) => c.category === 'Infraestrutura')!;
+  const acabamento = categories.find((c) => c.category === 'Acabamento')!;
+  assert.equal(infra.realizado, 350000);
+  assert.equal(infra.previsto, 0);
+  assert.equal(acabamento.previsto, 300000);
+  assert.equal(acabamento.realizado, 0);
+
+  // Empty range yields 0 totals for the selected window
+  const emptyScoped = buildDateFilteredObra(sampleProfitObra, '2026-11-01', '2026-11-30');
+  assert.equal(emptyScoped.lancamentos.length, 0);
+  const emptyTimeline = computeObraCostTimeline(emptyScoped);
+  assert.deepEqual(
+    emptyTimeline.map((p) => p.monthKey),
+    ['2026-11']
+  );
+  assert.equal(emptyTimeline[0].previstoAcumulado, 0);
+  assert.equal(emptyTimeline[0].realizadoAcumulado, 0);
+});
+
+test('computePortfolioKpiMetrics derives contract composition, cashflow ratios, and health counts cleanly', () => {
+  const metrics = computePortfolioKpiMetrics([sampleProfitObra]);
+  assert.equal(metrics.receitaContratada, 1000000);
+  assert.equal(metrics.receitaMedida, 700000);
+  assert.equal(metrics.receitaAMedir, 300000);
+  assert.equal(metrics.percentualMedido, 70);
+  assert.equal(metrics.receitaRecebida, 700000);
+  assert.equal(metrics.receitaAReceber, 0);
+  assert.equal(metrics.percentualRecebidoSobreMedido, 100);
+
+  assert.equal(metrics.custoPrevisto, 700000);
+  assert.equal(metrics.percentualPrevistoSobreContrato, 70);
+  assert.equal(metrics.margemPrevista, 300000);
+  assert.equal(metrics.margemPrevistaPercent, 30);
+
+  assert.equal(metrics.custoRealizado, 630000);
+  assert.equal(metrics.percentualExecucaoPrevisto, 90);
+  assert.equal(metrics.percentualConsumoContrato, 63);
+  assert.equal(metrics.saldoOrcamentario, 70000);
+  assert.equal(metrics.resultadoRealizado, 370000);
+  assert.equal(metrics.margemRealizadaPercent, 37);
+  assert.equal(metrics.economiaVsPrevisto, 70000);
+
+  // Composition: 63% spent (630k), 7% remaining planned (70k), 30% free margin (300k)
+  assert.equal(metrics.composition.gastoPercent, 63);
+  assert.equal(metrics.composition.previstoRestante, 70000);
+  assert.equal(metrics.composition.previstoRestantePercent, 7);
+  assert.equal(metrics.composition.margemLivre, 300000);
+  assert.equal(metrics.composition.margemLivrePercent, 30);
+  assert.equal(metrics.composition.excessoSobreContrato, 0);
+
+  assert.equal(metrics.totalObras, 1);
+  assert.equal(metrics.obrasEmLucro, 1);
+  assert.equal(metrics.obrasEmPrejuizo, 0);
+  assert.equal(metrics.atencaoCount, 1); // cc-2 is at 93.3%
+  assert.equal(metrics.estouradosCount, 0);
+  assert.equal(metrics.noOrcamentoCount, 1);
+
+  // Trend & pending indicators
+  assert.equal(metrics.margemVariacaoPp, 7); // 37% realized vs 30% planned -> +7.0 p.p.
+  assert.equal(metrics.margemTrend, 'up');
+  assert.equal(metrics.receitaTrend, 'up'); // 70% medido > 0
+  assert.equal(metrics.custoVariacaoPrevistoPercent, -10); // 630k vs 700k = -10%
+  assert.equal(metrics.custoTrend, 'down'); // cost below planned (favorable)
+  assert.equal(metrics.custoAPagar, 0);
+  assert.equal(metrics.receitaAReceber, 0);
+  assert.equal(metrics.pendenciasFinanceirasTotal, 0);
+  assert.equal(metrics.pendenciasAPagarCount, 0);
+  assert.equal(metrics.pendenciasAReceberCount, 0);
+  assert.equal(metrics.pendenciasCount, 0);
+  assert.equal(metrics.saldoLiquidoPendencias, 0);
+  assert.equal(metrics.pendenciasTrend, 'flat'); // all settled
+});
+
+test('computePortfolioKpiMetrics computes adverse cost overrun and positive net pending receivables trends', () => {
+  const mixedObra: Obra = {
+    ...sampleProfitObra,
+    id: 'obra-mixed',
+    contractValue: 500000,
+    lancamentos: [
+      {
+        id: 'mp-1',
+        costCenterId: 'cc-1',
+        type: 'custo_previsto',
+        date: '2026-01-10',
+        description: 'Previsto',
+        supplierOrClient: 'Orçamento',
+        documentNumber: 'P-1',
+        amount: 300000,
+        status: 'Previsto',
+      },
+      {
+        id: 'mr-1',
+        costCenterId: 'cc-1',
+        type: 'custo_realizado',
+        date: '2026-02-10',
+        description: 'Gasto acima do previsto',
+        supplierOrClient: 'Fornecedor A',
+        documentNumber: 'NF-1',
+        amount: 360000,
+        status: 'Pendente',
+      },
+      {
+        id: 'mrec-1',
+        costCenterId: null,
+        type: 'receita',
+        date: '2026-02-15',
+        description: 'Medição a receber',
+        supplierOrClient: 'Cliente B',
+        documentNumber: 'MED-1',
+        amount: 450000,
+        status: 'Pendente',
+      },
+    ],
+  };
+
+  const metrics = computePortfolioKpiMetrics([mixedObra]);
+  // Planned margin: (500k - 300k)/500k = 40%; Realized margin: (500k - 360k)/500k = 28%
+  assert.equal(metrics.margemPrevistaPercent, 40);
+  assert.equal(metrics.margemRealizadaPercent, 28);
+  assert.equal(metrics.margemVariacaoPp, -12);
+  assert.equal(metrics.margemTrend, 'down');
+
+  // Realized cost 360k vs 300k planned = +20%
+  assert.equal(metrics.custoVariacaoPrevistoPercent, 20);
+  assert.equal(metrics.custoTrend, 'up');
+
+  // Pending: 360k to pay + 450k to receive = 810k; net pending = +90k
+  assert.equal(metrics.pendenciasFinanceirasTotal, 810000);
+  assert.equal(metrics.pendenciasAPagarCount, 1);
+  assert.equal(metrics.pendenciasAReceberCount, 1);
+  assert.equal(metrics.pendenciasCount, 2);
+  assert.equal(metrics.saldoLiquidoPendencias, 90000);
+  assert.equal(metrics.pendenciasTrend, 'up');
+});
