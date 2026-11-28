@@ -7,6 +7,7 @@ type AuthMode = 'login' | 'register' | 'reset';
 export function AuthScreen() {
   const {
     provider,
+    hasLocalUsers,
     configError,
     authUrlError,
     signIn,
@@ -44,6 +45,21 @@ export function AuthScreen() {
     setError('');
     setInfoMessage('');
     setPendingConfirmationCreds(null);
+  };
+
+  const toggleLocalFallback = () => {
+    const nextLocal = !useLocalFallback;
+    setUseLocalFallback(nextLocal);
+    setError('');
+    setPendingConfirmationCreds(null);
+    if (nextLocal && !hasLocalUsers) {
+      setMode('register');
+      setInfoMessage(
+        'Ainda não existe nenhuma conta local neste servidor (contas do Supabase são separadas). Crie seu acesso local abaixo para entrar na hora.'
+      );
+    } else {
+      setInfoMessage('');
+    }
   };
 
   const handleContinueWithLocalFromConfirmation = async () => {
@@ -175,11 +191,11 @@ export function AuthScreen() {
   const subtitleText =
     mode === 'login'
       ? effectiveLocalMode
-        ? 'Entre com seu acesso local para gerenciar obras e custos.'
+        ? 'Entre com sua conta local criada neste servidor (separada do Supabase).'
         : 'Entre com suas credenciais para gerenciar obras e custos.'
       : mode === 'register'
       ? effectiveLocalMode
-        ? 'Cadastre um acesso local imediato neste servidor.'
+        ? 'Cadastre um acesso local imediato neste servidor (sem confirmação por e-mail).'
         : 'Crie seu acesso para começar a controlar obras e custos.'
       : 'Informe seu e-mail cadastrado para receber o link de recuperação.';
 
@@ -301,9 +317,24 @@ export function AuthScreen() {
             {error && (
               <div
                 role="alert"
-                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 leading-relaxed"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 space-y-2 leading-relaxed"
               >
-                {error}
+                <p>{error}</p>
+                {effectiveLocalMode && mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('register');
+                      setError('');
+                      setInfoMessage(
+                        'Crie uma conta local para este e-mail preenchendo seu nome e confirmando a senha.'
+                      );
+                    }}
+                    className="inline-flex h-8 items-center rounded-md bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 transition-colors"
+                  >
+                    Criar conta local agora
+                  </button>
+                )}
               </div>
             )}
 
@@ -474,12 +505,7 @@ export function AuthScreen() {
             <div className="mt-5 border-t border-slate-100 pt-4 text-center">
               <button
                 type="button"
-                onClick={() => {
-                  setUseLocalFallback((prev) => !prev);
-                  setError('');
-                  setInfoMessage('');
-                  setPendingConfirmationCreds(null);
-                }}
+                onClick={toggleLocalFallback}
                 className="text-xs font-medium text-slate-600 hover:text-blue-700 hover:underline"
               >
                 {useLocalFallback
