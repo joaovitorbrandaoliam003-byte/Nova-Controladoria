@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart2,
   Building2,
-  Database,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
@@ -32,7 +31,6 @@ import {
   deleteEntry,
   deleteObra,
   fetchObrasState,
-  setStorageModeProvider,
   updateCostCenter,
   updateEntry,
   updateObra,
@@ -72,17 +70,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [schemaSetupMessage, setSchemaSetupMessage] = useState<string | null>(null);
-  const [storageMode, setStorageMode] = useState<'auto' | 'local'>('auto');
-  const storageModeRef = useRef<'auto' | 'local'>('auto');
   const [actionError, setActionError] = useState('');
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [savedCustomCategories, setSavedCustomCategories] = useState<string[]>([]);
-
-  useEffect(() => {
-    storageModeRef.current = storageMode;
-    setStorageModeProvider(() => storageModeRef.current);
-  }, [storageMode]);
 
   // Modal states
   const [obraModalOpen, setObraModalOpen] = useState(false);
@@ -147,9 +138,6 @@ export default function App() {
       setObras([]);
       setSavedCustomCategories([]);
       setSchemaSetupMessage(null);
-      storageModeRef.current = 'auto';
-      setStorageMode('auto');
-      setStorageModeProvider(() => 'auto');
       setLoadError('');
       setLoading(false);
       setRoute({ view: 'portfolio' });
@@ -158,21 +146,6 @@ export default function App() {
     setSavedCustomCategories(loadSavedCustomCategories(user.id));
     loadData();
   }, [user, loadData]);
-
-  const handleUseLocalStorageFallback = useCallback(() => {
-    storageModeRef.current = 'local';
-    setStorageMode('local');
-    setStorageModeProvider(() => 'local');
-    setSchemaSetupMessage(null);
-    void loadData();
-  }, [loadData]);
-
-  const handleRetrySupabaseConnection = useCallback(() => {
-    storageModeRef.current = 'auto';
-    setStorageMode('auto');
-    setStorageModeProvider(() => 'auto');
-    void loadData();
-  }, [loadData]);
 
   const mergedCustomCategories = useMemo(
     () => mergeCustomCostCategories(obras, savedCustomCategories),
@@ -708,24 +681,6 @@ export default function App() {
             </div>
           )}
 
-          {storageMode === 'local' && user.provider === 'supabase' && !schemaSetupMessage && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
-              <div className="flex items-center gap-2.5">
-                <Database className="h-4 w-4 text-amber-700 shrink-0" aria-hidden="true" />
-                <span>
-                  Operando com <strong>armazenamento local do servidor</strong> porque as tabelas do Supabase ainda não foram executadas.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleRetrySupabaseConnection}
-                className="font-semibold text-blue-700 hover:underline whitespace-nowrap"
-              >
-                Configurar / Conectar Supabase
-              </button>
-            </div>
-          )}
-
           {loading ? (
             <div className="space-y-6" aria-busy="true" aria-label="Carregando dados">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
@@ -749,8 +704,7 @@ export default function App() {
                 message={schemaSetupMessage}
                 supabaseHost={supabaseHost}
                 checking={loading}
-                onRetry={handleRetrySupabaseConnection}
-                onUseLocalStorage={handleUseLocalStorageFallback}
+                onRetry={loadData}
                 onSignOut={signOut}
               />
             </div>

@@ -7,7 +7,6 @@ interface SupabaseSetupCardProps {
   supabaseHost?: string | null;
   checking: boolean;
   onRetry: () => void;
-  onUseLocalStorage?: () => void;
   onSignOut: () => void;
 }
 
@@ -16,7 +15,6 @@ export const SupabaseSetupCard: React.FC<SupabaseSetupCardProps> = ({
   supabaseHost,
   checking,
   onRetry,
-  onUseLocalStorage,
   onSignOut,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -166,17 +164,6 @@ export const SupabaseSetupCard: React.FC<SupabaseSetupCardProps> = ({
           />
           Verificar e Carregar Sistema
         </button>
-
-        {onUseLocalStorage && (
-          <button
-            type="button"
-            onClick={onUseLocalStorage}
-            disabled={checking}
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-          >
-            Usar Armazenamento Local Agora
-          </button>
-        )}
 
         <button
           type="button"

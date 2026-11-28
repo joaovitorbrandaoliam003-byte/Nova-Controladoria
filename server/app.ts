@@ -369,13 +369,6 @@ async function requireAuth(
       return;
     }
 
-    const localUser = verifyLocalToken(token);
-    if (localUser) {
-      req.authUser = localUser;
-      next();
-      return;
-    }
-
     const sbCfg = getSupabaseServerConfig();
     if (sbCfg) {
       const sbUser = await verifySupabaseToken(token, sbCfg);
@@ -389,7 +382,13 @@ async function requireAuth(
       return;
     }
 
-    res.status(401).json({ error: 'Sessão expirada ou inválida. Faça login novamente.' });
+    const localUser = verifyLocalToken(token);
+    if (!localUser) {
+      res.status(401).json({ error: 'Sessão expirada ou inválida. Faça login novamente.' });
+      return;
+    }
+    req.authUser = localUser;
+    next();
   } catch (err) {
     next(err);
   }
@@ -464,11 +463,6 @@ function getSupabaseContext(req: AuthenticatedRequest): {
   client: SupabaseClient;
   userId: string;
 } | null {
-  const forceLocalStorage =
-    String(req.headers['x-storage-mode'] || '').trim().toLowerCase() === 'local';
-  if (forceLocalStorage) {
-    return null;
-  }
   const sbCfg = getSupabaseServerConfig();
   if (!sbCfg || !req.authToken || !req.authUser || req.authUser.provider !== 'supabase') {
     return null;
@@ -832,6 +826,12 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/auth/register', (req, res) => {
+    if (getSupabaseServerConfig()) {
+      res.status(400).json({
+        error: 'O cadastro está configurado exclusivamente via autenticador Supabase.',
+      });
+      return;
+    }
     const body = req.body ?? {};
     const name = cleanText(body.name, 100);
     const email = cleanText(body.email, 160).toLowerCase();
@@ -849,7 +849,7 @@ export function createApiApp(): express.Express {
     const db = ensureDb();
     const users = db.users ?? [];
     if (users.some((u) => u.email === email)) {
-      res.status(409).json({ error: 'Já existe uma conta local cadastrada com este e-mail.' });
+      res.status(409).json({ error: 'Já existe uma conta cadastrada com este e-mail.' });
       return;
     }
 
@@ -877,6 +877,12 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/auth/login', (req, res) => {
+    if (getSupabaseServerConfig()) {
+      res.status(400).json({
+        error: 'O login está configurado exclusivamente via autenticador Supabase.',
+      });
+      return;
+    }
     const body = req.body ?? {};
     const email = cleanText(body.email, 160).toLowerCase();
     const password = typeof body.password === 'string' ? body.password : '';
@@ -887,10 +893,12 @@ export function createApiApp(): express.Express {
     }
 
     const db = ensureDb();
-    const found = (db.users ?? []).find((u) => u.email === email);
+    const users = db.users ?? [];
+    const found = users.find((u) => u.email === email);
     if (!found || !verifyPassword(password, found.passwordHash, found.passwordSalt)) {
       res.status(401).json({
-        error: 'E-mail ou senha inválidos no acesso local. Verifique suas credenciais ou crie uma conta local.',
+        error:
+          'E-mail ou senha inválidos no autenticador local (variáveis do Supabase não configuradas neste servidor).',
       });
       return;
     }

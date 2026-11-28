@@ -9,14 +9,9 @@ import type {
 } from '../types/construction';
 
 let tokenProvider: () => string | null = () => null;
-let storageModeProvider: () => 'auto' | 'local' = () => 'auto';
 
 export function setAuthTokenProvider(getter: () => string | null): void {
   tokenProvider = getter;
-}
-
-export function setStorageModeProvider(getter: () => 'auto' | 'local'): void {
-  storageModeProvider = getter;
 }
 
 function buildHeaders(withJsonBody = false): HeadersInit {
@@ -27,9 +22,6 @@ function buildHeaders(withJsonBody = false): HeadersInit {
   const token = tokenProvider();
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
-  }
-  if (storageModeProvider() === 'local') {
-    headers['X-Storage-Mode'] = 'local';
   }
   return headers;
 }

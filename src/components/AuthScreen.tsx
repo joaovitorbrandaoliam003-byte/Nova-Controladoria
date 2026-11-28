@@ -7,17 +7,15 @@ type AuthMode = 'login' | 'register' | 'reset';
 export function AuthScreen() {
   const {
     provider,
-    hasLocalUsers,
+    supabaseHost,
     configError,
     authUrlError,
     signIn,
     signUp,
-    signInLocal,
-    signUpLocal,
+    resendConfirmation,
     resetPassword,
   } = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
-  const [useLocalFallback, setUseLocalFallback] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,11 +23,7 @@ export function AuthScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
-  const [pendingConfirmationCreds, setPendingConfirmationCreds] = useState<{
-    name: string;
-    email: string;
-    password: string;
-  } | null>(null);
+  const [pendingConfirmationEmail, setPendingConfirmationEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -38,53 +32,32 @@ export function AuthScreen() {
     }
   }, [authUrlError]);
 
-  const effectiveLocalMode = provider === 'local' || useLocalFallback;
-
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setError('');
     setInfoMessage('');
-    setPendingConfirmationCreds(null);
+    setPendingConfirmationEmail(null);
   };
 
-  const toggleLocalFallback = () => {
-    const nextLocal = !useLocalFallback;
-    setUseLocalFallback(nextLocal);
-    setError('');
-    setPendingConfirmationCreds(null);
-    if (nextLocal && !hasLocalUsers) {
-      setMode('register');
-      setInfoMessage(
-        'Ainda não existe nenhuma conta local neste servidor (contas do Supabase são separadas). Crie seu acesso local abaixo para entrar na hora.'
-      );
-    } else {
-      setInfoMessage('');
+  const handleResendConfirmation = async (targetEmail?: string) => {
+    const trimmedEmail = (targetEmail ?? email).trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Informe um e-mail válido para reenviar a confirmação.');
+      return;
     }
-  };
-
-  const handleContinueWithLocalFromConfirmation = async () => {
-    if (!pendingConfirmationCreds) return;
-    setError('');
     setSubmitting(true);
+    setError('');
     try {
-      await signUpLocal(
-        pendingConfirmationCreds.name,
-        pendingConfirmationCreds.email,
-        pendingConfirmationCreds.password
+      await resendConfirmation(trimmedEmail);
+      setInfoMessage(
+        'Novo link de confirmação enviado pelo Supabase! Verifique sua caixa de entrada ou spam.'
       );
     } catch (err) {
-      try {
-        await signInLocal(
-          pendingConfirmationCreds.email,
-          pendingConfirmationCreds.password
-        );
-      } catch {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Não foi possível criar o acesso local.'
-        );
-      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível reenviar o e-mail de confirmação.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -94,7 +67,7 @@ export function AuthScreen() {
     e.preventDefault();
     setError('');
     setInfoMessage('');
-    setPendingConfirmationCreds(null);
+    setPendingConfirmationEmail(null);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
@@ -134,25 +107,17 @@ export function AuthScreen() {
 
       setSubmitting(true);
       try {
-        if (effectiveLocalMode) {
-          await signUpLocal(trimmedName, trimmedEmail, password);
-        } else {
-          const res = await signUp(trimmedName, trimmedEmail, password);
-          if (res.needsEmailConfirmation) {
-            setInfoMessage(
-              res.message ||
-                'Cadastro realizado. Confirme o link enviado ao seu e-mail para acessar.'
-            );
-            setPendingConfirmationCreds({
-              name: trimmedName,
-              email: trimmedEmail,
-              password,
-            });
-          }
+        const res = await signUp(trimmedName, trimmedEmail, password);
+        if (res.needsEmailConfirmation) {
+          setPendingConfirmationEmail(trimmedEmail);
+          setInfoMessage(
+            res.message ||
+              'Acesso criado no autenticador do Supabase. Confirme o link enviado ao seu e-mail para entrar.'
+          );
         }
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Não foi possível criar sua conta.'
+          err instanceof Error ? err.message : 'Não foi possível criar sua conta no Supabase.'
         );
       } finally {
         setSubmitting(false);
@@ -167,11 +132,7 @@ export function AuthScreen() {
 
     setSubmitting(true);
     try {
-      if (effectiveLocalMode) {
-        await signInLocal(trimmedEmail, password);
-      } else {
-        await signIn(trimmedEmail, password);
-      }
+      await signIn(trimmedEmail, password);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Não foi possível autenticar sua conta.'
@@ -181,22 +142,21 @@ export function AuthScreen() {
     }
   };
 
+  const isUnconfirmedEmailError =
+    provider === 'supabase' && error.toLowerCase().includes('ainda não foi confirmado');
+
   const titleText =
     mode === 'login'
       ? 'Acessar Controladoria'
       : mode === 'register'
-      ? 'Criar Nova Conta'
+      ? 'Criar Conta no Supabase'
       : 'Recuperar Senha';
 
   const subtitleText =
     mode === 'login'
-      ? effectiveLocalMode
-        ? 'Entre com sua conta local criada neste servidor (separada do Supabase).'
-        : 'Entre com suas credenciais para gerenciar obras e custos.'
+      ? 'Entre com suas credenciais do Supabase para gerenciar obras e custos.'
       : mode === 'register'
-      ? effectiveLocalMode
-        ? 'Cadastre um acesso local imediato neste servidor (sem confirmação por e-mail).'
-        : 'Crie seu acesso para começar a controlar obras e custos.'
+      ? 'Cadastre seu usuário diretamente no autenticador do Supabase.'
       : 'Informe seu e-mail cadastrado para receber o link de recuperação.';
 
   return (
@@ -254,8 +214,8 @@ export function AuthScreen() {
         <div className="hidden lg:flex mt-10 items-center gap-2.5 text-xs text-slate-400">
           <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
           <span>
-            {!effectiveLocalMode
-              ? 'Sessão autenticada com persistência segura em nuvem.'
+            {provider === 'supabase'
+              ? `Autenticador Supabase ativo${supabaseHost ? ` (${supabaseHost})` : ''}.`
               : 'Acesso protegido por autenticação de sessão criptografada.'}
           </span>
         </div>
@@ -300,39 +260,27 @@ export function AuthScreen() {
           )}
 
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                {titleText}
-              </h2>
-              {effectiveLocalMode && provider === 'supabase' && (
-                <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                  Modo Local
-                </span>
-              )}
-            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-950">
+              {titleText}
+            </h2>
             <p className="mt-1.5 text-sm text-slate-500">{subtitleText}</p>
           </div>
 
-          <form key={`${mode}-${effectiveLocalMode ? 'local' : 'sb'}`} onSubmit={handleSubmit} className="mt-6 space-y-4 tab-panel-enter">
+          <form key={mode} onSubmit={handleSubmit} className="mt-6 space-y-4 tab-panel-enter">
             {error && (
               <div
                 role="alert"
                 className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 space-y-2 leading-relaxed"
               >
                 <p>{error}</p>
-                {effectiveLocalMode && mode === 'login' && (
+                {isUnconfirmedEmailError && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setMode('register');
-                      setError('');
-                      setInfoMessage(
-                        'Crie uma conta local para este e-mail preenchendo seu nome e confirmando a senha.'
-                      );
-                    }}
-                    className="inline-flex h-8 items-center rounded-md bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 transition-colors"
+                    disabled={submitting}
+                    onClick={() => void handleResendConfirmation()}
+                    className="inline-flex h-8 items-center rounded-md bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-60 transition-colors"
                   >
-                    Criar conta local agora
+                    Reenviar e-mail de confirmação
                   </button>
                 )}
               </div>
@@ -344,15 +292,24 @@ export function AuthScreen() {
                 className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs font-medium text-emerald-900 space-y-2.5 leading-relaxed"
               >
                 <p>{infoMessage}</p>
-                {pendingConfirmationCreds && (
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={handleContinueWithLocalFromConfirmation}
-                    className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 transition-colors"
-                  >
-                    Entrar agora em Modo Local com estes dados
-                  </button>
+                {pendingConfirmationEmail && provider === 'supabase' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleResendConfirmation(pendingConfirmationEmail)}
+                      className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 transition-colors"
+                    >
+                      Reenviar e-mail
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('login')}
+                      className="inline-flex h-8 items-center rounded-md border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition-colors"
+                    >
+                      Já confirmei, ir para Entrar
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -410,7 +367,7 @@ export function AuthScreen() {
                   >
                     Senha
                   </label>
-                  {mode === 'login' && !effectiveLocalMode && (
+                  {mode === 'login' && provider === 'supabase' && (
                     <button
                       type="button"
                       onClick={() => switchMode('reset')}
@@ -477,16 +434,12 @@ export function AuthScreen() {
             >
               {submitting
                 ? mode === 'register'
-                  ? 'Criando conta...'
+                  ? 'Criando conta no Supabase...'
                   : 'Autenticando...'
                 : mode === 'login'
-                ? effectiveLocalMode
-                  ? 'Entrar em Modo Local'
-                  : 'Entrar no Sistema'
+                ? 'Entrar no Sistema'
                 : mode === 'register'
-                ? effectiveLocalMode
-                  ? 'Criar Conta Local e Entrar'
-                  : 'Criar Conta'
+                ? 'Criar Conta no Supabase'
                 : 'Enviar Link de Recuperação'}
             </button>
 
@@ -500,20 +453,6 @@ export function AuthScreen() {
               </button>
             )}
           </form>
-
-          {provider === 'supabase' && mode !== 'reset' && (
-            <div className="mt-5 border-t border-slate-100 pt-4 text-center">
-              <button
-                type="button"
-                onClick={toggleLocalFallback}
-                className="text-xs font-medium text-slate-600 hover:text-blue-700 hover:underline"
-              >
-                {useLocalFallback
-                  ? 'Voltar para autenticador Supabase (nuvem)'
-                  : 'Acesso rápido sem confirmação de e-mail (Modo Local)'}
-              </button>
-            </div>
-          )}
 
           {configError && (
             <p className="mt-6 border-t border-slate-100 pt-4 text-xs text-rose-700 leading-relaxed">

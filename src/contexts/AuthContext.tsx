@@ -25,8 +25,7 @@ interface AuthContextValue {
   initializing: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<SignUpResult>;
-  signInLocal: (email: string, password: string) => Promise<void>;
-  signUpLocal: (name: string, email: string, password: string) => Promise<void>;
+  resendConfirmation: (email: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -309,6 +308,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(mapSupabaseUser(data.session.user));
           return { needsEmailConfirmation: false };
         }
+        if (
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          throw new Error(
+            'Este e-mail já está cadastrado no Supabase. Entre com sua senha ou clique em "Esqueci minha senha".'
+          );
+        }
         return {
           needsEmailConfirmation: true,
           message:
@@ -326,24 +334,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [syncRuntimeConfig]
   );
 
-  const signInLocal = useCallback(async (email: string, password: string) => {
-    const result = await loginLocal(email.trim(), password);
-    tokenRef.current = result.token;
-    userRef.current = result.user;
-    setToken(result.token);
-    setUser(result.user);
-    setAuthUrlError(null);
-  }, []);
+  const resendConfirmation = useCallback(
+    async (email: string) => {
+      let activeConfig = configRef.current;
+      let client = supabaseRef.current;
 
-  const signUpLocal = useCallback(async (name: string, email: string, password: string) => {
-    const result = await registerLocal(name.trim(), email.trim(), password);
-    tokenRef.current = result.token;
-    userRef.current = result.user;
-    setToken(result.token);
-    setUser(result.user);
-    setConfig((prev) => ({ ...prev, hasLocalUsers: true }));
-    setAuthUrlError(null);
-  }, []);
+      if (!configLoadedRef.current || activeConfig.provider !== 'supabase' || !client) {
+        activeConfig = await syncRuntimeConfig();
+        client = supabaseRef.current;
+      }
+
+      if (activeConfig.provider !== 'supabase' || !client) {
+        throw new Error('O reenvio de confirmação requer o autenticador Supabase ativo.');
+      }
+
+      const { error } = await client.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: {
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      if (error) {
+        let host: string | null = null;
+        try {
+          host = activeConfig.supabaseUrl ? new URL(activeConfig.supabaseUrl).host : null;
+        } catch {
+          host = activeConfig.supabaseUrl ?? null;
+        }
+        throw new Error(translateSupabaseAuthError(error.message, host));
+      }
+    },
+    [syncRuntimeConfig]
+  );
 
   const resetPassword = useCallback(
     async (email: string) => {
@@ -408,8 +431,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initializing,
       signIn,
       signUp,
-      signInLocal,
-      signUpLocal,
+      resendConfirmation,
       resetPassword,
       signOut,
     }),
@@ -424,8 +446,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initializing,
       signIn,
       signUp,
-      signInLocal,
-      signUpLocal,
+      resendConfirmation,
       resetPassword,
       signOut,
     ]
