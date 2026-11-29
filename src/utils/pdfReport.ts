@@ -1368,7 +1368,7 @@ export async function exportObraReportToPdf(params: {
   const plannedRevenue=planned.length?total(planned.map(t=>t.revenue)):full.contractValue;
   const costRows=dreCostGroups.map(g=>({name:'(-) '+g,p:-total([...entries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount),...full.costCenters.filter(c=>classifyDreCost(c.category)===g).map(c=>c.plannedBudget)]),a:-total(entries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category)===g).map(e=>e.amount))}));
   const resultP=plannedRevenue+total(costRows.map(r=>r.p)),resultA=actualRevenue+total(costRows.map(r=>r.a));
-  const dreRows=[{name:'Receita bruta',p:plannedRevenue,a:actualRevenue},...costRows,{name:'Resultado gerencial',p:resultP,a:resultA}];
+  const dreRows=[{name:'Receita bruta',p:plannedRevenue,a:actualRevenue},...costRows,{name:'Total dos custos',p:total(costRows.map(r=>r.p)),a:total(costRows.map(r=>r.a))},{name:'Resultado gerencial',p:resultP,a:resultA}];
   table(['Demonstrativo','Previsto','Realizado','Desvio favorável'],dreRows.map(r=>[r.name,formatCurrency(r.p),formatCurrency(r.a),formatSignedCurrency(r.a-r.p)]),[['Margem gerencial',plannedRevenue>0?formatPercent(resultP/plannedRevenue*100):'—',actualRevenue>0?formatPercent(resultA/actualRevenue*100):'—','']]);
 
   applyPageFooters(
