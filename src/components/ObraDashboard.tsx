@@ -411,25 +411,26 @@ export function ObraDashboard({
 
       {/* Primary 4-Column Financial Matrix: 3 Pilares + Apuração da Obra */}
       <section aria-label="Resumo financeiro da obra" className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="text-lg font-bold text-slate-900">Resumo financeiro</h2><p className="mt-0.5 text-xs text-slate-500">Contrato, orçamento, execução e apuração da obra</p></div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4">
           {/* 1. Valor Global do Contrato */}
           <div
             data-testid="obra-kpi-valor-contrato"
-            className="rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between"
+            className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
-                Valor Global do Contrato
-              </span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><FileText className="h-4 w-4" /></span><span>Valor Global do Contrato</span></span>
               <button
                 type="button"
                 onClick={() => onAddEntry(null, 'receita')}
-                className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+                className="inline-flex items-center rounded-md bg-blue-50 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 whitespace-nowrap shrink-0"
               >
                 + Medição
               </button>
             </div>
-            <p className="mt-2.5 text-xl sm:text-[22px] font-bold font-mono tabular-nums tracking-tight text-slate-950 whitespace-nowrap">
+            <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
               {formatCurrency(summary.receitaContratada)}
             </p>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
@@ -451,23 +452,21 @@ export function ObraDashboard({
           {/* 2. Valor Previsto */}
           <div
             data-testid="obra-kpi-valor-previsto"
-            className="rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between"
+            className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
-                Valor Previsto
-              </span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><CalendarRange className="h-4 w-4" /></span><span>Valor Previsto</span></span>
               {obra.costCenters[0] && (
                 <button
                   type="button"
                   onClick={() => onAddEntry(obra.costCenters[0].id, 'custo_previsto')}
-                  className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center rounded-md bg-blue-50 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 whitespace-nowrap shrink-0"
                 >
                   + Previsto
                 </button>
               )}
             </div>
-            <p className="mt-2.5 text-xl sm:text-[22px] font-bold font-mono tabular-nums tracking-tight text-blue-700 whitespace-nowrap">
+            <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-blue-700 break-words">
               {formatCurrency(summary.totalPrevisto)}
             </p>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1 text-xs tabular-nums">
@@ -494,27 +493,25 @@ export function ObraDashboard({
           {/* 3. Valor Gasto */}
           <div
             data-testid="obra-kpi-valor-gasto"
-            className="rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between"
+            className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
-                Valor Gasto
-              </span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>Valor Gasto</span></span>
               {obra.costCenters[0] && (
                 <button
                   type="button"
                   onClick={() => onAddEntry(obra.costCenters[0].id, 'custo_realizado')}
-                  className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center rounded-md bg-blue-50 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 whitespace-nowrap shrink-0"
                 >
                   + Gasto
                 </button>
               )}
             </div>
-            <p className="mt-2.5 text-xl sm:text-[22px] font-bold font-mono tabular-nums tracking-tight text-slate-950 whitespace-nowrap">
+            <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
               {formatCurrency(summary.totalRealizado)}
             </p>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
                 <span className="text-slate-500">Saldo (Prev. − Gasto)</span>
                 <span
                   className={`font-mono font-semibold whitespace-nowrap ${
@@ -544,7 +541,7 @@ export function ObraDashboard({
           {/* 4. Apuração da Obra */}
           <div
             data-testid="obra-resultado-card"
-            className={`rounded-xl border p-5 surface-card-soft-shadow h-full flex flex-col justify-between ${
+            className={`min-w-0 rounded-xl border p-5 surface-card-soft-shadow h-full flex flex-col justify-between gap-2 ${
               isProfit
                 ? 'border-emerald-200 bg-gradient-to-br from-emerald-50/70 to-white'
                 : isLoss
@@ -553,9 +550,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700">
-                Apuração (Contrato − Gasto)
-              </span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>Apuração (Contrato − Gasto)</span></span>
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -585,7 +580,7 @@ export function ObraDashboard({
             </div>
 
             <p
-              className={`mt-2.5 text-xl sm:text-[22px] font-bold font-mono tabular-nums tracking-tight whitespace-nowrap ${
+              className={`mt-3 text-2xl font-bold font-display tabular-nums tracking-tight break-words ${
                 isProfit
                   ? 'text-emerald-700'
                   : isLoss
@@ -612,11 +607,12 @@ export function ObraDashboard({
 
         {/* Slim Cashflow & Margin Strip */}
         <div className="rounded-xl surface-card overflow-hidden">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70">
-            <div className="px-5 py-3.5 min-w-0">
+          <div className="px-5 py-3 border-b border-slate-200 bg-slate-50"><h3 className="text-sm font-semibold text-slate-800">Fluxo de caixa e economia</h3></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-px bg-slate-200">
+            <div className="px-5 py-4 min-w-0 bg-white">
               <p className="text-xs text-slate-500">Receita Recebida vs. A Receber</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                <p className="font-mono text-sm font-bold tabular-nums text-emerald-700 whitespace-nowrap">
+                <p className="font-display text-lg font-bold tabular-nums text-emerald-700 whitespace-nowrap">
                   {formatCurrency(cashflowBreakdown.receitaRecebida)}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
@@ -625,10 +621,10 @@ export function ObraDashboard({
               </div>
             </div>
 
-            <div className="px-5 py-3.5 min-w-0">
+            <div className="px-5 py-4 min-w-0 bg-white">
               <p className="text-xs text-slate-500">Gasto Quitado vs. A Pagar</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                <p className="font-mono text-sm font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                <p className="font-display text-lg font-bold tabular-nums text-slate-950 break-words">
                   {formatCurrency(cashflowBreakdown.totalPago)}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-amber-700 whitespace-nowrap">
@@ -637,11 +633,11 @@ export function ObraDashboard({
               </div>
             </div>
 
-            <div className="px-5 py-3.5 min-w-0">
+            <div className="px-5 py-4 min-w-0 bg-white">
               <p className="text-xs text-slate-500">Caixa Real (Recebido − Pago)</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
-                  className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${
+                  className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
                     summary.saldoCaixa >= 0 ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
@@ -653,11 +649,11 @@ export function ObraDashboard({
               </div>
             </div>
 
-            <div className="px-5 py-3.5 min-w-0">
+            <div className="px-5 py-4 min-w-0 bg-white">
               <p className="text-xs text-slate-500">Economia vs. Previsto</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
-                  className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${
+                  className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
                     summary.resultadoRealizado - summary.resultadoPrevisto >= 0
                       ? 'text-emerald-700'
                       : 'text-rose-700'
