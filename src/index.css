@@ -234,3 +234,127 @@ input, select, textarea {
 @media (max-width: 640px) {
   main { padding-left: 1rem !important; padding-right: 1rem !important; }
 }
+
+
+/* Controladoria Projetele — refinamento visual sem alterar a estrutura */
+:root {
+  --ui-bg: #f4f7fb;
+  --ui-surface: #ffffff;
+  --ui-border: #e5eaf1;
+  --ui-text: #17243b;
+  --ui-muted: #64748b;
+  --ui-primary: #2563eb;
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background-color: var(--ui-bg);
+  color: var(--ui-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(37, 99, 235, 0.16);
+  color: #10244a;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled),
+a[href],
+[role="button"]:not([aria-disabled="true"]) {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms var(--ui-ease),
+    transform 180ms var(--ui-ease);
+}
+
+button:active:not(:disabled),
+[role="button"]:active:not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+
+input,
+select,
+textarea {
+  border-radius: 8px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #93b4f8;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.10);
+}
+
+.surface-card,
+.surface-card-executive,
+.surface-card-interactive {
+  border-color: var(--ui-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+}
+
+.surface-card-interactive:hover,
+.surface-card-executive:hover {
+  border-color: #d2dceb;
+  box-shadow: 0 8px 22px -15px rgba(15, 23, 42, 0.24);
+}
+
+aside.no-print {
+  transition: width 280ms var(--ui-ease);
+  will-change: width;
+}
+
+aside.no-print > div {
+  background: #101b31;
+}
+
+aside nav button {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 180ms var(--ui-ease),
+    transform 180ms var(--ui-ease);
+}
+
+header {
+  border-color: rgba(226, 232, 240, 0.8);
+}
+
+main {
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  aside.no-print {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  aside.no-print {
+    transition: none !important;
+  }
+}
