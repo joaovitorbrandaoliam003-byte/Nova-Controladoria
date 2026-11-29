@@ -71,7 +71,7 @@ export function buildBackupFilename(exportedAt?: string): string {
     .slice(0, 19)
     .replace('T', '_')
     .replace(/:/g, '-');
-  return `balanco-de-obra-backup-${stamp}.json`;
+  return `controladoria-projetele-backup-${stamp}.json`;
 }
 
 export function buildSystemBackupPayload(
@@ -103,7 +103,7 @@ export function buildSystemBackupPayload(
 
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
-    application: 'Balanço de Obra',
+    application: 'Controladoria Projetele',
     exportedAt,
     user: safeUser,
     summary: {

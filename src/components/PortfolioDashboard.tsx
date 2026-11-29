@@ -1116,77 +1116,142 @@ export function PortfolioDashboard({
                 Lance custos realizados para visualizar o ranking ABC de fornecedores.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                      <th className="py-3 pl-6 pr-3">Curva ABC / Fornecedor ou Credor</th>
-                      <th className="py-3 px-3 text-right">Itens</th>
-                      <th className="py-3 px-3 text-right">Valor Gasto</th>
-                      <th className="py-3 px-3 text-right">Pago</th>
-                      <th className="py-3 px-3 text-right">Pendente</th>
-                      <th className="py-3 px-3 text-right">Valor Previsto (Lanç.)</th>
-                      <th className="py-3 pl-3 pr-6 text-right">% Part. Gasto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {executiveReport.bySupplier.map((sup, idx) => (
-                      <tr key={sup.supplier} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3.5 pl-6 pr-3">
-                          <span className="font-mono text-xs text-slate-400 mr-2">
-                            #{String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="font-medium text-slate-900">{sup.supplier}</span>
+              <>
+                <div className="hidden md:block">
+                  <table className="w-full table-fixed text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                        <th className="py-3 pl-4 pr-2">Curva ABC / Fornecedor ou Credor</th>
+                        <th className="w-[52px] py-3 px-2 text-right">Itens</th>
+                        <th className="w-[108px] py-3 px-2 text-right">Valor Gasto</th>
+                        <th className="w-[104px] py-3 px-2 text-right">Pago</th>
+                        <th className="w-[104px] py-3 px-2 text-right">Pendente</th>
+                        <th className="w-[104px] py-3 px-2 text-right">Previsto</th>
+                        <th className="w-[68px] py-3 pl-2 pr-4 text-right">% Part.</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {executiveReport.bySupplier.map((sup, idx) => (
+                        <tr key={sup.supplier} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="py-3 pl-4 pr-2">
+                            <div className="flex items-baseline gap-1.5 min-w-0">
+                              <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                                #{String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span
+                                className="font-medium text-slate-900 truncate"
+                                title={sup.supplier}
+                              >
+                                {sup.supplier}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-600">
+                            {sup.itensCount}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                            {formatCurrency(sup.realizadoTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                            {formatCurrency(sup.pagoTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                            {formatCurrency(sup.pendenteTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                            {formatCurrency(sup.previstoTotal)}
+                          </td>
+                          <td className="py-3 pl-2 pr-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                            {formatPercent(sup.participacaoRealizadoPercent)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                        <td className="py-3 pl-4 pr-2 truncate">
+                          Total ({executiveReport.bySupplier.length}{' '}
+                          {executiveReport.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-600">
-                          {sup.itensCount}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums">
+                          {supplierTotals.itens}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold text-slate-900 whitespace-nowrap">
-                          {formatCurrency(sup.realizadoTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatCurrency(supplierTotals.realizado)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
-                          {formatCurrency(sup.pagoTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                          {formatCurrency(supplierTotals.pago)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-amber-700 whitespace-nowrap">
-                          {formatCurrency(sup.pendenteTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                          {formatCurrency(supplierTotals.pendente)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-blue-700 whitespace-nowrap">
-                          {formatCurrency(sup.previstoTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                          {formatCurrency(supplierTotals.previsto)}
                         </td>
-                        <td className="py-3.5 pl-3 pr-6 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                          {formatPercent(sup.participacaoRealizadoPercent)}
+                        <td className="py-3 pl-2 pr-4 text-right font-mono tabular-nums">
+                          {supplierTotals.realizado > 0 ? '100,0%' : '0,0%'}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                      <td className="py-3 pl-6 pr-3">
-                        Total Curva ABC ({executiveReport.bySupplier.length}{' '}
-                        {executiveReport.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">
-                        {supplierTotals.itens}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                        {formatCurrency(supplierTotals.realizado)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
-                        {formatCurrency(supplierTotals.pago)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
-                        {formatCurrency(supplierTotals.pendente)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
-                        {formatCurrency(supplierTotals.previsto)}
-                      </td>
-                      <td className="py-3 pl-3 pr-6 text-right font-mono tabular-nums">
-                        {supplierTotals.realizado > 0 ? '100,0%' : '0,0%'}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <div className="md:hidden divide-y divide-slate-100">
+                  {executiveReport.bySupplier.map((sup, idx) => (
+                    <div key={sup.supplier} className="px-4 py-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-[11px] text-slate-400 mr-1.5">
+                            #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-sm font-medium text-slate-900 break-words">
+                            {sup.supplier}
+                          </span>
+                        </div>
+                        <span className="font-mono text-xs tabular-nums text-slate-600 shrink-0">
+                          {sup.itensCount} {sup.itensCount === 1 ? 'item' : 'itens'} ·{' '}
+                          {formatPercent(sup.participacaoRealizadoPercent)}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Gasto</span>
+                          <span className="font-mono tabular-nums font-semibold text-slate-900">
+                            {formatCurrency(sup.realizadoTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Pago</span>
+                          <span className="font-mono tabular-nums text-emerald-700">
+                            {formatCurrency(sup.pagoTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Pendente</span>
+                          <span className="font-mono tabular-nums text-amber-700">
+                            {formatCurrency(sup.pendenteTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Previsto</span>
+                          <span className="font-mono tabular-nums text-blue-700">
+                            {formatCurrency(sup.previstoTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="bg-slate-50/80 px-4 py-3 text-xs font-semibold text-slate-900 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
+                    <span>
+                      Total ({executiveReport.bySupplier.length}{' '}
+                      {executiveReport.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      Gasto: {formatCurrency(supplierTotals.realizado)}
+                    </span>
+                  </div>
+                </div>
+              </>
             )
           ) : filteredLedgerEntries.length === 0 ? (
             <div className="px-6 py-12 text-center">
@@ -1198,36 +1263,126 @@ export function PortfolioDashboard({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                    <th className="py-2.5 pl-6 pr-3">Data</th>
-                    <th className="py-2.5 px-3">Tipo & Pagamento</th>
-                    <th className="py-2.5 px-3">Obra / CC Único</th>
-                    <th className="py-2.5 px-3">Natureza</th>
-                    <th className="py-2.5 px-3">Discriminação e Fornecedor</th>
-                    <th className="py-2.5 px-3 text-right">Qtd. / Un.</th>
-                    <th className="py-2.5 pl-3 pr-6 text-right">Valor</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {visibleLedgerEntries.map(
-                    ({ obraId, obraCode, obraName, ccCode, categoryLabel, entry }) => {
-                      const computedUnitPrice =
-                        entry.unitPrice !== undefined
-                          ? entry.unitPrice
-                          : entry.quantity && entry.quantity > 0
-                          ? entry.amount / entry.quantity
-                          : undefined;
-                      return (
-                        <tr key={entry.id} className="hover:bg-blue-50/35 transition-colors">
-                          <td className="py-3 pl-6 pr-3 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
-                            {formatDateBR(entry.date)}
-                          </td>
-                          <td className="py-3 px-3 text-xs whitespace-nowrap">
-                            <div
-                              className={`font-medium ${
+            <>
+              <div className="hidden md:block">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                      <th className="w-[82px] py-2.5 pl-4 pr-2">Data</th>
+                      <th className="w-[106px] py-2.5 px-2">Tipo & Status</th>
+                      <th className="w-[15%] py-2.5 px-2">Obra / CC</th>
+                      <th className="hidden xl:table-cell w-[15%] py-2.5 px-2">Natureza</th>
+                      <th className="py-2.5 px-2">Discriminação e Fornecedor</th>
+                      <th className="w-[90px] py-2.5 px-2 text-right">Qtd. / Un.</th>
+                      <th className="w-[112px] py-2.5 pl-2 pr-4 text-right">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {visibleLedgerEntries.map(
+                      ({ obraId, obraCode, obraName, ccCode, categoryLabel, entry }) => {
+                        const computedUnitPrice =
+                          entry.unitPrice !== undefined
+                            ? entry.unitPrice
+                            : entry.quantity && entry.quantity > 0
+                            ? entry.amount / entry.quantity
+                            : undefined;
+                        return (
+                          <tr key={entry.id} className="hover:bg-blue-50/35 transition-colors align-top">
+                            <td className="py-3 pl-4 pr-2 font-mono text-[11px] tabular-nums text-slate-600 whitespace-nowrap">
+                              {formatDateBR(entry.date)}
+                            </td>
+                            <td className="py-3 px-2 text-xs">
+                              <div
+                                className={`font-medium leading-tight ${
+                                  entry.type === 'receita'
+                                    ? 'text-emerald-700'
+                                    : entry.type === 'custo_previsto'
+                                    ? 'text-blue-700'
+                                    : 'text-slate-900'
+                                }`}
+                              >
+                                {entry.type === 'custo_realizado'
+                                  ? 'Valor Gasto'
+                                  : entry.type === 'custo_previsto'
+                                  ? 'Valor Previsto'
+                                  : 'Receita'}
+                              </div>
+                              {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void onToggleEntryStatus(obraId, entry)}
+                                  className={`mt-0.5 text-[11px] font-medium hover:underline text-left leading-tight ${
+                                    entry.status === 'Pago'
+                                      ? 'text-emerald-700'
+                                      : 'text-amber-700'
+                                  }`}
+                                  title="Clique para alternar entre Pago e Pendente"
+                                >
+                                  {entry.status === 'Pago'
+                                    ? 'Pago · Reabrir'
+                                    : 'Pendente · Pagar'}
+                                </button>
+                              ) : (
+                                <span className="mt-0.5 block text-[11px] text-slate-500 leading-tight">
+                                  {entry.type === 'custo_previsto' ? 'Orçamento Prev.' : entry.status}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-2 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => onSelectObra(obraId)}
+                                className="text-xs font-medium text-blue-700 hover:underline text-left block truncate max-w-full"
+                                title={`${obraCode} ${obraName}`}
+                              >
+                                <span className="font-mono text-slate-500 mr-1">{obraCode}</span>
+                                {obraName}
+                              </button>
+                              <div className="font-mono text-[11px] text-slate-500 truncate">
+                                {ccCode}
+                              </div>
+                            </td>
+                            <td className="hidden xl:table-cell py-3 px-2 text-xs text-slate-700 leading-snug break-words">
+                              {categoryLabel}
+                            </td>
+                            <td className="py-3 px-2 min-w-0">
+                              <div
+                                className="text-xs font-medium text-slate-900 truncate"
+                                title={entry.description}
+                              >
+                                {entry.description}
+                              </div>
+                              <div
+                                className="mt-0.5 text-[11px] text-slate-500 truncate"
+                                title={`${entry.supplierOrClient} · ${entry.documentNumber}`}
+                              >
+                                {entry.supplierOrClient} ·{' '}
+                                <span className="font-mono">{entry.documentNumber}</span>
+                              </div>
+                              <div className="xl:hidden mt-0.5 text-[11px] text-slate-600 truncate">
+                                {categoryLabel}
+                              </div>
+                            </td>
+                            <td className="py-3 px-2 text-right whitespace-nowrap">
+                              {entry.type !== 'receita' && entry.quantity !== undefined ? (
+                                <div>
+                                  <span className="font-mono text-[11px] tabular-nums font-medium text-slate-900">
+                                    {formatQuantity(entry.quantity)} {entry.unit || 'un'}
+                                  </span>
+                                  {computedUnitPrice !== undefined && (
+                                    <span className="block font-mono text-[10px] tabular-nums text-slate-500">
+                                      {formatCurrency(computedUnitPrice)}/{entry.unit || 'un'}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : entry.type !== 'receita' && entry.unit ? (
+                                <span className="font-mono text-[11px] text-slate-600">{entry.unit}</span>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td
+                              className={`py-3 pl-2 pr-4 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
                                 entry.type === 'receita'
                                   ? 'text-emerald-700'
                                   : entry.type === 'custo_previsto'
@@ -1235,133 +1390,107 @@ export function PortfolioDashboard({
                                   : 'text-slate-900'
                               }`}
                             >
-                              {entry.type === 'custo_realizado'
-                                ? 'Valor Gasto'
+                              {entry.type === 'receita'
+                                ? `+${formatCurrency(entry.amount)}`
                                 : entry.type === 'custo_previsto'
-                                ? 'Valor Previsto'
-                                : 'Receita'}
-                            </div>
-                            {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
-                              <button
-                                type="button"
-                                onClick={() => void onToggleEntryStatus(obraId, entry)}
-                                className={`mt-0.5 text-[11px] font-medium hover:underline ${
-                                  entry.status === 'Pago'
-                                    ? 'text-emerald-700'
-                                    : 'text-amber-700'
-                                }`}
-                                title="Clique para alternar entre Pago e Pendente"
-                              >
-                                {entry.status === 'Pago'
-                                  ? 'Pago · Reabrir'
-                                  : 'Pendente · Marcar Pago'}
-                              </button>
-                            ) : (
-                              <span className="block text-[11px] text-slate-500">
-                                {entry.type === 'custo_previsto' ? 'Orçamento Previsto' : entry.status}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 max-w-[200px] overflow-hidden">
+                                ? formatCurrency(entry.amount)
+                                : `-${formatCurrency(entry.amount)}`}
+                            </td>
+                          </tr>
+                        );
+                      }
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                      <td className="py-3 pl-4 pr-4" colSpan={7}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span>
+                              Subtotal ({filteredLedgerEntries.length}{' '}
+                              {filteredLedgerEntries.length === 1 ? 'registro' : 'registros'})
+                            </span>
+                            <span className="font-normal text-slate-600">
+                              Valor Gasto:{' '}
+                              <strong className="font-mono text-slate-900">
+                                {formatCurrency(ledgerTotals.realizado)}
+                              </strong>{' '}
+                              · Valor Previsto:{' '}
+                              <strong className="font-mono text-blue-700">
+                                {formatCurrency(ledgerTotals.previsto)}
+                              </strong>{' '}
+                              · Receitas:{' '}
+                              <strong className="font-mono text-emerald-700">
+                                {formatCurrency(ledgerTotals.receita)}
+                              </strong>
+                            </span>
+                          </div>
+                          {filteredLedgerEntries.length > 12 && (
                             <button
                               type="button"
-                              onClick={() => onSelectObra(obraId)}
-                              className="text-xs font-medium text-blue-700 hover:underline text-left block truncate max-w-full"
+                              onClick={() => setShowAllEntries((prev) => !prev)}
+                              className="font-medium text-blue-700 hover:underline whitespace-nowrap"
                             >
-                              <span className="font-mono text-slate-500 mr-1">{obraCode}</span>
-                              {obraName}
+                              {showAllEntries
+                                ? 'Recolher lista'
+                                : `Mostrar todos (${filteredLedgerEntries.length})`}
                             </button>
-                            <div className="font-mono text-[11px] text-slate-500 truncate">
-                              {ccCode}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 text-xs text-slate-700 whitespace-nowrap">
-                            {categoryLabel}
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="text-sm text-slate-900 max-w-xs truncate">
-                              {entry.description}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {entry.supplierOrClient} ·{' '}
-                              <span className="font-mono">{entry.documentNumber}</span>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            {entry.type !== 'receita' && entry.quantity !== undefined ? (
-                              <div>
-                                <span className="font-mono text-xs tabular-nums font-medium text-slate-900">
-                                  {formatQuantity(entry.quantity)} {entry.unit || 'un'}
-                                </span>
-                                {computedUnitPrice !== undefined && (
-                                  <span className="block font-mono text-[11px] tabular-nums text-slate-500">
-                                    {formatCurrency(computedUnitPrice)}/{entry.unit || 'un'}
-                                  </span>
-                                )}
-                              </div>
-                            ) : entry.type !== 'receita' && entry.unit ? (
-                              <span className="font-mono text-xs text-slate-600">{entry.unit}</span>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
-                          </td>
-                          <td
-                            className={`py-3 pl-3 pr-6 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
-                              entry.type === 'receita'
-                                ? 'text-emerald-700'
-                                : entry.type === 'custo_previsto'
-                                ? 'text-blue-700'
-                                : 'text-slate-900'
-                            }`}
-                          >
-                            {entry.type === 'receita'
-                              ? `+${formatCurrency(entry.amount)}`
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div className="md:hidden divide-y divide-slate-100">
+                {visibleLedgerEntries.map(
+                  ({ obraId, obraCode, obraName, ccCode, categoryLabel, entry }) => (
+                    <div key={entry.id} className="px-4 py-3.5 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 break-words">
+                            {entry.description}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {formatDateBR(entry.date)} · {categoryLabel}
+                          </p>
+                        </div>
+                        <span
+                          className={`font-mono text-xs tabular-nums font-semibold shrink-0 ${
+                            entry.type === 'receita'
+                              ? 'text-emerald-700'
                               : entry.type === 'custo_previsto'
-                              ? formatCurrency(entry.amount)
-                              : `-${formatCurrency(entry.amount)}`}
-                          </td>
-                        </tr>
-                      );
-                    }
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                    <td className="py-3 pl-6 pr-3" colSpan={5}>
-                      Subtotal filtrado ({filteredLedgerEntries.length}{' '}
-                      {filteredLedgerEntries.length === 1 ? 'registro' : 'registros'})
-                      <span className="font-normal text-slate-600 ml-2">
-                        Valor Gasto:{' '}
-                        <strong className="font-mono text-slate-900">
-                          {formatCurrency(ledgerTotals.realizado)}
-                        </strong>{' '}
-                        · Valor Previsto:{' '}
-                        <strong className="font-mono text-blue-700">
-                          {formatCurrency(ledgerTotals.previsto)}
-                        </strong>{' '}
-                        · Receitas:{' '}
-                        <strong className="font-mono text-emerald-700">
-                          {formatCurrency(ledgerTotals.receita)}
-                        </strong>
-                      </span>
-                    </td>
-                    <td colSpan={2} className="py-3 pl-3 pr-6 text-right whitespace-nowrap">
-                      {filteredLedgerEntries.length > 12 && (
+                              ? 'text-blue-700'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          {entry.type === 'receita'
+                            ? `+${formatCurrency(entry.amount)}`
+                            : entry.type === 'custo_previsto'
+                            ? formatCurrency(entry.amount)
+                            : `-${formatCurrency(entry.amount)}`}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                         <button
                           type="button"
-                          onClick={() => setShowAllEntries((prev) => !prev)}
-                          className="font-medium text-blue-700 hover:underline"
+                          onClick={() => onSelectObra(obraId)}
+                          className="text-blue-700 hover:underline truncate max-w-[65%]"
                         >
-                          {showAllEntries
-                            ? 'Recolher lista'
-                            : `Mostrar todos (${filteredLedgerEntries.length})`}
+                          {obraCode} {obraName} ({ccCode})
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                        <span>
+                          {entry.type === 'custo_previsto'
+                            ? 'Valor Previsto'
+                            : entry.status}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            </>
           )}
         </div>
       </section>

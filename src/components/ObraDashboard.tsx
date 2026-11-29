@@ -1144,186 +1144,276 @@ export function ObraDashboard({
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                  <th className="py-3 pl-6 pr-3">Data</th>
-                  <th className="py-3 px-3">Tipo</th>
-                  <th className="py-3 px-3">Centro de Custo</th>
-                  <th className="py-3 px-3">Discriminação e Documento</th>
-                  <th className="py-3 px-3 text-right">Qtd. / Un.</th>
-                  <th className="py-3 px-3 text-right">Valor Previsto</th>
-                  <th className="py-3 px-3 text-right">Valor Gasto / Receita</th>
-                  <th className="py-3 pl-3 pr-6 text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredEntries.map((entry) => {
-                  const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
-                  const typeLabel =
-                    entry.type === 'custo_realizado'
-                      ? 'Valor Gasto (Realizado)'
-                      : entry.type === 'custo_previsto'
-                      ? 'Valor Previsto (Planejado)'
-                      : 'Receita / Medição';
-                  const computedUnitPrice =
-                    entry.unitPrice !== undefined
-                      ? entry.unitPrice
-                      : entry.quantity && entry.quantity > 0
-                      ? entry.amount / entry.quantity
-                      : undefined;
+          <>
+            <div className="hidden md:block">
+              <table className="w-full table-fixed text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                    <th className="w-[78px] py-3 pl-4 pr-2">Data</th>
+                    <th className="w-[106px] py-3 px-2">Tipo</th>
+                    <th className="w-[15%] py-3 px-2">Centro de Custo</th>
+                    <th className="py-3 px-2">Discriminação e Documento</th>
+                    <th className="hidden xl:table-cell w-[84px] py-3 px-2 text-right">Qtd. / Un.</th>
+                    <th className="w-[100px] py-3 px-2 text-right">Previsto</th>
+                    <th className="w-[106px] py-3 px-2 text-right">Gasto / Rec.</th>
+                    <th className="w-[66px] py-3 pl-2 pr-4 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {filteredEntries.map((entry) => {
+                    const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
+                    const typeLabel =
+                      entry.type === 'custo_realizado'
+                        ? 'Valor Gasto'
+                        : entry.type === 'custo_previsto'
+                        ? 'Valor Previsto'
+                        : 'Receita / Medição';
+                    const computedUnitPrice =
+                      entry.unitPrice !== undefined
+                        ? entry.unitPrice
+                        : entry.quantity && entry.quantity > 0
+                        ? entry.amount / entry.quantity
+                        : undefined;
 
-                  return (
-                    <tr key={entry.id} className="hover:bg-blue-50/35 transition-colors">
-                      <td className="py-3 pl-6 pr-3 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
-                        {formatDateBR(entry.date)}
-                      </td>
-                      <td className="py-3 px-3 text-xs whitespace-nowrap">
-                        <span
-                          className={`font-medium ${
+                    return (
+                      <tr key={entry.id} className="hover:bg-blue-50/35 transition-colors align-top">
+                        <td className="py-3 pl-4 pr-2 font-mono text-[11px] tabular-nums text-slate-600 whitespace-nowrap">
+                          {formatDateBR(entry.date)}
+                        </td>
+                        <td className="py-3 px-2 text-xs">
+                          <span
+                            className={`font-medium leading-tight block ${
+                              entry.type === 'receita'
+                                ? 'text-emerald-700'
+                                : entry.type === 'custo_previsto'
+                                ? 'text-blue-700'
+                                : 'text-slate-800'
+                            }`}
+                          >
+                            {typeLabel}
+                          </span>
+                          {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                            <button
+                              type="button"
+                              onClick={() => void onToggleEntryStatus(entry)}
+                              title="Clique para alternar entre Pago e Pendente"
+                              className={`mt-0.5 block text-[11px] font-medium hover:underline text-left leading-tight ${
+                                entry.status === 'Pago'
+                                  ? 'text-emerald-700'
+                                  : 'text-amber-700'
+                              }`}
+                            >
+                              {entry.status === 'Pago'
+                                ? 'Pago · Reabrir'
+                                : 'Pendente · Pagar'}
+                            </button>
+                          ) : (
+                            <span className="mt-0.5 block text-[11px] text-slate-500 leading-tight">
+                              {entry.type === 'custo_previsto'
+                                ? 'Custo Previsto'
+                                : entry.status}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-xs text-slate-700 min-w-0">
+                          {cc ? (
+                            <div>
+                              <div className="truncate" title={`${cc.code} ${cc.name}`}>
+                                <span className="font-mono text-slate-500 mr-1">
+                                  {cc.code}
+                                </span>
+                                {cc.name}
+                              </div>
+                              <div
+                                className="text-[11px] text-slate-500 truncate"
+                                title={entry.costCategory || cc.category}
+                              >
+                                {entry.costCategory || cc.category}
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="text-emerald-700 font-medium truncate">Receita</div>
+                              <div className="text-[11px] text-slate-500 truncate">Faturamento</div>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 min-w-0">
+                          <div
+                            className="text-xs font-medium text-slate-900 truncate"
+                            title={entry.description}
+                          >
+                            {entry.description}
+                          </div>
+                          <div
+                            className="text-[11px] text-slate-500 mt-0.5 truncate"
+                            title={`${entry.supplierOrClient} · ${entry.documentNumber}`}
+                          >
+                            <span>{entry.supplierOrClient}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-mono">{entry.documentNumber}</span>
+                          </div>
+                          {entry.type !== 'receita' && entry.quantity !== undefined && (
+                            <div className="xl:hidden mt-0.5 font-mono text-[10px] text-slate-500 truncate">
+                              {formatQuantity(entry.quantity)} {entry.unit || 'un'}
+                              {computedUnitPrice !== undefined
+                                ? ` · ${formatCurrency(computedUnitPrice)}/${entry.unit || 'un'}`
+                                : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td className="hidden xl:table-cell py-3 px-2 text-right whitespace-nowrap">
+                          {entry.type !== 'receita' && entry.quantity !== undefined ? (
+                            <div>
+                              <span className="font-mono text-[11px] tabular-nums font-medium text-slate-900">
+                                {formatQuantity(entry.quantity)} {entry.unit || 'un'}
+                              </span>
+                              {computedUnitPrice !== undefined && (
+                                <span className="block font-mono text-[10px] tabular-nums text-slate-500">
+                                  {formatCurrency(computedUnitPrice)}/{entry.unit || 'un'}
+                                </span>
+                              )}
+                            </div>
+                          ) : entry.type !== 'receita' && entry.unit ? (
+                            <span className="font-mono text-[11px] text-slate-600">{entry.unit}</span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap text-blue-700">
+                          {entry.type === 'custo_previsto' ? formatCurrency(entry.amount) : (
+                            <span className="font-normal text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td
+                          className={`py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
                             entry.type === 'receita'
                               ? 'text-emerald-700'
-                              : entry.type === 'custo_previsto'
-                              ? 'text-blue-700'
-                              : 'text-slate-800'
+                              : entry.type === 'custo_realizado'
+                              ? 'text-slate-900'
+                              : 'text-slate-300 font-normal'
                           }`}
                         >
-                          {typeLabel}
-                        </span>
-                        {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                          {entry.type === 'custo_previsto'
+                            ? '—'
+                            : `${entry.type === 'receita' ? '+' : '-'}${formatCurrency(entry.amount)}`}
+                        </td>
+                        <td className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => onEditEntry(entry)}
+                              aria-label={`Editar lançamento ${entry.description}`}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteEntry(entry.id, entry.description)}
+                              aria-label={`Excluir lançamento ${entry.description}`}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                    <td className="py-3 pl-4 pr-2" colSpan={4}>
+                      Subtotal ({filteredEntries.length}{' '}
+                      {filteredEntries.length === 1 ? 'registro' : 'registros'}) · Receitas:{' '}
+                      <span className="font-mono text-emerald-700">
+                        +{formatCurrency(filteredEntriesTotals.receita)}
+                      </span>
+                    </td>
+                    <td className="hidden xl:table-cell py-3 px-2" />
+                    <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                      {formatCurrency(filteredEntriesTotals.previsto)}
+                    </td>
+                    <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
+                      -{formatCurrency(filteredEntriesTotals.realizado)}
+                    </td>
+                    <td className="py-3 pl-2 pr-4" />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredEntries.map((entry) => {
+                const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
+                return (
+                  <div key={entry.id} className="px-4 py-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 break-words">
+                          {entry.description}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {formatDateBR(entry.date)} ·{' '}
+                          {cc ? `${cc.code} (${entry.costCategory || cc.category})` : 'Receita / Medição'}
+                        </p>
+                      </div>
+                      <span
+                        className={`font-mono text-xs tabular-nums font-semibold shrink-0 ${
+                          entry.type === 'receita'
+                            ? 'text-emerald-700'
+                            : entry.type === 'custo_previsto'
+                            ? 'text-blue-700'
+                            : 'text-slate-900'
+                        }`}
+                      >
+                        {entry.type === 'receita'
+                          ? `+${formatCurrency(entry.amount)}`
+                          : entry.type === 'custo_previsto'
+                          ? formatCurrency(entry.amount)
+                          : `-${formatCurrency(entry.amount)}`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span className="truncate">
+                        {entry.supplierOrClient} · {entry.documentNumber}
+                      </span>
+                      <div className="inline-flex items-center gap-2 shrink-0">
+                        {onToggleEntryStatus && entry.type !== 'custo_previsto' && (
                           <button
                             type="button"
                             onClick={() => void onToggleEntryStatus(entry)}
-                            title="Clique para alternar entre Pago e Pendente"
-                            className={`mt-0.5 block text-[11px] font-medium hover:underline ${
-                              entry.status === 'Pago'
-                                ? 'text-emerald-700'
-                                : 'text-amber-700'
+                            className={`font-medium hover:underline ${
+                              entry.status === 'Pago' ? 'text-emerald-700' : 'text-amber-700'
                             }`}
                           >
-                            {entry.status === 'Pago'
-                              ? 'Pago · Reabrir'
-                              : 'Pendente · Marcar Pago'}
+                            {entry.status === 'Pago' ? 'Pago' : 'Pendente'}
                           </button>
-                        ) : (
-                          <span className="block text-[11px] text-slate-500">
-                            {entry.type === 'custo_previsto'
-                              ? 'Custo Previsto'
-                              : entry.status}
-                          </span>
                         )}
-                      </td>
-                      <td className="py-3 px-3 text-xs text-slate-700 max-w-[220px]">
-                        {cc ? (
-                          <div>
-                            <div className="truncate">
-                              <span className="font-mono text-slate-500 mr-1">
-                                {cc.code}
-                              </span>
-                              {cc.name}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              {entry.costCategory || cc.category}
-                            </div>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="text-emerald-700 font-medium">Receita / Medição</div>
-                            <div className="text-[11px] text-slate-500">Faturamento da obra</div>
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="text-sm text-slate-900 max-w-sm truncate">
-                          {entry.description}
-                        </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          <span>{entry.supplierOrClient}</span>
-                          <span aria-hidden="true"> · </span>
-                          <span className="font-mono">{entry.documentNumber}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        {entry.type !== 'receita' && entry.quantity !== undefined ? (
-                          <div>
-                            <span className="font-mono text-xs tabular-nums font-medium text-slate-900">
-                              {formatQuantity(entry.quantity)} {entry.unit || 'un'}
-                            </span>
-                            {computedUnitPrice !== undefined && (
-                              <span className="block font-mono text-[11px] tabular-nums text-slate-500">
-                                {formatCurrency(computedUnitPrice)}/{entry.unit || 'un'}
-                              </span>
-                            )}
-                          </div>
-                        ) : entry.type !== 'receita' && entry.unit ? (
-                          <span className="font-mono text-xs text-slate-600">{entry.unit}</span>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap text-blue-700">
-                        {entry.type === 'custo_previsto' ? formatCurrency(entry.amount) : (
-                          <span className="font-normal text-slate-300">—</span>
-                        )}
-                      </td>
-                      <td
-                        className={`py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
-                          entry.type === 'receita'
-                            ? 'text-emerald-700'
-                            : entry.type === 'custo_realizado'
-                            ? 'text-slate-900'
-                            : 'text-slate-300 font-normal'
-                        }`}
-                      >
-                        {entry.type === 'custo_previsto'
-                          ? '—'
-                          : `${entry.type === 'receita' ? '+' : '-'}${formatCurrency(entry.amount)}`}
-                      </td>
-                      <td className="py-3 pl-3 pr-6 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onEditEntry(entry)}
-                            aria-label={`Editar lançamento ${entry.description}`}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-                          >
-                            <Edit3 className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteEntry(entry.id, entry.description)}
-                            aria-label={`Excluir lançamento ${entry.description}`}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 transition-colors"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                  <td className="py-3 pl-6 pr-3" colSpan={5}>
-                    Subtotal filtrado ({filteredEntries.length}{' '}
-                    {filteredEntries.length === 1 ? 'registro' : 'registros'}) · Receitas:{' '}
-                    <span className="font-mono text-emerald-700">
-                      +{formatCurrency(filteredEntriesTotals.receita)}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
-                    {formatCurrency(filteredEntriesTotals.previsto)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                    -{formatCurrency(filteredEntriesTotals.realizado)}
-                  </td>
-                  <td className="py-3 pl-3 pr-6" />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                        <button
+                          type="button"
+                          onClick={() => onEditEntry(entry)}
+                          aria-label={`Editar lançamento ${entry.description}`}
+                          className="rounded p-1 text-slate-400 hover:text-slate-700"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteEntry(entry.id, entry.description)}
+                          aria-label={`Excluir lançamento ${entry.description}`}
+                          className="rounded p-1 text-slate-400 hover:text-rose-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
         </div>
       </section>

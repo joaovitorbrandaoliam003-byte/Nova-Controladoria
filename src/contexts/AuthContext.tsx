@@ -153,7 +153,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setConfigError(null);
 
         if (runtimeConfig.provider === 'supabase') {
-          await attachSupabaseClient(runtimeConfig.supabaseUrl, runtimeConfig.supabaseAnonKey);
+          const client = await attachSupabaseClient(
+            runtimeConfig.supabaseUrl,
+            runtimeConfig.supabaseAnonKey
+          );
+          if (!client) {
+            throw new Error(
+              'A variável SUPABASE_URL está inválida ou ausente. Informe a URL completa iniciando com https:// (ex.: https://cxwxoktifjxpvkizlxqc.supabase.co).'
+            );
+          }
         }
         return runtimeConfig;
       } catch (err) {
@@ -176,22 +184,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         supabaseUrl: envUrl,
         supabaseAnonKey: envKey,
       };
-      if (mountedRef.current) {
-        configLoadedRef.current = true;
-        configRef.current = fallbackConfig;
-        setConfig(fallbackConfig);
-        setConfigError(null);
-        await attachSupabaseClient(envUrl, envKey);
+      const client = await attachSupabaseClient(envUrl, envKey);
+      if (client) {
+        if (mountedRef.current) {
+          configLoadedRef.current = true;
+          configRef.current = fallbackConfig;
+          setConfig(fallbackConfig);
+          setConfigError(null);
+        }
+        return fallbackConfig;
       }
-      return fallbackConfig;
     }
 
-    const errMsg =
+    const rawErrMsg =
       lastErr instanceof Error ? lastErr.message : 'Falha ao obter configuração de autenticação.';
+    const errMsg = rawErrMsg.toLowerCase().includes('invalidsupabaseurl') ||
+      rawErrMsg.toLowerCase().includes('invalid supabaseurl')
+      ? 'A variável SUPABASE_URL está sem "https://" ou inválida. Use https://cxwxoktifjxpvkizlxqc.supabase.co.'
+      : rawErrMsg;
     if (mountedRef.current) {
       setConfigError(errMsg);
     }
-    throw lastErr instanceof Error ? lastErr : new Error(errMsg);
+    throw new Error(errMsg);
   }, [attachSupabaseClient]);
 
   useEffect(() => {

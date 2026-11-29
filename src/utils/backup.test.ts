@@ -133,7 +133,7 @@ test('buildSystemBackupPayload builds complete versioned backup with accurate to
 
 test('buildBackupFilename produces sanitized deterministic filename', () => {
   const filename = buildBackupFilename('2026-11-28T09:05:00.000Z');
-  assert.equal(filename, 'balanco-de-obra-backup-2026-11-28_09-05.json');
+  assert.equal(filename, 'controladoria-projetele-backup-2026-11-28_09-05.json');
   assert.match(filename, /^[a-z0-9._-]+\.json$/);
 });
 

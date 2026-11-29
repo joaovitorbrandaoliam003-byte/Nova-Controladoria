@@ -188,10 +188,10 @@ export function AuthScreen() {
         <div>
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-lg bg-blue-600 flex items-center justify-center font-mono text-xs font-bold tracking-tight text-white">
-              BO
+              CP
             </div>
             <span className="font-display text-lg font-bold tracking-tight text-white">
-              Balanço de Obra
+              Controladoria Projetele
             </span>
           </div>
 
@@ -302,20 +302,36 @@ export function AuthScreen() {
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1">
-                  <p className="font-semibold text-amber-950">
-                    Autenticador Supabase não configurado neste servidor
-                  </p>
-                  <p className="text-amber-900">
-                    Este ambiente não recebeu{' '}
-                    <span className="font-mono font-semibold">
-                      {missingVarNames.join(' e ')}
-                    </span>
-                    . O acesso por conta local está desativado para garantir autenticação exclusiva pelo Supabase.
-                  </p>
-                  <p className="text-amber-800">
-                    Adicione as variáveis nos <strong>Secrets do AI Studio</strong> (ou em{' '}
-                    <strong>Environment Variables</strong> na Vercel, seguido de Redeploy) e tente novamente.
-                  </p>
+                  {configError ? (
+                    <>
+                      <p className="font-semibold text-amber-950">
+                        Configuração do Supabase inválida ou inacessível
+                      </p>
+                      <p className="text-amber-900">{configError}</p>
+                      <p className="text-amber-800">
+                        Verifique se <span className="font-mono font-semibold">SUPABASE_URL</span> começa com{' '}
+                        <span className="font-mono font-semibold">https://</span> (sem espaços) e se{' '}
+                        <span className="font-mono font-semibold">SUPABASE_ANON_KEY</span> está correta, depois faça Redeploy.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-semibold text-amber-950">
+                        Autenticador Supabase não configurado neste servidor
+                      </p>
+                      <p className="text-amber-900">
+                        Este ambiente não recebeu{' '}
+                        <span className="font-mono font-semibold">
+                          {missingVarNames.join(' e ')}
+                        </span>
+                        . O acesso por conta local está desativado para garantir autenticação exclusiva pelo Supabase.
+                      </p>
+                      <p className="text-amber-800">
+                        Adicione as variáveis nos <strong>Secrets do AI Studio</strong> (ou em{' '}
+                        <strong>Environment Variables</strong> na Vercel, seguido de Redeploy) e tente novamente.
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
               <button

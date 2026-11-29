@@ -7,6 +7,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   SlidersHorizontal,
   TrendingDown,
@@ -75,8 +77,27 @@ export default function App() {
   const [actionError, setActionError] = useState('');
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('projetele_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [savedCustomCategories, setSavedCustomCategories] = useState<string[]>([]);
   const [sidebarBackupFeedback, setSidebarBackupFeedback] = useState('');
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('projetele_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   // Modal states
   const [obraModalOpen, setObraModalOpen] = useState(false);
@@ -340,47 +361,76 @@ export default function App() {
   }, [ccModalObra]);
 
   const userInitials = useMemo(() => {
-    if (!user?.name) return 'BO';
+    if (!user?.name) return 'CP';
     const parts = user.name.trim().split(/\s+/);
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }, [user]);
 
-  const sidebarContent = (
+  const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex h-full flex-col bg-[#0B1220] text-slate-100">
-      <div className="flex h-16 items-center justify-between border-b border-white/[0.08] px-5">
+      <div
+        className={`flex h-16 items-center border-b border-white/[0.08] ${
+          collapsed ? 'justify-center px-2' : 'justify-between px-4'
+        }`}
+      >
         <button
           type="button"
           onClick={() => {
-            setRoute({ view: 'portfolio' });
-            setMobileMenuOpen(false);
+            if (collapsed) {
+              toggleSidebarCollapsed();
+            } else {
+              setRoute({ view: 'portfolio' });
+              setMobileMenuOpen(false);
+            }
           }}
-          className="inline-flex items-center gap-2.5 font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+          title={collapsed ? 'Expandir menu lateral' : 'Controladoria Projetele'}
+          className="inline-flex items-center gap-2.5 font-display text-[15px] font-bold tracking-tight text-white whitespace-nowrap min-w-0"
         >
           <span className="h-7 w-7 rounded-md bg-blue-600 flex items-center justify-center font-mono text-[11px] font-bold text-white shrink-0">
-            BO
+            CP
           </span>
-          <span>Balanço de Obra</span>
+          {!collapsed && <span className="truncate">Controladoria Projetele</span>}
         </button>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          aria-label="Fechar menu lateral"
-          className="lg:hidden rounded-lg p-1.5 text-slate-400 hover:text-white"
-        >
-          <X className="h-5 w-5" />
-        </button>
+
+        {!collapsed && (
+          <>
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-label="Recolher menu lateral"
+              title="Recolher menu lateral"
+              className="hidden lg:inline-flex rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Fechar menu lateral"
+              className="lg:hidden rounded-lg p-1.5 text-slate-400 hover:text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </>
+        )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6" aria-label="Navegação principal">
+      <nav
+        className={`flex-1 overflow-y-auto py-5 space-y-6 ${collapsed ? 'px-2' : 'px-3'}`}
+        aria-label="Navegação principal"
+      >
         <div className="space-y-1">
           <button
             type="button"
+            title="Visão Geral"
             onClick={() => {
               setRoute({ view: 'portfolio' });
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+            className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+              collapsed ? 'justify-center px-0' : 'justify-between gap-2.5 px-3'
+            } ${
               route.view === 'portfolio'
                 ? 'bg-blue-600 text-white'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
@@ -388,9 +438,9 @@ export default function App() {
           >
             <span className="inline-flex items-center gap-2.5">
               <LayoutDashboard className="h-4 w-4 shrink-0" />
-              Visão Geral
+              {!collapsed && <span>Visão Geral</span>}
             </span>
-            {obras.length > 0 && (
+            {!collapsed && obras.length > 0 && (
               <span
                 className={`font-mono text-xs tabular-nums ${
                   route.view === 'portfolio' ? 'text-blue-100' : 'text-slate-400'
@@ -403,58 +453,73 @@ export default function App() {
 
           <button
             type="button"
+            title="Relatórios Gerenciais"
             onClick={() => {
               setRoute({ view: 'reports' });
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+            className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+              collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+            } ${
               route.view === 'reports'
                 ? 'bg-blue-600 text-white'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
             <BarChart2 className="h-4 w-4 shrink-0" />
-            Relatórios Gerenciais
+            {!collapsed && <span>Relatórios Gerenciais</span>}
           </button>
 
           <button
             type="button"
+            title="Lançamentos"
             onClick={() => {
               setRoute({ view: 'ledger' });
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+            className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+              collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+            } ${
               route.view === 'ledger'
                 ? 'bg-blue-600 text-white'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
             <FileSpreadsheet className="h-4 w-4 shrink-0" />
-            Lançamentos
+            {!collapsed && <span>Lançamentos</span>}
           </button>
 
           <button
             type="button"
+            title="Configurações"
             onClick={() => {
               setRoute({ view: 'settings' });
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+            className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap ${
+              collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+            } ${
               route.view === 'settings'
                 ? 'bg-blue-600 text-white'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
             <SlidersHorizontal className="h-4 w-4 shrink-0" />
-            Configurações
+            {!collapsed && <span>Configurações</span>}
           </button>
         </div>
 
         <div>
-          <div className="flex items-center justify-between px-3 mb-2">
-            <span className="text-xs font-semibold text-slate-400">
-              Obras ({obras.length})
-            </span>
+          <div
+            className={`flex items-center mb-2 ${
+              collapsed ? 'justify-center px-0' : 'justify-between px-3'
+            }`}
+          >
+            {!collapsed && (
+              <span className="text-xs font-semibold text-slate-400">
+                Obras ({obras.length})
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -463,6 +528,7 @@ export default function App() {
                 setMobileMenuOpen(false);
               }}
               aria-label="Nova Obra pelo menu"
+              title="Nova Obra"
               className="rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -475,6 +541,32 @@ export default function App() {
               const isSelected =
                 route.view === 'obra' && route.obraId === obra.id;
               const isLoss = s.statusResultado === 'prejuizo';
+
+              if (collapsed) {
+                return (
+                  <button
+                    key={obra.id}
+                    type="button"
+                    title={`${obra.code} · ${obra.name} (${isLoss ? 'Prejuízo' : 'Lucro'})`}
+                    onClick={() => {
+                      setRoute({ view: 'obra', obraId: obra.id });
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex flex-col items-center justify-center rounded-lg py-2 px-1 transition-colors duration-150 ${
+                      isSelected
+                        ? 'bg-white/10 text-white ring-1 ring-white/15'
+                        : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                    }`}
+                  >
+                    <Building2
+                      className={`h-4 w-4 ${isLoss ? 'text-rose-400' : 'text-emerald-400'}`}
+                    />
+                    <span className="mt-1 font-mono text-[10px] leading-none text-slate-300 truncate max-w-full">
+                      {obra.code.replace(/^OBR-?/, '')}
+                    </span>
+                  </button>
+                );
+              }
 
               return (
                 <button
@@ -525,26 +617,34 @@ export default function App() {
         </div>
       </nav>
 
-      <div className="border-t border-white/[0.08] p-3 space-y-2">
+      <div className={`border-t border-white/[0.08] space-y-2 ${collapsed ? 'p-2' : 'p-3'}`}>
         {user && (
-          <div className="flex items-center gap-2.5 rounded-lg bg-white/[0.05] px-3 py-2">
+          <div
+            title={`${user.name} (${user.email})`}
+            className={`flex items-center rounded-lg bg-white/[0.05] ${
+              collapsed ? 'justify-center p-1.5' : 'gap-2.5 px-3 py-2'
+            }`}
+          >
             <div className="h-8 w-8 rounded-md bg-slate-800 border border-slate-700 flex items-center justify-center font-mono text-[11px] font-bold text-slate-200 shrink-0">
               {userInitials}
             </div>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-white truncate">
-                {user.name}
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white truncate">
+                  {user.name}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {user.email}
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400 truncate">
-                {user.email}
-              </div>
-            </div>
+            )}
           </div>
         )}
 
         <button
           type="button"
           data-testid="sidebar-backup-json-btn"
+          title="Exportar Backup (JSON)"
           onClick={() => {
             try {
               exportSystemBackupToJson({
@@ -562,26 +662,31 @@ export default function App() {
               );
             }
           }}
-          className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors"
+          className={`w-full flex items-center rounded-lg py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors ${
+            collapsed ? 'justify-center px-0' : 'gap-2 px-3'
+          }`}
         >
-          <Download className="h-3.5 w-3.5" />
-          Exportar Backup (JSON)
+          <Download className="h-3.5 w-3.5 shrink-0" />
+          {!collapsed && <span>Exportar Backup (JSON)</span>}
         </button>
 
-        {sidebarBackupFeedback && (
+        {!collapsed && sidebarBackupFeedback && (
           <p className="px-3 text-[11px] text-emerald-400">{sidebarBackupFeedback}</p>
         )}
 
         <button
           type="button"
+          title="Sair da Conta"
           onClick={() => {
             setMobileMenuOpen(false);
             void signOut();
           }}
-          className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 hover:bg-rose-950/60 hover:text-rose-200 transition-colors"
+          className={`w-full flex items-center rounded-lg py-2 text-xs font-medium text-slate-300 hover:bg-rose-950/60 hover:text-rose-200 transition-colors ${
+            collapsed ? 'justify-center px-0' : 'gap-2 px-3'
+          }`}
         >
-          <LogOut className="h-3.5 w-3.5" />
-          Sair da Conta
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
+          {!collapsed && <span>Sair da Conta</span>}
         </button>
       </div>
     </div>
@@ -602,8 +707,12 @@ export default function App() {
   return (
     <div className="min-h-screen flex bg-[#F6F7F9] text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:block w-64 shrink-0 border-r border-slate-800/80">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
+      <aside
+        className={`no-print hidden lg:block shrink-0 border-r border-slate-800/80 transition-[width] duration-200 ease-out overflow-hidden ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+        }`}
+      >
+        <div className="sticky top-0 h-screen">{renderSidebarContent(sidebarCollapsed)}</div>
       </aside>
 
       {/* Mobile Drawer */}
@@ -614,7 +723,7 @@ export default function App() {
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="relative z-10 w-64 max-w-[82vw] h-full shadow-2xl drawer-slide-enter">
-            {sidebarContent}
+            {renderSidebarContent(false)}
           </aside>
         </div>
       )}
@@ -630,6 +739,21 @@ export default function App() {
               className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100"
             >
               <Menu className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              data-testid="desktop-sidebar-toggle"
+              aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+              title={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+              className="hidden lg:inline-flex rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-5 w-5" />
+              ) : (
+                <PanelLeftClose className="h-5 w-5" />
+              )}
             </button>
 
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">

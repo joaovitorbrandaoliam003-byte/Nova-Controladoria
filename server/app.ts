@@ -59,10 +59,33 @@ interface AuthenticatedRequest extends Request {
 }
 
 function normalizeSupabaseUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  let trimmed = stripWrappingQuotes(rawUrl)
+    .replace(/\s+/g, '')
+    .replace(/\/+$/, '');
   if (!trimmed) return '';
+  if (/^(?:eyJ|sb_)/i.test(trimmed)) return '';
+
+  // Fix common protocol typos (e.g. "https//..." or "https:/...")
+  trimmed = trimmed.replace(/^(https?)\/\/*/i, '$1://').replace(/^(https?:)\/([^/])/i, '$1//$2');
+
+  if (!/^https?:\/\//i.test(trimmed)) {
+    if (/^[a-z0-9]{15,30}$/i.test(trimmed)) {
+      trimmed = `https://${trimmed}.supabase.co`;
+    } else if (/^[a-z0-9.-]+\.[a-z]{2,}(?:\/.*)?$/i.test(trimmed)) {
+      trimmed = `https://${trimmed}`;
+    } else {
+      return '';
+    }
+  }
+
   try {
     const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '';
+    }
+    if (!parsed.hostname || (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost')) {
+      return '';
+    }
     const cleanedPath = parsed.pathname.replace(
       /\/(?:rest|auth|storage|functions|realtime|graphql)\/v1(?:\/.*)?$/i,
       ''
@@ -70,7 +93,7 @@ function normalizeSupabaseUrl(rawUrl: string): string {
     const base = `${parsed.origin}${cleanedPath}`.replace(/\/+$/, '');
     return base;
   } catch {
-    return trimmed;
+    return '';
   }
 }
 

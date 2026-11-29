@@ -2,7 +2,7 @@ import type { AuthUser, Obra } from '../types/construction';
 import { computePortfolioSummary } from './finance';
 
 export const BACKUP_SCHEMA_VERSION = '1.0';
-export const BACKUP_APPLICATION_NAME = 'Balanço de Obra';
+export const BACKUP_APPLICATION_NAME = 'Controladoria Projetele';
 
 export interface BackupAccountMetadata {
   id: string;
@@ -170,7 +170,7 @@ export function buildBackupFilename(dateInput?: Date | string): string {
   const dd = String(date.getUTCDate()).padStart(2, '0');
   const hh = String(date.getUTCHours()).padStart(2, '0');
   const min = String(date.getUTCMinutes()).padStart(2, '0');
-  return `balanco-de-obra-backup-${yyyy}-${mm}-${dd}_${hh}-${min}.json`;
+  return `controladoria-projetele-backup-${yyyy}-${mm}-${dd}_${hh}-${min}.json`;
 }
 
 export function formatBackupSize(bytes: number): string {

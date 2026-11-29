@@ -1088,7 +1088,7 @@ export async function exportObraReportToPdf(params: {
   }) as JsPdfWithAutoTable;
 
   let y = drawExecutiveHeaderBanner(doc, {
-    eyebrow: 'Balanço de Obra · Relatório Executivo da Obra',
+    eyebrow: 'Controladoria Projetele · Relatório Executivo da Obra',
     title: `${model.obraCode} - ${model.obraName}`,
     subtitle: `Cliente: ${model.client} · Local: ${model.location} · Gestor: ${model.manager}`,
     badge: `Situação: ${model.status}`,
@@ -1338,7 +1338,7 @@ export async function exportObraReportToPdf(params: {
 
   applyPageFooters(
     doc,
-    `Balanço de Obra · Relatório Executivo — ${model.obraCode} (${model.obraName})`
+    `Controladoria Projetele · Relatório Executivo — ${model.obraCode} (${model.obraName})`
   );
 
   doc.save(model.filename);
@@ -1379,7 +1379,7 @@ export async function exportConsolidatedReportToPdf(params: {
   }) as JsPdfWithAutoTable;
 
   let y = drawExecutiveHeaderBanner(doc, {
-    eyebrow: 'Balanço de Obra · Controladoria Executiva',
+    eyebrow: 'Controladoria Projetele · Controladoria Executiva',
     title: model.title,
     subtitle: `${model.subtitle} · Escopo: ${model.scopeLabel}`,
     badge: `${model.report.totalObras} ${model.report.totalObras === 1 ? 'obra' : 'obras'}`,
@@ -1565,7 +1565,7 @@ export async function exportConsolidatedReportToPdf(params: {
 
   applyPageFooters(
     doc,
-    `Balanço de Obra · Relatório Gerencial — ${model.scopeLabel}`
+    `Controladoria Projetele · Relatório Gerencial — ${model.scopeLabel}`
   );
 
   doc.save(model.filename);

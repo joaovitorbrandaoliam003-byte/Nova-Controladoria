@@ -1148,77 +1148,142 @@ export function ExpenseReportsView({
                 Nenhum fornecedor encontrado para os filtros aplicados.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                      <th className="py-3 pl-6 pr-3">Curva ABC / Fornecedor ou Credor</th>
-                      <th className="py-3 px-3 text-right">Itens</th>
-                      <th className="py-3 px-3 text-right">Valor Gasto</th>
-                      <th className="py-3 px-3 text-right">Pago</th>
-                      <th className="py-3 px-3 text-right">Pendente</th>
-                      <th className="py-3 px-3 text-right">Valor Previsto (Lanç.)</th>
-                      <th className="py-3 pl-3 pr-6 text-right">% Part. Gasto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {report.bySupplier.map((sup, idx) => (
-                      <tr key={sup.supplier} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3.5 pl-6 pr-3">
-                          <span className="font-mono text-xs text-slate-400 mr-2">
-                            #{String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="font-medium text-slate-900">{sup.supplier}</span>
+              <>
+                <div className="hidden md:block">
+                  <table className="w-full table-fixed text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                        <th className="py-3 pl-4 pr-2">Curva ABC / Fornecedor ou Credor</th>
+                        <th className="w-[52px] py-3 px-2 text-right">Itens</th>
+                        <th className="w-[108px] py-3 px-2 text-right">Valor Gasto</th>
+                        <th className="w-[104px] py-3 px-2 text-right">Pago</th>
+                        <th className="w-[104px] py-3 px-2 text-right">Pendente</th>
+                        <th className="w-[104px] py-3 px-2 text-right">Previsto</th>
+                        <th className="w-[68px] py-3 pl-2 pr-4 text-right">% Part.</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {report.bySupplier.map((sup, idx) => (
+                        <tr key={sup.supplier} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="py-3 pl-4 pr-2">
+                            <div className="flex items-baseline gap-1.5 min-w-0">
+                              <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                                #{String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span
+                                className="font-medium text-slate-900 truncate"
+                                title={sup.supplier}
+                              >
+                                {sup.supplier}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-600">
+                            {sup.itensCount}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                            {formatCurrency(sup.realizadoTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                            {formatCurrency(sup.pagoTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                            {formatCurrency(sup.pendenteTotal)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                            {formatCurrency(sup.previstoTotal)}
+                          </td>
+                          <td className="py-3 pl-2 pr-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                            {formatPercent(sup.participacaoRealizadoPercent)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                        <td className="py-3 pl-4 pr-2 truncate">
+                          Total ({report.bySupplier.length}{' '}
+                          {report.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-600">
-                          {sup.itensCount}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums">
+                          {supplierTotals.itens}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold text-slate-900 whitespace-nowrap">
-                          {formatCurrency(sup.realizadoTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                          {formatCurrency(supplierTotals.realizado)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
-                          {formatCurrency(sup.pagoTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                          {formatCurrency(supplierTotals.pago)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-amber-700 whitespace-nowrap">
-                          {formatCurrency(sup.pendenteTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                          {formatCurrency(supplierTotals.pendente)}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-blue-700 whitespace-nowrap">
-                          {formatCurrency(sup.previstoTotal)}
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                          {formatCurrency(supplierTotals.previsto)}
                         </td>
-                        <td className="py-3.5 pl-3 pr-6 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                          {formatPercent(sup.participacaoRealizadoPercent)}
+                        <td className="py-3 pl-2 pr-4 text-right font-mono tabular-nums">
+                          {supplierTotals.realizado > 0 ? '100,0%' : '0,0%'}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                      <td className="py-3 pl-6 pr-3">
-                        Total Curva ABC ({report.bySupplier.length}{' '}
-                        {report.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">
-                        {supplierTotals.itens}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                        {formatCurrency(supplierTotals.realizado)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
-                        {formatCurrency(supplierTotals.pago)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
-                        {formatCurrency(supplierTotals.pendente)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
-                        {formatCurrency(supplierTotals.previsto)}
-                      </td>
-                      <td className="py-3 pl-3 pr-6 text-right font-mono tabular-nums">
-                        {supplierTotals.realizado > 0 ? '100,0%' : '0,0%'}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <div className="md:hidden divide-y divide-slate-100">
+                  {report.bySupplier.map((sup, idx) => (
+                    <div key={sup.supplier} className="px-4 py-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-[11px] text-slate-400 mr-1.5">
+                            #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-sm font-medium text-slate-900 break-words">
+                            {sup.supplier}
+                          </span>
+                        </div>
+                        <span className="font-mono text-xs tabular-nums text-slate-600 shrink-0">
+                          {sup.itensCount} {sup.itensCount === 1 ? 'item' : 'itens'} ·{' '}
+                          {formatPercent(sup.participacaoRealizadoPercent)}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Gasto</span>
+                          <span className="font-mono tabular-nums font-semibold text-slate-900">
+                            {formatCurrency(sup.realizadoTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Pago</span>
+                          <span className="font-mono tabular-nums text-emerald-700">
+                            {formatCurrency(sup.pagoTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Pendente</span>
+                          <span className="font-mono tabular-nums text-amber-700">
+                            {formatCurrency(sup.pendenteTotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Previsto</span>
+                          <span className="font-mono tabular-nums text-blue-700">
+                            {formatCurrency(sup.previstoTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="bg-slate-50/80 px-4 py-3 text-xs font-semibold text-slate-900 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
+                    <span>
+                      Total ({report.bySupplier.length}{' '}
+                      {report.bySupplier.length === 1 ? 'fornecedor' : 'fornecedores'})
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      Gasto: {formatCurrency(supplierTotals.realizado)}
+                    </span>
+                  </div>
+                </div>
+              </>
             )
           )}
 
@@ -1299,120 +1364,177 @@ export function ExpenseReportsView({
                 Nenhum gasto discriminado encontrado para os filtros aplicados.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                      <th className="py-3 pl-6 pr-3">Data</th>
-                      <th className="py-3 px-3">Classificação</th>
-                      <th className="py-3 px-3">Obra / CC Único</th>
-                      <th className="py-3 px-3">Natureza</th>
-                      <th className="py-3 px-3">Discriminação e Doc.</th>
-                      <th className="py-3 px-3 text-right">Qtd. / Un.</th>
-                      <th className="py-3 px-3 text-right text-blue-800">Valor Previsto</th>
-                      <th className="py-3 pl-3 pr-6 text-right text-slate-900">Valor Gasto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {report.items.map((item) => {
-                      const isPlanned = item.type === 'custo_previsto';
-                      return (
-                        <tr key={item.id} className="hover:bg-blue-50/35 transition-colors">
-                          <td className="py-3 pl-6 pr-3 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
-                            {formatDateBR(item.date)}
-                          </td>
-                          <td className="py-3 px-3 text-xs whitespace-nowrap">
+              <>
+                <div className="hidden md:block">
+                  <table className="w-full table-fixed text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                        <th className="w-[78px] py-3 pl-4 pr-2">Data</th>
+                        <th className="w-[98px] py-3 px-2">Classificação</th>
+                        <th className="w-[15%] py-3 px-2">Obra / CC</th>
+                        <th className="hidden xl:table-cell w-[14%] py-3 px-2">Natureza</th>
+                        <th className="py-3 px-2">Discriminação e Doc.</th>
+                        <th className="w-[82px] py-3 px-2 text-right">Qtd. / Un.</th>
+                        <th className="w-[102px] py-3 px-2 text-right text-blue-800">Previsto</th>
+                        <th className="w-[102px] py-3 pl-2 pr-4 text-right text-slate-900">Gasto</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {report.items.map((item) => {
+                        const isPlanned = item.type === 'custo_previsto';
+                        return (
+                          <tr key={item.id} className="hover:bg-blue-50/35 transition-colors align-top">
+                            <td className="py-3 pl-4 pr-2 font-mono text-[11px] tabular-nums text-slate-600 whitespace-nowrap">
+                              {formatDateBR(item.date)}
+                            </td>
+                            <td className="py-3 px-2 text-xs">
+                              <span
+                                className={`font-medium leading-tight block ${
+                                  isPlanned ? 'text-blue-700' : 'text-slate-900'
+                                }`}
+                              >
+                                {isPlanned ? 'Valor Previsto' : 'Valor Gasto'}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] text-slate-500 leading-tight">
+                                {item.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-2 min-w-0">
+                              <div
+                                className="font-medium text-slate-900 truncate"
+                                title={`${item.obraCode} ${item.obraName}`}
+                              >
+                                <span className="font-mono text-slate-500 mr-1">
+                                  {item.obraCode}
+                                </span>
+                                {item.obraName}
+                              </div>
+                              <div
+                                className="text-[11px] text-slate-500 font-mono truncate"
+                                title={`${item.ccCode} · ${item.ccName}`}
+                              >
+                                {item.ccCode} · {item.ccName}
+                              </div>
+                            </td>
+                            <td className="hidden xl:table-cell py-3 px-2 text-xs text-slate-700 leading-snug break-words">
+                              {item.category}
+                            </td>
+                            <td className="py-3 px-2 min-w-0">
+                              <div
+                                className="text-xs font-medium text-slate-900 truncate"
+                                title={item.description}
+                              >
+                                {item.description}
+                              </div>
+                              <div
+                                className="mt-0.5 text-[11px] text-slate-500 truncate"
+                                title={`${item.supplierOrClient} · ${item.documentNumber}`}
+                              >
+                                {item.supplierOrClient} ·{' '}
+                                <span className="font-mono">{item.documentNumber}</span>
+                              </div>
+                              <div className="xl:hidden mt-0.5 text-[11px] text-slate-600 truncate">
+                                {item.category}
+                              </div>
+                            </td>
+                            <td className="py-3 px-2 text-right whitespace-nowrap">
+                              {item.quantity !== undefined ? (
+                                <div>
+                                  <span className="font-mono text-[11px] tabular-nums font-medium text-slate-900">
+                                    {formatQuantity(item.quantity)} {item.unit || 'un'}
+                                  </span>
+                                  {item.unitPrice !== undefined && (
+                                    <span className="block font-mono text-[10px] tabular-nums text-slate-500">
+                                      {formatCurrency(item.unitPrice)}/{item.unit || 'un'}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : item.unit ? (
+                                <span className="font-mono text-[11px] text-slate-600">{item.unit}</span>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
+                              {isPlanned ? formatCurrency(item.amount) : <span className="text-slate-300 font-normal">—</span>}
+                            </td>
+                            <td className="py-3 pl-2 pr-4 text-right font-mono text-xs tabular-nums font-semibold text-slate-950 whitespace-nowrap">
+                              {!isPlanned ? formatCurrency(item.amount) : <span className="text-slate-300 font-normal">—</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                        <td className="py-3 pl-4 pr-2" colSpan={5}>
+                          <span className="inline-block">
+                            Totais ({report.items.length}{' '}
+                            {report.items.length === 1 ? 'lançamento' : 'lançamentos'}) · Saldo (Previsto − Gasto):{' '}
                             <span
-                              className={`font-medium ${
-                                isPlanned ? 'text-blue-700' : 'text-slate-900'
+                              className={`font-mono ${
+                                filteredItemsTotals.previsto - filteredItemsTotals.realizado >= 0
+                                  ? 'text-emerald-700'
+                                  : 'text-rose-700'
                               }`}
                             >
-                              {isPlanned
-                                ? 'Valor Previsto'
-                                : 'Valor Gasto'}
+                              {formatSignedCurrency(
+                                filteredItemsTotals.previsto - filteredItemsTotals.realizado
+                              )}
                             </span>
-                            <span className="block text-[11px] text-slate-500">
-                              {item.status}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-xs max-w-[220px]">
-                            <div className="font-medium text-slate-900 truncate">
-                              <span className="font-mono text-slate-500 mr-1">
-                                {item.obraCode}
-                              </span>
-                              {item.obraName}
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono truncate">
-                              {item.ccCode} · {item.ccName}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 text-xs text-slate-700 whitespace-nowrap">
-                            {item.category}
-                          </td>
-                          <td className="py-3 px-3">
-                            <div className="text-sm text-slate-900 max-w-xs truncate">
+                          </span>
+                        </td>
+                        <td className="hidden xl:table-cell py-3 px-2" />
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                          {formatCurrency(filteredItemsTotals.previsto)}
+                        </td>
+                        <td className="py-3 pl-2 pr-4 text-right font-mono tabular-nums text-slate-950 whitespace-nowrap">
+                          {formatCurrency(filteredItemsTotals.realizado)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                <div className="md:hidden divide-y divide-slate-100">
+                  {report.items.map((item) => {
+                    const isPlanned = item.type === 'custo_previsto';
+                    return (
+                      <div key={item.id} className="px-4 py-3.5 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-900 break-words">
                               {item.description}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {item.supplierOrClient} ·{' '}
-                              <span className="font-mono">{item.documentNumber}</span>
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
-                            {item.quantity !== undefined ? (
-                              <div>
-                                <span className="font-mono text-xs tabular-nums font-medium text-slate-900">
-                                  {formatQuantity(item.quantity)} {item.unit || 'un'}
-                                </span>
-                                {item.unitPrice !== undefined && (
-                                  <span className="block font-mono text-[11px] tabular-nums text-slate-500">
-                                    {formatCurrency(item.unitPrice)}/{item.unit || 'un'}
-                                  </span>
-                                )}
-                              </div>
-                            ) : item.unit ? (
-                              <span className="font-mono text-xs text-slate-600">{item.unit}</span>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
-                            {isPlanned ? formatCurrency(item.amount) : <span className="text-slate-300 font-normal">—</span>}
-                          </td>
-                          <td className="py-3 pl-3 pr-6 text-right font-mono text-xs tabular-nums font-semibold text-slate-950 whitespace-nowrap">
-                            {!isPlanned ? formatCurrency(item.amount) : <span className="text-slate-300 font-normal">—</span>}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                      <td className="py-3 pl-6 pr-3" colSpan={6}>
-                        Totais do extrato ({report.items.length}{' '}
-                        {report.items.length === 1 ? 'lançamento' : 'lançamentos'}) · Saldo (Previsto − Gasto):{' '}
-                        <span
-                          className={`font-mono ${
-                            filteredItemsTotals.previsto - filteredItemsTotals.realizado >= 0
-                              ? 'text-emerald-700'
-                              : 'text-rose-700'
-                          }`}
-                        >
-                          {formatSignedCurrency(
-                            filteredItemsTotals.previsto - filteredItemsTotals.realizado
-                          )}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
-                        {formatCurrency(filteredItemsTotals.previsto)}
-                      </td>
-                      <td className="py-3 pl-3 pr-6 text-right font-mono tabular-nums text-slate-950 whitespace-nowrap">
-                        {formatCurrency(filteredItemsTotals.realizado)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateBR(item.date)} · {item.category}
+                            </p>
+                          </div>
+                          <span
+                            className={`font-mono text-xs tabular-nums font-semibold shrink-0 ${
+                              isPlanned ? 'text-blue-700' : 'text-slate-950'
+                            }`}
+                          >
+                            {formatCurrency(item.amount)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                          <span className="truncate max-w-[65%]">
+                            {item.obraCode} {item.obraName} · {item.supplierOrClient}
+                          </span>
+                          <span>{isPlanned ? 'Previsto' : `Gasto (${item.status})`}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="bg-slate-50/80 px-4 py-3 text-xs font-semibold text-slate-900 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200">
+                    <span>Total ({report.items.length})</span>
+                    <span className="font-mono tabular-nums">
+                      Gasto: {formatCurrency(filteredItemsTotals.realizado)}
+                    </span>
+                  </div>
+                </div>
+              </>
             )
           )}
         </div>
