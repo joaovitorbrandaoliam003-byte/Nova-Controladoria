@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { AuditHistory } from './AuditHistory';
 import { Check, DatabaseBackup, Download, Edit3, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import {
   COST_CATEGORIES,
@@ -179,6 +180,8 @@ export function SettingsView({
           Voltar à Visão Geral
         </button>
       </section>
+      <AuditHistory obras={obras} />
+
 
       {/* Local JSON Backup Section */}
       <section
