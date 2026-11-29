@@ -42,6 +42,7 @@ import {
   isIsoDateInRange,
   normalizeDateRange,
 } from '../utils/finance';
+import { ManagementView } from './ManagementView';
 import { ObraTimelineRechartsCard } from './ObraTimelineRechartsCard';
 import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
 import { exportObraReportToPdf } from '../utils/pdfReport';
@@ -83,6 +84,7 @@ export function ObraDashboard({
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
+  const [obraTab, setObraTab] = useState<'summary' | 'schedule'>('summary');
   const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
   const [ccFilter, setCcFilter] = useState<string>('todos');
   const [categoryFilter, setCategoryFilter] = useState<string>('todas');
@@ -409,6 +411,12 @@ export function ObraDashboard({
         )}
       </section>
 
+      <nav aria-label="Abas da obra" className="surface-card p-2 flex flex-wrap gap-2">
+        <button type="button" aria-pressed={obraTab==='summary'} onClick={()=>setObraTab('summary')} className={`rounded-lg px-4 py-2.5 text-sm font-semibold ${obraTab==='summary'?'bg-blue-700 text-white':'text-slate-600 hover:bg-slate-100'}`}>Visão financeira</button>
+        <button type="button" aria-pressed={obraTab==='schedule'} onClick={()=>setObraTab('schedule')} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold ${obraTab==='schedule'?'bg-blue-700 text-white':'text-slate-600 hover:bg-slate-100'}`}><CalendarRange className="h-4 w-4"/>Cronograma físico-financeiro</button>
+      </nav>
+      {obraTab==='schedule' && <ManagementView key={obra.id} obras={[obra]} initialObraId={obra.id} embedded />}
+      <div className={obraTab==='summary'?'space-y-8':'hidden'}>
       {/* Primary 4-Column Financial Matrix: 3 Pilares + Apuração da Obra */}
       <section aria-label="Resumo financeiro da obra" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1412,6 +1420,7 @@ export function ObraDashboard({
         )}
         </div>
       </section>
+      </div>
     </div>
   );
 }
