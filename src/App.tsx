@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from './contexts/AuthContext';
-import { ManagementView } from './components/ManagementView';
 import { AuthScreen } from './components/AuthScreen';
 import type {
   CentroCusto,
@@ -66,7 +65,6 @@ type ActiveRoute =
   | { view: 'portfolio' }
   | { view: 'reports'; obraId?: string }
   | { view: 'ledger' }
-  | { view: 'management' }
   | { view: 'settings' }
   | { view: 'obra'; obraId: string };
 
@@ -491,11 +489,6 @@ export default function App() {
             {!collapsed && <span>Lançamentos</span>}
           </button>
 
-          <button type="button" title="Controladoria gerencial" onClick={() => { setRoute({ view: 'management' }); setMobileMenuOpen(false); }} className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} ${route.view === 'management' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
-            <TrendingUp className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>Controladoria gerencial</span>}
-          </button>
-
           <button
             type="button"
             title="Configurações"
@@ -787,7 +780,7 @@ export default function App() {
                   Lançamentos Financeiros
                 </span>
               )}
-              {route.view === 'management' && <span className="font-semibold text-slate-900 truncate">Controladoria gerencial</span>}
+
               {route.view === 'settings' && (
                 <span className="font-semibold text-slate-900 truncate">
                   Configurações do Sistema (Categorias de Custo)
@@ -935,8 +928,6 @@ export default function App() {
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onViewReports={() => setRoute({ view: 'reports' })}
                 />
-              ) : route.view === 'management' ? (
-                <ManagementView obras={obras} />
               ) : route.view === 'settings' ? (
                 <SettingsView
                   obras={obras}
