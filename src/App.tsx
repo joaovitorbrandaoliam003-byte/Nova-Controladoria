@@ -368,7 +368,7 @@ export default function App() {
   }, [user]);
 
   const renderSidebarContent = (collapsed: boolean) => (
-    <div className="flex h-full flex-col bg-[#0B1220] text-slate-100">
+    <div className="flex h-full flex-col bg-[#101B31] text-slate-100">
       <div
         className={`flex h-16 items-center border-b border-white/[0.08] ${
           collapsed ? 'justify-center px-2' : 'justify-between px-4'
@@ -384,13 +384,13 @@ export default function App() {
               setMobileMenuOpen(false);
             }
           }}
-          title={collapsed ? 'Expandir menu lateral' : 'Controladoria Projetele'}
+          title={collapsed ? 'Expandir menu lateral' : 'Nova Controladoria'}
           className="inline-flex items-center gap-2.5 font-display text-[15px] font-bold tracking-tight text-white whitespace-nowrap min-w-0"
         >
           <span className="h-7 w-7 rounded-md bg-blue-600 flex items-center justify-center font-mono text-[11px] font-bold text-white shrink-0">
             CP
           </span>
-          {!collapsed && <span className="truncate">Controladoria Projetele</span>}
+          {!collapsed && <span className="truncate">Nova Controladoria</span>}
         </button>
 
         {!collapsed && (
@@ -432,7 +432,7 @@ export default function App() {
               collapsed ? 'justify-center px-0' : 'justify-between gap-2.5 px-3'
             } ${
               route.view === 'portfolio'
-                ? 'bg-blue-600 text-white'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
@@ -462,7 +462,7 @@ export default function App() {
               collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
             } ${
               route.view === 'reports'
-                ? 'bg-blue-600 text-white'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
@@ -481,7 +481,7 @@ export default function App() {
               collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
             } ${
               route.view === 'ledger'
-                ? 'bg-blue-600 text-white'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
@@ -500,7 +500,7 @@ export default function App() {
               collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
             } ${
               route.view === 'settings'
-                ? 'bg-blue-600 text-white'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20'
                 : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
@@ -705,10 +705,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F6F7F9] text-slate-900">
+    <div className="min-h-screen flex bg-[#F4F7FB] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
-        className={`no-print hidden lg:block shrink-0 border-r border-slate-800/80 transition-[width] duration-200 ease-out overflow-hidden ${
+        className={`no-print hidden lg:block shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
           sidebarCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
@@ -730,7 +730,7 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="no-print sticky top-0 z-30 h-16 border-b border-slate-200 bg-white px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="no-print sticky top-0 z-30 h-[72px] border-b border-slate-200/80 bg-white/90 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_2px_14px_rgba(15,23,42,0.025)]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -821,7 +821,7 @@ export default function App() {
           )}
         </header>
 
-        <main className="flex-1 px-5 py-6 sm:px-8 sm:py-8 lg:px-10 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 px-5 py-7 sm:px-8 sm:py-9 lg:px-10 max-w-[1560px] w-full mx-auto">
           {actionError && (
             <div
               role="alert"
