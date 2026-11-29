@@ -897,10 +897,10 @@ export function CategoryBreakdownChart({
         <div key="grafico" className="tab-panel-enter p-6 flex-1 flex flex-col justify-between gap-6">
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
             {/* Interactive Share Donut */}
-            <div className="sm:col-span-4 flex flex-col items-center justify-center">
+            <div className="sm:col-span-5 min-w-0 flex flex-col items-center justify-center">
               <svg
                 viewBox="0 0 140 140"
-                className="w-40 h-40 select-none"
+                className="w-full max-w-[340px] aspect-square h-auto select-none"
                 role="img"
                 aria-label="Distribuição percentual dos custos por natureza"
               >
@@ -958,7 +958,7 @@ export function CategoryBreakdownChart({
             </div>
 
             {/* Interactive Previsto vs Realizado Horizontal Bars */}
-            <div className="sm:col-span-8 space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+            <div className="sm:col-span-7 min-w-0 space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
               {filteredItems.map((item, idx) => {
                 const isSelected = selectedItem?.category === item.category;
                 const prevW = Math.min(100, (item.previsto / maxCategoryVal) * 100);
