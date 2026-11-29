@@ -306,7 +306,7 @@ export function ObraDashboard({
             </div>
             <div className="min-w-0">
               <dt className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Responsável</dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-900 break-words">{obra.manager}</dd>
+              <dd className="mt-1 text-sm font-semibold text-slate-900 break-words">{obra.manager && obra.manager.trim() !== "Controladoria" ? obra.manager : "Não informado"}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Período contratual</dt>
