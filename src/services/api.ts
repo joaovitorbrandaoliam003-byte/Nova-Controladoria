@@ -112,6 +112,7 @@ export async function registerLocal(
 export async function fetchCurrentUser(): Promise<AuthUser> {
   const res = await fetch('/api/auth/me', {
     headers: buildHeaders(false),
+    cache: 'no-store',
   });
   const data = await handleResponse<{ user: AuthUser }>(res);
   return data.user;
@@ -126,6 +127,7 @@ export interface ObrasStateResponse {
 export async function fetchObrasState(): Promise<ObrasStateResponse> {
   const res = await fetch('/api/obras', {
     headers: buildHeaders(false),
+    cache: 'no-store',
   });
   const data = await handleResponse<{
     obras?: Obra[];

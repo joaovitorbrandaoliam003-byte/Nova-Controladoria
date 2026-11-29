@@ -408,8 +408,13 @@ export function PortfolioDashboard({
                       chartTargets: [
                         {
                           element: costCurveChartRef.current,
-                          title: 'Gráfico de Custos: Valor Previsto vs. Valor Gasto',
+                          title: 'Evolução Mensal: Valor Previsto vs. Valor Gasto',
                           subtitle: 'Curva S comparando Valor Previsto e Valor Gasto.',
+                        },
+                        {
+                          element: categoryChartRef.current,
+                          title: 'Custos por Natureza: Valor Previsto vs. Valor Gasto',
+                          subtitle: 'Distribuição dos custos por natureza no escopo.',
                         },
                         {
                           element: billingChartRef.current,
@@ -420,11 +425,6 @@ export function PortfolioDashboard({
                           element: rechartsComparisonRef.current,
                           title: 'Comparativo por Obra (Recharts)',
                           subtitle: 'Contrato, Valor Previsto, Valor Gasto e % de execução.',
-                        },
-                        {
-                          element: categoryChartRef.current,
-                          title: 'Custos por Natureza',
-                          subtitle: 'Distribuição dos custos por natureza no escopo.',
                         },
                       ],
                     });
@@ -581,33 +581,38 @@ export function PortfolioDashboard({
         onViewLedger={onViewLedger}
       />
 
-      {/* Primary Charts Row 1: Cost Curve (Previsto vs Realizado) + Revenue vs Cost Monthly */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
-        <div
-          ref={costCurveChartRef}
-          data-pdf-chart="portfolio-cost-curve"
-          className="xl:col-span-6 flex flex-col"
-        >
-          <CostEvolutionChart
-            timelineOverride={portfolioTimeline}
-            title="Gráfico de Custos: Valor Previsto vs. Valor Gasto"
-            subtitle="Curva mensal e acumulada (Curva S) comparando valor previsto e valor gasto."
-            className="flex-1"
-          />
-        </div>
-        <div
-          ref={billingChartRef}
-          data-pdf-chart="portfolio-monthly-billing"
-          className="xl:col-span-6 flex flex-col"
-        >
-          <MonthlyBillingChart
-            series={billingSeries}
-            onAddMeasurement={() => (hasObras ? onNewMeasurement() : onNewObra())}
-          />
-        </div>
+      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      <div ref={costCurveChartRef} data-pdf-chart="portfolio-cost-curve">
+        <CostEvolutionChart
+          timelineOverride={portfolioTimeline}
+          title="Evolução Mensal: Valor Previsto vs. Valor Gasto"
+          subtitle="Curva mensal e acumulada (Curva S) comparando valor previsto e valor gasto."
+        />
       </div>
 
-      {/* Primary Charts Row 2: Multi-Obra Comparison (Custos, Orçamento Previsto e Receita por Obra) */}
+      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      <div ref={categoryChartRef} data-pdf-chart="portfolio-category-breakdown">
+        <CategoryBreakdownChart
+          items={categoryBreakdown}
+          customCategories={customCategories}
+          totalGlobalBudget={portfolio.custoTotalPrevisto}
+          onQuickAction={() =>
+            hasObras ? onNewEntry(targetObraForQuickAction) : onNewObra()
+          }
+          onOpenSettings={onOpenSettings}
+          actionLabel={hasObras ? '+ Valor Gasto' : '+ Nova Obra'}
+        />
+      </div>
+
+      {/* 3. Gráfico de Receita vs. Custo Mensal */}
+      <div ref={billingChartRef} data-pdf-chart="portfolio-monthly-billing">
+        <MonthlyBillingChart
+          series={billingSeries}
+          onAddMeasurement={() => (hasObras ? onNewMeasurement() : onNewObra())}
+        />
+      </div>
+
+      {/* Comparativo Multi-Obra (Custos, Orçamento Previsto e Receita por Obra) */}
       <div ref={rechartsComparisonRef} data-pdf-chart="portfolio-recharts-budget">
         <ObraBudgetRechartsCard
           obrasWithSummaries={obrasWithSummaries}
@@ -616,29 +621,11 @@ export function PortfolioDashboard({
         />
       </div>
 
-      {/* Primary Charts Row 3: Cost Breakdown by Category + Cost Center Variance Radar */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
-        <div
-          ref={categoryChartRef}
-          data-pdf-chart="portfolio-category-breakdown"
-          className="xl:col-span-7 flex flex-col"
-        >
-          <CategoryBreakdownChart
-            items={categoryBreakdown}
-            customCategories={customCategories}
-            totalGlobalBudget={portfolio.custoTotalPrevisto}
-            onQuickAction={() =>
-              hasObras ? onNewEntry(targetObraForQuickAction) : onNewObra()
-            }
-            onOpenSettings={onOpenSettings}
-            actionLabel={hasObras ? '+ Valor Gasto' : '+ Nova Obra'}
-          />
-        </div>
-
-        <section
-          aria-label="Radar de desvios por obra e centro de custo"
-          className="xl:col-span-5 rounded-xl surface-card flex flex-col overflow-hidden"
-        >
+      {/* Radar de Desvios Orçamentários */}
+      <section
+        aria-label="Radar de desvios por obra e centro de custo"
+        className="rounded-xl surface-card flex flex-col overflow-hidden"
+      >
           <div className="flex items-start justify-between gap-2 border-b border-slate-200 px-6 py-5">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -735,7 +722,6 @@ export function PortfolioDashboard({
             </div>
           )}
         </section>
-      </div>
 
       {/* Multi-Obra Management Table */}
       <section className="rounded-xl surface-card overflow-hidden">

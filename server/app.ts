@@ -841,6 +841,8 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Vary', 'Authorization');
     res.json({ user: req.authUser });
   });
 
@@ -848,6 +850,8 @@ export function createApiApp(): express.Express {
     '/api/obras',
     requireAuth,
     asyncHandler(async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Vary', 'Authorization');
       const sbCtx = getSupabaseContext(req);
       if (sbCtx) {
         try {

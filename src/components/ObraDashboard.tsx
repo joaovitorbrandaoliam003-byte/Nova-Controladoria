@@ -248,8 +248,8 @@ export function ObraDashboard({
           },
           {
             element: categoryChartRef.current,
-            title: 'Custos por Natureza',
-            subtitle: 'Distribuição percentual dos custos entre as naturezas lançadas.',
+            title: 'Custos por Natureza: Valor Previsto vs. Valor Gasto',
+            subtitle: 'Distribuição dos custos previstos e realizados entre as naturezas lançadas.',
           },
           {
             element: billingChartRef.current,
@@ -762,39 +762,31 @@ export function ObraDashboard({
         </div>
       </section>
 
-      {/* Evolução Temporal (Recharts LineChart): Orçamento Previsto vs. Realizado Acumulado */}
+      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
       <div ref={timelineChartRef} data-pdf-chart="obra-timeline">
         <ObraTimelineRechartsCard obra={chartObra} />
       </div>
 
-      {/* Gráficos Interativos: Custos por Natureza & Faturamento Mensal das Medições */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
-        <div
-          ref={categoryChartRef}
-          data-pdf-chart="obra-category-breakdown"
-          className="xl:col-span-6 flex flex-col"
-        >
-          <CategoryBreakdownChart
-            items={categoryBreakdown}
-            totalGlobalBudget={chartSummary.totalPrevisto}
-            customCategories={customCategories}
-            onOpenSettings={onOpenSettings}
-            onQuickAction={() =>
-              onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_realizado')
-            }
-            actionLabel="+ Custo Realizado"
-          />
-        </div>
-        <div
-          ref={billingChartRef}
-          data-pdf-chart="obra-monthly-billing"
-          className="xl:col-span-6 flex flex-col"
-        >
-          <MonthlyBillingChart
-            series={billingSeries}
-            onAddMeasurement={() => onAddEntry(null, 'receita')}
-          />
-        </div>
+      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      <div ref={categoryChartRef} data-pdf-chart="obra-category-breakdown">
+        <CategoryBreakdownChart
+          items={categoryBreakdown}
+          totalGlobalBudget={chartSummary.totalPrevisto}
+          customCategories={customCategories}
+          onOpenSettings={onOpenSettings}
+          onQuickAction={() =>
+            onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_realizado')
+          }
+          actionLabel="+ Custo Realizado"
+        />
+      </div>
+
+      {/* 3. Gráfico de Receita vs. Custo Mensal */}
+      <div ref={billingChartRef} data-pdf-chart="obra-monthly-billing">
+        <MonthlyBillingChart
+          series={billingSeries}
+          onAddMeasurement={() => onAddEntry(null, 'receita')}
+        />
       </div>
 
       {/* Cost Center: 1 Obra = 1 Centro de Custo */}

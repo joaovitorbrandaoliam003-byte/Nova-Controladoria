@@ -22,11 +22,29 @@ grant select, insert, update, delete on table public.obras to authenticated, ser
 grant select, insert, update, delete on table public.centros_custo to authenticated, service_role;
 grant select, insert, update, delete on table public.lancamentos to authenticated, service_role;
 
+-- Remove quaisquer políticas antigas (inclusive RESTRICTIVE ou com outros nomes)
+do $$
+declare
+  pol record;
+begin
+  for pol in
+    select schemaname, tablename, policyname
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in ('obras', 'centros_custo', 'lancamentos')
+  loop
+    execute format(
+      'drop policy if exists %I on %I.%I',
+      pol.policyname,
+      pol.schemaname,
+      pol.tablename
+    );
+  end loop;
+end $$;
+
 -- ----------------------------------------------------------------------------
 -- public.obras (Carteira compartilhada entre usuários autenticados)
 -- ----------------------------------------------------------------------------
-drop policy if exists "obras_select_own" on public.obras;
-drop policy if exists "obras_select_authenticated" on public.obras;
 create policy "obras_select_authenticated"
   on public.obras
   for select

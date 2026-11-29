@@ -77,13 +77,13 @@ export function MonthlyBillingChart({
 
   const activePoint = cumulativeSeries[activeIdx] ?? null;
 
-  // SVG dimensions
-  const width = 680;
-  const height = 248;
-  const padLeft = 88;
-  const padRight = 18;
-  const padTop = 18;
-  const padBottom = 34;
+  // SVG dimensions aligned with CostEvolutionChart for consistent full-width stacking
+  const width = 960;
+  const height = 290;
+  const padLeft = 104;
+  const padRight = 24;
+  const padTop = 20;
+  const padBottom = 36;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -151,8 +151,8 @@ export function MonthlyBillingChart({
   }
 
   const slotW = plotW / Math.max(1, cumulativeSeries.length);
-  const barW = Math.min(20, Math.max(7, slotW * 0.28));
-  const labelStep = cumulativeSeries.length > 9 ? 2 : 1;
+  const barW = Math.min(24, Math.max(8, slotW * 0.28));
+  const labelStep = cumulativeSeries.length > 10 ? 2 : 1;
 
   const fatLinePath = cumulativeSeries
     .map((pt, i) => {
@@ -366,7 +366,7 @@ export function MonthlyBillingChart({
           <div className="w-full overflow-x-auto">
             <svg
               viewBox={`0 0 ${width} ${height}`}
-              className="w-full h-auto min-w-[440px] select-none"
+              className="w-full h-auto min-w-[500px] select-none"
               role="img"
               aria-label="Gráfico interativo de faturamento mensal das medições versus custos realizados"
               onMouseLeave={() => setHoveredIdx(null)}
@@ -383,11 +383,11 @@ export function MonthlyBillingChart({
                     strokeDasharray={i === 0 ? undefined : '3 3'}
                   />
                   <text
-                    x={padLeft - 8}
+                    x={padLeft - 10}
                     y={tick.y + 4}
                     textAnchor="end"
                     fill="#64748b"
-                    fontSize="11.5"
+                    fontSize="12.5"
                     fontFamily="JetBrains Mono, monospace"
                   >
                     {formatCompactCurrency(tick.value)}
@@ -436,11 +436,11 @@ export function MonthlyBillingChart({
                       {(idx % labelStep === 0 || idx === cumulativeSeries.length - 1) && (
                         <text
                           x={centerX}
-                          y={baseLineY + 18}
+                          y={baseLineY + 20}
                           textAnchor="middle"
                           fill={isActive ? '#0f172a' : '#64748b'}
                           fontWeight={isActive ? 700 : 400}
-                          fontSize="11.5"
+                          fontSize="12.5"
                           fontFamily="JetBrains Mono, monospace"
                         >
                           {pt.label}
@@ -499,11 +499,11 @@ export function MonthlyBillingChart({
                         {(idx % labelStep === 0 || idx === cumulativeSeries.length - 1) && (
                           <text
                             x={centerX}
-                            y={padTop + plotH + 18}
+                            y={padTop + plotH + 20}
                             textAnchor="middle"
                             fill={isActive ? '#0f172a' : '#64748b'}
                             fontWeight={isActive ? 700 : 400}
-                            fontSize="11.5"
+                            fontSize="12.5"
                             fontFamily="JetBrains Mono, monospace"
                           >
                             {pt.label}
@@ -690,9 +690,7 @@ export function CategoryBreakdownChart({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              {hasCategoryBudgets
-                ? 'Custos por Natureza: Valor Previsto vs. Valor Gasto'
-                : 'Valor Gasto por Natureza'}
+              Custos por Natureza: Valor Previsto vs. Valor Gasto
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {items.length} {items.length === 1 ? 'natureza ativa' : 'naturezas ativas'} · mão de obra, máquinas, materiais, etapas e personalizadas.
@@ -902,7 +900,7 @@ export function CategoryBreakdownChart({
             <div className="sm:col-span-4 flex flex-col items-center justify-center">
               <svg
                 viewBox="0 0 140 140"
-                className="w-36 h-36 select-none"
+                className="w-40 h-40 select-none"
                 role="img"
                 aria-label="Distribuição percentual dos custos por natureza"
               >

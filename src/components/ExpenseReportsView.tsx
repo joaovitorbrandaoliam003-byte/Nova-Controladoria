@@ -253,12 +253,12 @@ export function ExpenseReportsView({
         chartTargets: [
           {
             element: costCurveChartRef.current,
-            title: 'Curva de Gastos: Valor Previsto vs. Valor Gasto',
+            title: 'Evolução Mensal: Valor Previsto vs. Valor Gasto',
             subtitle: 'Evolução mensal e acumulada (Curva S) no escopo filtrado.',
           },
           {
             element: categoryChartRef.current,
-            title: 'Custos por Natureza',
+            title: 'Custos por Natureza: Valor Previsto vs. Valor Gasto',
             subtitle: 'Distribuição dos custos pelas naturezas de custo.',
           },
           {
@@ -811,72 +811,55 @@ export function ExpenseReportsView({
         </div>
       </section>
 
-      {/* Visual Charts Row 1 */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
-        <div
-          ref={costCurveChartRef}
-          data-pdf-chart="reports-cost-curve"
-          className="xl:col-span-7 flex flex-col"
-        >
-          <CostEvolutionChart
-            obra={scopedSingleObra}
-            timelineOverride={scopedSingleObra ? undefined : scopedTimeline}
-            title="Curva de Gastos: Valor Previsto vs. Valor Gasto"
-            subtitle={
-              scopedSingleObra
-                ? `Evolução mensal e acumulada da obra ${scopedSingleObra.code} (${
-                    scopedSingleObra.costCenters[0]?.code ?? 'CC-01'
-                  }).`
-                : 'Evolução mensal e acumulada (Curva S) das obras filtradas.'
-            }
-            className="flex-1"
-          />
-        </div>
-        <div
-          ref={categoryChartRef}
-          data-pdf-chart="reports-category-breakdown"
-          className="xl:col-span-5 flex flex-col"
-        >
-          <CategoryBreakdownChart
-            items={scopedCategoryBreakdown}
-            totalGlobalBudget={report.previstoTotal}
-            customCategories={customCategories}
-            onOpenSettings={onOpenSettings}
-            onQuickAction={() => onNewRealizedCost(targetObraIdForAction)}
-            actionLabel="+ Valor Gasto"
-          />
-        </div>
+      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      <div ref={costCurveChartRef} data-pdf-chart="reports-cost-curve">
+        <CostEvolutionChart
+          obra={scopedSingleObra}
+          timelineOverride={scopedSingleObra ? undefined : scopedTimeline}
+          title="Evolução Mensal: Valor Previsto vs. Valor Gasto"
+          subtitle={
+            scopedSingleObra
+              ? `Evolução mensal e acumulada da obra ${scopedSingleObra.code} (${
+                  scopedSingleObra.costCenters[0]?.code ?? 'CC-01'
+                }).`
+              : 'Evolução mensal e acumulada (Curva S) das obras filtradas.'
+          }
+        />
       </div>
 
-      {/* Visual Charts Row 2: Billing vs Cost + Obra Budget Bar Comparison */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-stretch">
-        <div
-          ref={billingChartRef}
-          data-pdf-chart="reports-monthly-billing"
-          className="xl:col-span-6 flex flex-col"
-        >
-          <MonthlyBillingChart
-            series={scopedBillingSeries}
-            onAddMeasurement={
-              onNewMeasurement
-                ? () => onNewMeasurement(targetObraIdForAction)
-                : undefined
-            }
+      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      <div ref={categoryChartRef} data-pdf-chart="reports-category-breakdown">
+        <CategoryBreakdownChart
+          items={scopedCategoryBreakdown}
+          totalGlobalBudget={report.previstoTotal}
+          customCategories={customCategories}
+          onOpenSettings={onOpenSettings}
+          onQuickAction={() => onNewRealizedCost(targetObraIdForAction)}
+          actionLabel="+ Valor Gasto"
+        />
+      </div>
+
+      {/* 3. Gráfico de Receita vs. Custo Mensal */}
+      <div ref={billingChartRef} data-pdf-chart="reports-monthly-billing">
+        <MonthlyBillingChart
+          series={scopedBillingSeries}
+          onAddMeasurement={
+            onNewMeasurement
+              ? () => onNewMeasurement(targetObraIdForAction)
+              : undefined
+          }
+        />
+      </div>
+
+      {/* Comparativo por Obra */}
+      {scopedObrasWithSummaries.length > 0 && (
+        <div ref={rechartsBudgetRef} data-pdf-chart="reports-recharts-budget">
+          <ObraBudgetRechartsCard
+            obrasWithSummaries={scopedObrasWithSummaries}
+            onSelectObra={onSelectObra}
           />
         </div>
-        <div
-          ref={rechartsBudgetRef}
-          data-pdf-chart="reports-recharts-budget"
-          className="xl:col-span-6 flex flex-col"
-        >
-          {scopedObrasWithSummaries.length > 0 && (
-            <ObraBudgetRechartsCard
-              obrasWithSummaries={scopedObrasWithSummaries}
-              onSelectObra={onSelectObra}
-            />
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Structured Report Tables (5 Analytical Tabs) */}
       <section className="rounded-xl surface-card overflow-hidden">

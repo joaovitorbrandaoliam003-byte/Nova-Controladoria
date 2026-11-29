@@ -32,11 +32,29 @@ create policy "profiles_update_own"
   using (id = (select auth.uid()))
   with check (id = (select auth.uid()));
 
+-- Remove quaisquer políticas antigas (inclusive RESTRICTIVE ou com outros nomes)
+do $$
+declare
+  pol record;
+begin
+  for pol in
+    select schemaname, tablename, policyname
+    from pg_policies
+    where schemaname = 'public'
+      and tablename in ('obras', 'centros_custo', 'lancamentos')
+  loop
+    execute format(
+      'drop policy if exists %I on %I.%I',
+      pol.policyname,
+      pol.schemaname,
+      pol.tablename
+    );
+  end loop;
+end $$;
+
 -- ----------------------------------------------------------------------------
 -- Políticas: public.obras (Compartilhada entre usuários autenticados)
 -- ----------------------------------------------------------------------------
-drop policy if exists "obras_select_own" on public.obras;
-drop policy if exists "obras_select_authenticated" on public.obras;
 create policy "obras_select_authenticated"
   on public.obras
   for select
