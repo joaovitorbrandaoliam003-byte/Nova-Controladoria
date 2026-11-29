@@ -840,182 +840,255 @@ export function PortfolioDashboard({
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                    <th className="py-3 pl-6 pr-3">Obra e Centro de Custo Único</th>
-                    <th className="py-3 px-3 text-right">Valor Global do Contrato</th>
-                    <th className="py-3 px-3 text-right">Valor Previsto</th>
-                    <th className="py-3 px-3 text-right">Valor Gasto</th>
-                    <th className="py-3 px-3 text-right">Saldo (Prev. − Gasto)</th>
-                    <th className="py-3 px-3 text-right">Apuração (Contrato − Gasto)</th>
-                    <th className="py-3 pl-3 pr-6 text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredObras.map(({ obra, summary }) => {
-                    const isProfit = summary.statusResultado === 'lucro';
-                    const isLoss = summary.statusResultado === 'prejuizo';
-                    const primaryCc = obra.costCenters[0];
-                    return (
-                      <tr
-                        key={obra.id}
-                        className="hover:bg-blue-50/35 transition-colors"
-                      >
-                        <td className="py-3.5 pl-6 pr-3 min-w-[240px]">
-                          <button
-                            type="button"
-                            onClick={() => onSelectObra(obra.id)}
-                            className="text-left group"
-                          >
-                            <div className="font-semibold text-slate-900 group-hover:text-blue-700 transition-colors">
-                              {obra.name}
-                            </div>
-                            <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                              <span className="font-mono whitespace-nowrap">{obra.code}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="whitespace-nowrap">{obra.client}</span>
-                              {primaryCc && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono font-medium text-blue-700 whitespace-nowrap">
-                                    {primaryCc.code} — {primaryCc.name}
-                                  </span>
-                                </>
-                              )}
-                              {summary.centrosEstouradosCount > 0 && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-rose-700 font-medium whitespace-nowrap">
-                                    Estourado
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </button>
-                        </td>
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                          <div className="font-mono text-xs tabular-nums text-slate-900 font-medium">
-                            {formatCurrency(summary.receitaContratada)}
-                          </div>
-                          <div className="font-mono text-[11px] tabular-nums text-emerald-700">
-                            Medido: {formatCompactCurrency(summary.receitaMedida)}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
-                          {formatCurrency(summary.totalPrevisto)}
-                        </td>
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                          <div className="font-mono text-xs tabular-nums font-semibold text-slate-950">
-                            {formatCurrency(summary.totalRealizado)}
-                          </div>
-                          <div className="font-mono text-[11px] tabular-nums text-slate-500">
-                            {formatPercent(summary.percentualOrcamentoConsumido)} exec.
-                          </div>
-                        </td>
-                        <td
-                          className={`py-3.5 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
-                            summary.desvioOrcamentario >= 0
-                              ? 'text-emerald-700'
-                              : 'text-rose-700'
-                          }`}
+            <>
+              <div className="hidden md:block">
+                <table className="w-full table-fixed text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                      <th className="py-3 pl-4 pr-2">Obra e Centro de Custo Único</th>
+                      <th className="w-[106px] py-3 px-2 text-right">Contrato</th>
+                      <th className="w-[96px] py-3 px-2 text-right">Previsto</th>
+                      <th className="w-[102px] py-3 px-2 text-right">Valor Gasto</th>
+                      <th className="w-[98px] py-3 px-2 text-right">Saldo</th>
+                      <th className="w-[116px] py-3 px-2 text-right">Apuração</th>
+                      <th className="w-[136px] py-3 pl-2 pr-4 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredObras.map(({ obra, summary }) => {
+                      const isProfit = summary.statusResultado === 'lucro';
+                      const isLoss = summary.statusResultado === 'prejuizo';
+                      const primaryCc = obra.costCenters[0];
+                      return (
+                        <tr
+                          key={obra.id}
+                          className="hover:bg-blue-50/35 transition-colors align-top"
                         >
-                          {formatSignedCurrency(summary.desvioOrcamentario)}
-                        </td>
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex flex-col items-end">
-                            <span
-                              className={`inline-flex items-center gap-1 font-mono text-xs tabular-nums font-semibold ${
-                                isProfit
-                                  ? 'text-emerald-700'
-                                  : isLoss
-                                  ? 'text-rose-700'
-                                  : 'text-slate-700'
-                              }`}
-                            >
-                              {isProfit ? (
-                                <TrendingUp className="h-3.5 w-3.5" />
-                              ) : isLoss ? (
-                                <TrendingDown className="h-3.5 w-3.5" />
-                              ) : (
-                                <Minus className="h-3.5 w-3.5" />
-                              )}
-                              <span>{formatSignedCurrency(summary.resultadoRealizado)}</span>
-                            </span>
-                            <span className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-                              Margem {formatPercent(summary.margemRealizadaPercent)} · {obra.status}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onNewEntry(obra.id)}
-                              title={`Lançar valor gasto em ${obra.name}`}
-                              className="rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-xs font-medium text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap"
-                            >
-                              + Gasto
-                            </button>
+                          <td className="py-3 pl-4 pr-2 min-w-0">
                             <button
                               type="button"
                               onClick={() => onSelectObra(obra.id)}
-                              aria-label={`Abrir dashboard de ${obra.name}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-blue-700 hover:text-blue-700 transition-colors whitespace-nowrap"
+                              className="text-left group block w-full min-w-0"
                             >
-                              Dashboard
-                              <ArrowRight className="h-3.5 w-3.5" />
+                              <div
+                                className="text-sm font-semibold text-slate-900 group-hover:text-blue-700 transition-colors truncate"
+                                title={obra.name}
+                              >
+                                {obra.name}
+                              </div>
+                              <div
+                                className="text-[11px] text-slate-500 mt-0.5 truncate"
+                                title={`${obra.code} · ${obra.client}${primaryCc ? ` · ${primaryCc.code} — ${primaryCc.name}` : ''}`}
+                              >
+                                <span className="font-mono">{obra.code}</span>
+                                <span aria-hidden="true"> · </span>
+                                <span>{obra.client}</span>
+                                {primaryCc && (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span className="font-mono font-medium text-blue-700">
+                                      {primaryCc.code} — {primaryCc.name}
+                                    </span>
+                                  </>
+                                )}
+                                {summary.centrosEstouradosCount > 0 && (
+                                  <>
+                                    <span aria-hidden="true"> · </span>
+                                    <span className="text-rose-700 font-medium">Estourado</span>
+                                  </>
+                                )}
+                              </div>
                             </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                    <td className="py-3 pl-6 pr-3">
-                      Total exibido ({filteredObras.length}{' '}
-                      {filteredObras.length === 1 ? 'obra' : 'obras'})
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      <div>{formatCurrency(filteredObrasTotals.contrato)}</div>
-                      <div className="text-[11px] text-emerald-700">
-                        Medido: {formatCompactCurrency(filteredObrasTotals.medido)}
+                          </td>
+                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                            <div className="font-mono text-xs tabular-nums text-slate-900 font-medium">
+                              {formatCurrency(summary.receitaContratada)}
+                            </div>
+                            <div className="font-mono text-[10px] tabular-nums text-emerald-700">
+                              Med.: {formatCompactCurrency(summary.receitaMedida)}
+                            </div>
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
+                            {formatCurrency(summary.totalPrevisto)}
+                          </td>
+                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                            <div className="font-mono text-xs tabular-nums font-semibold text-slate-950">
+                              {formatCurrency(summary.totalRealizado)}
+                            </div>
+                            <div className="font-mono text-[10px] tabular-nums text-slate-500">
+                              {formatPercent(summary.percentualOrcamentoConsumido)} exec.
+                            </div>
+                          </td>
+                          <td
+                            className={`py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
+                              summary.desvioOrcamentario >= 0
+                                ? 'text-emerald-700'
+                                : 'text-rose-700'
+                            }`}
+                          >
+                            {formatSignedCurrency(summary.desvioOrcamentario)}
+                          </td>
+                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                            <div className="inline-flex flex-col items-end">
+                              <span
+                                className={`inline-flex items-center gap-1 font-mono text-xs tabular-nums font-semibold ${
+                                  isProfit
+                                    ? 'text-emerald-700'
+                                    : isLoss
+                                    ? 'text-rose-700'
+                                    : 'text-slate-700'
+                                }`}
+                              >
+                                {isProfit ? (
+                                  <TrendingUp className="h-3 w-3" />
+                                ) : isLoss ? (
+                                  <TrendingDown className="h-3 w-3" />
+                                ) : (
+                                  <Minus className="h-3 w-3" />
+                                )}
+                                <span>{formatSignedCurrency(summary.resultadoRealizado)}</span>
+                              </span>
+                              <span className="text-[10px] font-mono tabular-nums text-slate-500 mt-0.5">
+                                {formatPercent(summary.margemRealizadaPercent)} · {obra.status}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onNewEntry(obra.id)}
+                                title={`Lançar valor gasto em ${obra.name}`}
+                                className="rounded-lg border border-blue-200 bg-blue-50/70 px-2 py-1 text-[11px] font-medium text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                              >
+                                + Gasto
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onSelectObra(obra.id)}
+                                aria-label={`Abrir dashboard de ${obra.name}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-blue-700 hover:text-blue-700 transition-colors whitespace-nowrap"
+                              >
+                                Painel
+                                <ArrowRight className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
+                      <td className="py-3 pl-4 pr-2 truncate">
+                        Total ({filteredObras.length}{' '}
+                        {filteredObras.length === 1 ? 'obra' : 'obras'})
+                      </td>
+                      <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        <div>{formatCurrency(filteredObrasTotals.contrato)}</div>
+                        <div className="text-[10px] text-emerald-700">
+                          Med.: {formatCompactCurrency(filteredObrasTotals.medido)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                        {formatCurrency(filteredObrasTotals.previsto)}
+                      </td>
+                      <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        {formatCurrency(filteredObrasTotals.realizado)}
+                      </td>
+                      <td
+                        className={`py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                          filteredObrasTotals.desvio >= 0
+                            ? 'text-emerald-700'
+                            : 'text-rose-700'
+                        }`}
+                      >
+                        {formatSignedCurrency(filteredObrasTotals.desvio)}
+                      </td>
+                      <td
+                        className={`py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                          filteredObrasTotals.resultado > 0
+                            ? 'text-emerald-700'
+                            : filteredObrasTotals.resultado < 0
+                            ? 'text-rose-700'
+                            : 'text-slate-800'
+                        }`}
+                      >
+                        {formatSignedCurrency(filteredObrasTotals.resultado)}
+                      </td>
+                      <td className="py-3 pl-2 pr-4" />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredObras.map(({ obra, summary }) => {
+                  const isLoss = summary.statusResultado === 'prejuizo';
+                  return (
+                    <div key={obra.id} className="px-4 py-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectObra(obra.id)}
+                          className="text-left min-w-0"
+                        >
+                          <p className="text-sm font-semibold text-slate-900 truncate">
+                            {obra.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {obra.code} · {obra.client}
+                          </p>
+                        </button>
+                        <span
+                          className={`font-mono text-xs font-semibold shrink-0 ${
+                            isLoss ? 'text-rose-700' : 'text-emerald-700'
+                          }`}
+                        >
+                          {formatSignedCurrency(summary.resultadoRealizado)}
+                        </span>
                       </div>
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
-                      {formatCurrency(filteredObrasTotals.previsto)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      {formatCurrency(filteredObrasTotals.realizado)}
-                    </td>
-                    <td
-                      className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
-                        filteredObrasTotals.desvio >= 0
-                          ? 'text-emerald-700'
-                          : 'text-rose-700'
-                      }`}
-                    >
-                      {formatSignedCurrency(filteredObrasTotals.desvio)}
-                    </td>
-                    <td
-                      className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
-                        filteredObrasTotals.resultado > 0
-                          ? 'text-emerald-700'
-                          : filteredObrasTotals.resultado < 0
-                          ? 'text-rose-700'
-                          : 'text-slate-800'
-                      }`}
-                    >
-                      {formatSignedCurrency(filteredObrasTotals.resultado)}
-                    </td>
-                    <td className="py-3 pl-3 pr-6" />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px]">
+                        <div>
+                          <span className="text-slate-500 block">Contrato</span>
+                          <span className="font-mono font-medium text-slate-900">
+                            {formatCompactCurrency(summary.receitaContratada)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">Previsto</span>
+                          <span className="font-mono font-medium text-blue-700">
+                            {formatCompactCurrency(summary.totalPrevisto)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">Gasto</span>
+                          <span className="font-mono font-medium text-slate-900">
+                            {formatCompactCurrency(summary.totalRealizado)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => onNewEntry(obra.id)}
+                          className="rounded-lg border border-blue-200 bg-blue-50/70 px-2.5 py-1 text-xs font-medium text-blue-800"
+                        >
+                          + Gasto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectObra(obra.id)}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
+                        >
+                          Painel
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </section>
