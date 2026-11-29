@@ -253,7 +253,7 @@ export function ObraModal({
       setScope(initialObra.scope ?? '');
       setClient(initialObra.client);
       setLocation(initialObra.location);
-      setManager(initialObra.manager);
+      setManager(initialObra.manager === 'Controladoria' ? '' : initialObra.manager);
       setStatus(initialObra.status);
       setStartDate(initialObra.startDate);
       setEndDate(initialObra.endDate);
@@ -306,6 +306,11 @@ export function ObraModal({
       return;
     }
 
+    if (!manager.trim()) {
+      setError('Informe o nome do responsável pela obra.');
+      return;
+    }
+
     const hasEditableSingleCc = !initialObra || initialObra.costCenters.length <= 1;
     const resolvedCcName = ccName.trim() || `Centro de Custo — ${name.trim()}`;
     const resolvedObraCode = code.trim();
@@ -331,7 +336,7 @@ export function ObraModal({
           scope: scope.trim(),
           client: client.trim(),
           location: location.trim() || 'Brasil',
-          manager: manager.trim() || 'Controladoria',
+          manager: manager.trim(),
           status,
           startDate,
           endDate,
@@ -483,14 +488,15 @@ export function ObraModal({
             </div>
             <div>
               <label htmlFor="obra-manager" className="block text-xs font-medium text-slate-700 mb-1.5">
-                Engenheiro / Gestor
+                Responsável pela obra *
               </label>
               <input
                 id="obra-manager"
                 type="text"
+                required
                 value={manager}
                 onChange={(e) => setManager(e.target.value)}
-                placeholder="Eng. Responsável"
+                placeholder="Nome do engenheiro ou gestor responsável"
                 className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
