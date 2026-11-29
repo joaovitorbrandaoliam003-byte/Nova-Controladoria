@@ -613,23 +613,18 @@ function assembleObra(
   };
 }
 
-async function fetchAllObrasFromSupabase(
-  sb: SupabaseClient,
-  userId: string
-): Promise<Obra[]> {
+async function fetchAllObrasFromSupabase(sb: SupabaseClient): Promise<Obra[]> {
   const { data: obrasRows, error: obrasErr } = await sb
     .from('obras')
     .select('*')
-    .eq('user_id', userId)
     .order('created_at', { ascending: false });
   if (obrasErr) throwSupabaseError('fetchAllObras.obras', obrasErr);
   if (!obrasRows || obrasRows.length === 0) {
     const [ccProbe, lancProbe] = await Promise.all([
-      sb.from('centros_custo').select('id').eq('user_id', userId).limit(1),
+      sb.from('centros_custo').select('id').limit(1),
       sb
         .from('lancamentos')
         .select('id, unit, quantity, unit_price')
-        .eq('user_id', userId)
         .limit(1),
     ]);
     if (ccProbe.error) throwSupabaseError('fetchAllObras.probe.centros_custo', ccProbe.error);
@@ -641,14 +636,12 @@ async function fetchAllObrasFromSupabase(
     sb
       .from('centros_custo')
       .select('*')
-      .eq('user_id', userId)
       .order('created_at', { ascending: true }),
     sb
       .from('lancamentos')
       .select(
         'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, status, created_at'
       )
-      .eq('user_id', userId)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false }),
   ]);
@@ -677,14 +670,12 @@ async function fetchAllObrasFromSupabase(
 
 async function fetchSingleObraFromSupabase(
   sb: SupabaseClient,
-  userId: string,
   obraId: string
 ): Promise<Obra | null> {
   const { data: obraRow, error: obraErr } = await sb
     .from('obras')
     .select('*')
     .eq('id', obraId)
-    .eq('user_id', userId)
     .maybeSingle();
   if (obraErr) throwSupabaseError('fetchSingleObra.obra', obraErr);
   if (!obraRow) return null;
@@ -694,13 +685,11 @@ async function fetchSingleObraFromSupabase(
       .from('centros_custo')
       .select('*')
       .eq('obra_id', obraId)
-      .eq('user_id', userId)
       .order('created_at', { ascending: true }),
     sb
       .from('lancamentos')
       .select('*')
       .eq('obra_id', obraId)
-      .eq('user_id', userId)
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false }),
   ]);
@@ -862,7 +851,7 @@ export function createApiApp(): express.Express {
       const sbCtx = getSupabaseContext(req);
       if (sbCtx) {
         try {
-          const obras = await fetchAllObrasFromSupabase(sbCtx.client, sbCtx.userId);
+          const obras = await fetchAllObrasFromSupabase(sbCtx.client);
           res.json({ obras, schemaSetupRequired: false });
         } catch (err) {
           if (
@@ -880,12 +869,8 @@ export function createApiApp(): express.Express {
         }
         return;
       }
-      const userId = req.authUser?.id;
       const db = ensureDb();
-      const userObras = db.obras
-        .filter((o) => Boolean(userId) && o.userId === userId)
-        .map(toPublicObra);
-      res.json({ obras: userObras, schemaSetupRequired: false });
+      res.json({ obras: db.obras.map(toPublicObra), schemaSetupRequired: false });
     })
   );
 
@@ -994,11 +979,11 @@ export function createApiApp(): express.Express {
         }));
         const { error: ccErr } = await sb.from('centros_custo').insert(ccRows);
         if (ccErr) {
-          await sb.from('obras').delete().eq('id', newObraId).eq('user_id', userId);
+          await sb.from('obras').delete().eq('id', newObraId);
           throwSupabaseError('createObra.centros_custo', ccErr);
         }
 
-        const created = await fetchSingleObraFromSupabase(sb, userId, newObraId);
+        const created = await fetchSingleObraFromSupabase(sb, newObraId);
         if (!created) {
           throw new HttpError(500, 'Obra criada, mas não foi possível recarregar os dados.');
         }
@@ -1038,7 +1023,7 @@ export function createApiApp(): express.Express {
       const sbCtx = getSupabaseContext(req);
 
       if (sbCtx) {
-        const { client: sb, userId } = sbCtx;
+        const { client: sb } = sbCtx;
         const { obraId } = req.params;
         const updates: Record<string, unknown> = {};
 
@@ -1108,7 +1093,6 @@ export function createApiApp(): express.Express {
             .from('obras')
             .update(updates)
             .eq('id', obraId)
-            .eq('user_id', userId)
             .select('id')
             .maybeSingle();
           if (
@@ -1122,7 +1106,6 @@ export function createApiApp(): express.Express {
                 .from('obras')
                 .update(updatesWithoutScope)
                 .eq('id', obraId)
-                .eq('user_id', userId)
                 .select('id')
                 .maybeSingle();
               updatedRow = retry.data;
@@ -1139,7 +1122,7 @@ export function createApiApp(): express.Express {
           }
         }
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -1149,8 +1132,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -1229,12 +1211,11 @@ export function createApiApp(): express.Express {
     asyncHandler(async (req, res) => {
       const sbCtx = getSupabaseContext(req);
       if (sbCtx) {
-        const { client: sb, userId } = sbCtx;
+        const { client: sb } = sbCtx;
         const { data, error } = await sb
           .from('obras')
           .delete()
           .eq('id', req.params.obraId)
-          .eq('user_id', userId)
           .select('id')
           .maybeSingle();
         if (error) throwSupabaseError('deleteObra', error);
@@ -1247,8 +1228,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const idx = db.obras.findIndex((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const idx = db.obras.findIndex((o) => o.id === req.params.obraId);
       if (idx === -1) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -1294,7 +1274,6 @@ export function createApiApp(): express.Express {
           .from('obras')
           .select('id')
           .eq('id', obraId)
-          .eq('user_id', userId)
           .maybeSingle();
         if (checkErr) throwSupabaseError('createCostCenter.checkObra', checkErr);
         if (!existingObra) {
@@ -1305,8 +1284,7 @@ export function createApiApp(): express.Express {
         const { data: existingCcs, error: existingCcsErr } = await sb
           .from('centros_custo')
           .select('id')
-          .eq('obra_id', obraId)
-          .eq('user_id', userId);
+          .eq('obra_id', obraId);
         if (existingCcsErr) throwSupabaseError('createCostCenter.checkExisting', existingCcsErr);
         if ((existingCcs ?? []).length >= 1) {
           res.status(400).json({
@@ -1328,7 +1306,7 @@ export function createApiApp(): express.Express {
         });
         if (insertErr) throwSupabaseError('createCostCenter.insert', insertErr);
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -1338,8 +1316,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -1366,7 +1343,7 @@ export function createApiApp(): express.Express {
       const sbCtx = getSupabaseContext(req);
 
       if (sbCtx) {
-        const { client: sb, userId } = sbCtx;
+        const { client: sb } = sbCtx;
         const { obraId, ccId } = req.params;
 
         const { data: existingCc, error: ccErr } = await sb
@@ -1374,7 +1351,6 @@ export function createApiApp(): express.Express {
           .select('*')
           .eq('id', ccId)
           .eq('obra_id', obraId)
-          .eq('user_id', userId)
           .maybeSingle();
         if (ccErr) throwSupabaseError('updateCostCenter.find', ccErr);
         if (!existingCc) {
@@ -1382,7 +1358,6 @@ export function createApiApp(): express.Express {
             .from('obras')
             .select('id')
             .eq('id', obraId)
-            .eq('user_id', userId)
             .maybeSingle();
           if (obraErr) throwSupabaseError('updateCostCenter.checkObra', obraErr);
           res.status(404).json({
@@ -1430,14 +1405,13 @@ export function createApiApp(): express.Express {
             .update(updates)
             .eq('id', ccId)
             .eq('obra_id', obraId)
-            .eq('user_id', userId)
             .select('*')
             .single();
           if (updErr) throwSupabaseError('updateCostCenter.update', updErr);
           updatedRow = upd as DbCentroCustoRow;
         }
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -1447,8 +1421,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -1506,13 +1479,12 @@ export function createApiApp(): express.Express {
     asyncHandler(async (req, res) => {
       const sbCtx = getSupabaseContext(req);
       if (sbCtx) {
-        const { client: sb, userId } = sbCtx;
+        const { client: sb } = sbCtx;
         const { obraId, ccId } = req.params;
         const { data: obraCcs, error: countErr } = await sb
           .from('centros_custo')
           .select('id')
-          .eq('obra_id', obraId)
-          .eq('user_id', userId);
+          .eq('obra_id', obraId);
         if (countErr) throwSupabaseError('deleteCostCenter.count', countErr);
         if ((obraCcs ?? []).length <= 1 && (obraCcs ?? []).some((c) => c.id === ccId)) {
           res.status(400).json({
@@ -1526,7 +1498,6 @@ export function createApiApp(): express.Express {
           .delete()
           .eq('id', ccId)
           .eq('obra_id', obraId)
-          .eq('user_id', userId)
           .select('id')
           .maybeSingle();
         if (delErr) throwSupabaseError('deleteCostCenter', delErr);
@@ -1535,7 +1506,6 @@ export function createApiApp(): express.Express {
             .from('obras')
             .select('id')
             .eq('id', obraId)
-            .eq('user_id', userId)
             .maybeSingle();
           if (obraErr) throwSupabaseError('deleteCostCenter.checkObra', obraErr);
           res.status(404).json({
@@ -1544,7 +1514,7 @@ export function createApiApp(): express.Express {
           return;
         }
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -1554,8 +1524,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -1651,7 +1620,6 @@ export function createApiApp(): express.Express {
           .from('obras')
           .select('id')
           .eq('id', obraId)
-          .eq('user_id', userId)
           .maybeSingle();
         if (obraErr) throwSupabaseError('createEntry.checkObra', obraErr);
         if (!existingObra) {
@@ -1674,7 +1642,6 @@ export function createApiApp(): express.Express {
             .select('id, category')
             .eq('id', requestedCc)
             .eq('obra_id', obraId)
-            .eq('user_id', userId)
             .maybeSingle();
           if (ccErr) throwSupabaseError('createEntry.checkCostCenter', ccErr);
           if (!foundCc) {
@@ -1724,7 +1691,7 @@ export function createApiApp(): express.Express {
         const { error: insertErr } = await sb.from('lancamentos').insert(insertPayload);
         if (insertErr) throwSupabaseError('createEntry.insert', insertErr);
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -1734,8 +1701,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -1786,7 +1752,7 @@ export function createApiApp(): express.Express {
       const sbCtx = getSupabaseContext(req);
 
       if (sbCtx) {
-        const { client: sb, userId } = sbCtx;
+        const { client: sb } = sbCtx;
         const { obraId, entryId } = req.params;
 
         const { data: existingRow, error: findErr } = await sb
@@ -1794,7 +1760,6 @@ export function createApiApp(): express.Express {
           .select('*')
           .eq('id', entryId)
           .eq('obra_id', obraId)
-          .eq('user_id', userId)
           .maybeSingle();
         if (findErr) throwSupabaseError('updateEntry.find', findErr);
         if (!existingRow) {
@@ -1802,7 +1767,6 @@ export function createApiApp(): express.Express {
             .from('obras')
             .select('id')
             .eq('id', obraId)
-            .eq('user_id', userId)
             .maybeSingle();
           if (obraErr) throwSupabaseError('updateEntry.checkObra', obraErr);
           res.status(404).json({
@@ -1875,7 +1839,6 @@ export function createApiApp(): express.Express {
             .select('id, category')
             .eq('id', targetCcId)
             .eq('obra_id', obraId)
-            .eq('user_id', userId)
             .maybeSingle();
           if (ccErr) throwSupabaseError('updateEntry.checkCostCenter', ccErr);
           if (!foundCc) {
@@ -1948,12 +1911,11 @@ export function createApiApp(): express.Express {
           .update(updates)
           .eq('id', entryId)
           .eq('obra_id', obraId)
-          .eq('user_id', userId)
           .select('*')
           .single();
         if (updErr) throwSupabaseError('updateEntry.update', updErr);
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -1963,8 +1925,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;
@@ -2093,14 +2054,13 @@ export function createApiApp(): express.Express {
     asyncHandler(async (req, res) => {
       const sbCtx = getSupabaseContext(req);
       if (sbCtx) {
-        const { client: sb, userId } = sbCtx;
+        const { client: sb } = sbCtx;
         const { obraId, entryId } = req.params;
         const { data: deleted, error: delErr } = await sb
           .from('lancamentos')
           .delete()
           .eq('id', entryId)
           .eq('obra_id', obraId)
-          .eq('user_id', userId)
           .select('id')
           .maybeSingle();
         if (delErr) throwSupabaseError('deleteEntry', delErr);
@@ -2109,7 +2069,6 @@ export function createApiApp(): express.Express {
             .from('obras')
             .select('id')
             .eq('id', obraId)
-            .eq('user_id', userId)
             .maybeSingle();
           if (obraErr) throwSupabaseError('deleteEntry.checkObra', obraErr);
           res.status(404).json({
@@ -2118,7 +2077,7 @@ export function createApiApp(): express.Express {
           return;
         }
 
-        const obra = await fetchSingleObraFromSupabase(sb, userId, obraId);
+        const obra = await fetchSingleObraFromSupabase(sb, obraId);
         if (!obra) {
           res.status(404).json({ error: 'Obra não encontrada.' });
           return;
@@ -2128,8 +2087,7 @@ export function createApiApp(): express.Express {
       }
 
       const db = ensureDb();
-      const userId = req.authUser?.id;
-      const obra = db.obras.find((o) => o.id === req.params.obraId && Boolean(userId) && o.userId === userId);
+      const obra = db.obras.find((o) => o.id === req.params.obraId);
       if (!obra) {
         res.status(404).json({ error: 'Obra não encontrada.' });
         return;

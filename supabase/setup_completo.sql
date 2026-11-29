@@ -215,72 +215,81 @@ create policy "profiles_update_own"
   with check (id = (select auth.uid()));
 
 drop policy if exists "obras_select_own" on public.obras;
-create policy "obras_select_own"
+drop policy if exists "obras_select_authenticated" on public.obras;
+create policy "obras_select_authenticated"
   on public.obras for select to authenticated
-  using (user_id = (select auth.uid()));
+  using (true);
 
 drop policy if exists "obras_insert_own" on public.obras;
-create policy "obras_insert_own"
+drop policy if exists "obras_insert_authenticated" on public.obras;
+create policy "obras_insert_authenticated"
   on public.obras for insert to authenticated
   with check (user_id = (select auth.uid()));
 
 drop policy if exists "obras_update_own" on public.obras;
-create policy "obras_update_own"
+drop policy if exists "obras_update_authenticated" on public.obras;
+create policy "obras_update_authenticated"
   on public.obras for update to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+  using (true)
+  with check (true);
 
 drop policy if exists "obras_delete_own" on public.obras;
-create policy "obras_delete_own"
+drop policy if exists "obras_delete_authenticated" on public.obras;
+create policy "obras_delete_authenticated"
   on public.obras for delete to authenticated
-  using (user_id = (select auth.uid()));
+  using (true);
 
 drop policy if exists "centros_custo_select_own" on public.centros_custo;
-create policy "centros_custo_select_own"
+drop policy if exists "centros_custo_select_authenticated" on public.centros_custo;
+create policy "centros_custo_select_authenticated"
   on public.centros_custo for select to authenticated
-  using (user_id = (select auth.uid()));
+  using (true);
 
 drop policy if exists "centros_custo_insert_own" on public.centros_custo;
-create policy "centros_custo_insert_own"
+drop policy if exists "centros_custo_insert_authenticated" on public.centros_custo;
+create policy "centros_custo_insert_authenticated"
   on public.centros_custo for insert to authenticated
   with check (
     user_id = (select auth.uid())
     and exists (
       select 1 from public.obras o
-      where o.id = obra_id and o.user_id = (select auth.uid())
+      where o.id = obra_id
     )
   );
 
 drop policy if exists "centros_custo_update_own" on public.centros_custo;
-create policy "centros_custo_update_own"
+drop policy if exists "centros_custo_update_authenticated" on public.centros_custo;
+create policy "centros_custo_update_authenticated"
   on public.centros_custo for update to authenticated
-  using (user_id = (select auth.uid()))
+  using (true)
   with check (
-    user_id = (select auth.uid())
-    and exists (
+    exists (
       select 1 from public.obras o
-      where o.id = obra_id and o.user_id = (select auth.uid())
+      where o.id = obra_id
     )
   );
 
 drop policy if exists "centros_custo_delete_own" on public.centros_custo;
-create policy "centros_custo_delete_own"
+drop policy if exists "centros_custo_delete_authenticated" on public.centros_custo;
+create policy "centros_custo_delete_authenticated"
   on public.centros_custo for delete to authenticated
-  using (user_id = (select auth.uid()));
+  using (true);
 
 drop policy if exists "lancamentos_select_own" on public.lancamentos;
-create policy "lancamentos_select_own"
+drop policy if exists "lancamentos_select_authenticated" on public.lancamentos;
+create policy "lancamentos_select_authenticated"
   on public.lancamentos for select to authenticated
-  using (user_id = (select auth.uid()));
+  using (true);
 
 drop policy if exists "lancamentos_insert_own" on public.lancamentos;
-create policy "lancamentos_insert_own"
+drop policy if exists "lancamentos_insert_authenticated" on public.lancamentos;
+create policy "lancamentos_insert_authenticated"
   on public.lancamentos for insert to authenticated
   with check (
     user_id = (select auth.uid())
     and exists (
       select 1 from public.obras o
-      where o.id = obra_id and o.user_id = (select auth.uid())
+      where o.id = obra_id
     )
     and (
       cost_center_id is null
@@ -288,20 +297,19 @@ create policy "lancamentos_insert_own"
         select 1 from public.centros_custo cc
         where cc.id = cost_center_id
           and cc.obra_id = obra_id
-          and cc.user_id = (select auth.uid())
       )
     )
   );
 
 drop policy if exists "lancamentos_update_own" on public.lancamentos;
-create policy "lancamentos_update_own"
+drop policy if exists "lancamentos_update_authenticated" on public.lancamentos;
+create policy "lancamentos_update_authenticated"
   on public.lancamentos for update to authenticated
-  using (user_id = (select auth.uid()))
+  using (true)
   with check (
-    user_id = (select auth.uid())
-    and exists (
+    exists (
       select 1 from public.obras o
-      where o.id = obra_id and o.user_id = (select auth.uid())
+      where o.id = obra_id
     )
     and (
       cost_center_id is null
@@ -309,14 +317,14 @@ create policy "lancamentos_update_own"
         select 1 from public.centros_custo cc
         where cc.id = cost_center_id
           and cc.obra_id = obra_id
-          and cc.user_id = (select auth.uid())
       )
     )
   );
 
 drop policy if exists "lancamentos_delete_own" on public.lancamentos;
-create policy "lancamentos_delete_own"
+drop policy if exists "lancamentos_delete_authenticated" on public.lancamentos;
+create policy "lancamentos_delete_authenticated"
   on public.lancamentos for delete to authenticated
-  using (user_id = (select auth.uid()));
+  using (true);
 
 notify pgrst, 'reload schema';
