@@ -84,7 +84,7 @@ export function ObraDashboard({
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
-  const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'analysis'>('summary');
+  const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'ledger' | 'dre' | 'cash' | 'forecast' | 'abc' | 'alerts'>('summary');
   const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
   const [ccFilter, setCcFilter] = useState<string>('todos');
   const [categoryFilter, setCategoryFilter] = useState<string>('todas');
@@ -411,14 +411,12 @@ export function ObraDashboard({
         )}
       </section>
 
-      <nav aria-label="Abas da obra" className="surface-card p-2 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={obraTab==='summary'} onClick={()=>setObraTab('summary')} className={`rounded-lg px-4 py-2.5 text-sm font-semibold ${obraTab==='summary'?'bg-blue-700 text-white':'text-slate-600 hover:bg-slate-100'}`}>Visão financeira</button>
-        <button type="button" aria-pressed={obraTab==='schedule'} onClick={()=>setObraTab('schedule')} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold ${obraTab==='schedule'?'bg-blue-700 text-white':'text-slate-600 hover:bg-slate-100'}`}><CalendarRange className="h-4 w-4"/>Cronograma físico-financeiro</button>
-        <button type="button" aria-pressed={obraTab==='analysis'} onClick={()=>setObraTab('analysis')} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold ${obraTab==='analysis'?'bg-blue-700 text-white':'text-slate-600 hover:bg-slate-100'}`}><BarChart2 className="h-4 w-4"/>DRE gerencial</button>
+      <nav aria-label="Abas da obra" className="project-tabs surface-card no-print">
+        {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Lançamentos'],['dre','DRE gerencial'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>setObraTab(id)} className="project-tab">{label}</button>)}
+        <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
-      {obraTab==='analysis' && <ManagementView key={obra.id+'-analysis'} obras={[obra]} initialObraId={obra.id} embedded section="analysis" />}
-      {obraTab==='schedule' && <ManagementView key={obra.id} obras={[obra]} initialObraId={obra.id} embedded />}
-      <div className={obraTab==='summary'?'space-y-8':'hidden'}>
+      {obraTab!=='summary'&&obraTab!=='ledger'&&<ManagementView key={obra.id+'-'+obraTab} obras={[obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
+      <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* Primary 4-Column Financial Matrix: 3 Pilares + Apuração da Obra */}
       <section aria-label="Resumo financeiro da obra" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -988,6 +986,8 @@ export function ObraDashboard({
         )}
       </section>
 
+      </div>
+      <div className={obraTab==='ledger'?'space-y-6':'hidden'}>
       {/* Financial Ledger (Lançamentos da Obra) */}
       <section className="rounded-xl surface-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
