@@ -239,8 +239,13 @@ export function ObraDashboard({
     setPdfError('');
     setExportingPdf(true);
     try {
+      if (obraTab !== 'summary') {
+        setObraTab('summary');
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }
       await exportObraReportToPdf({
         obra: chartObra,
+        fullObra: obra,
         customCategories,
         chartTargets: [
           {
@@ -679,6 +684,8 @@ export function ObraDashboard({
         </div>
       </section>
 
+      </div>
+      <div className={obraTab==='summary'||obraTab==='ledger'?'':'hidden'}>
       {/* Date Range Selector: filters charts & ledger entries */}
       <section
         aria-label="Filtro de intervalo de datas para gráficos e lançamentos"
@@ -765,6 +772,8 @@ export function ObraDashboard({
         </div>
       </section>
 
+      </div>
+      <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
       <div ref={timelineChartRef} data-pdf-chart="obra-timeline">
         <ObraTimelineRechartsCard obra={chartObra} />
