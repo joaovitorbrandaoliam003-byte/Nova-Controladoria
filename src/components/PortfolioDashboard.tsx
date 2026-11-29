@@ -83,6 +83,7 @@ export function PortfolioDashboard({
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('discriminados');
   const [ledgerType, setLedgerType] = useState<LedgerTab>('todos');
   const [ledgerSearch, setLedgerSearch] = useState('');
+  const [bottomObraId, setBottomObraId] = useState('todas');
   const [showAllEntries, setShowAllEntries] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState('');
@@ -117,9 +118,11 @@ export function PortfolioDashboard({
     [effectiveScopeObras]
   );
 
+  const selectedBottomObraId = effectiveScopeObras.some(o => o.id === bottomObraId) ? bottomObraId : 'todas';
+  const bottomObras = useMemo(() => effectiveScopeObras.filter(o => selectedBottomObraId === 'todas' || o.id === selectedBottomObraId), [effectiveScopeObras, selectedBottomObraId]);
   const executiveReport = useMemo(
-    () => computeExpenseReport(effectiveScopeObras, {}),
-    [effectiveScopeObras]
+    () => computeExpenseReport(bottomObras, {}),
+    [bottomObras]
   );
 
   const obrasWithSummaries = useMemo(
@@ -172,7 +175,7 @@ export function PortfolioDashboard({
   }, [criticalAlerts, portfolio]);
 
   const allLedgerEntries = useMemo(() => {
-    return effectiveScopeObras
+    return bottomObras
       .flatMap((obra) => {
         const ccMap = new Map(obra.costCenters.map((cc) => [cc.id, cc]));
         return obra.lancamentos.map((entry) => {
@@ -194,7 +197,7 @@ export function PortfolioDashboard({
         });
       })
       .sort((a, b) => b.entry.date.localeCompare(a.entry.date));
-  }, [effectiveScopeObras]);
+  }, [bottomObras]);
 
   const filteredLedgerEntries = useMemo(() => {
     const q = ledgerSearch.trim().toLowerCase();
@@ -1143,6 +1146,15 @@ export function PortfolioDashboard({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 border border-slate-200 p-3">
+            <label htmlFor="bottom-obra-filter" className="text-xs font-semibold text-slate-700">Filtrar por obra</label>
+            <select id="bottom-obra-filter" value={selectedBottomObraId} onChange={e=>{setBottomObraId(e.target.value);setShowAllEntries(false)}} className="h-9 w-full sm:w-auto max-w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900">
+              <option value="todas">Todas as obras do escopo</option>
+              {effectiveScopeObras.map(o=><option key={o.id} value={o.id}>{o.code} — {o.name}</option>)}
+            </select>
+            {selectedBottomObraId!=='todas'&&<button type="button" className="text-xs font-semibold text-blue-700" onClick={()=>setBottomObraId('todas')}>Limpar filtro</button>}
           </div>
 
           {bottomTab === 'discriminados' && (
