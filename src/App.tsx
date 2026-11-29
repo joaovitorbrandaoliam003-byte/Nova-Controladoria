@@ -708,11 +708,11 @@ export default function App() {
     <div className="min-h-screen flex bg-[#F4F7FB] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
-        className={`no-print hidden lg:block shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
+        className={`no-print hidden lg:block sticky top-0 self-start h-dvh shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
           sidebarCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
-        <div className="sticky top-0 h-screen">{renderSidebarContent(sidebarCollapsed)}</div>
+        <div className="h-full">{renderSidebarContent(sidebarCollapsed)}</div>
       </aside>
 
       {/* Mobile Drawer */}
