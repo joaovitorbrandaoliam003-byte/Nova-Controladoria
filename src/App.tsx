@@ -384,13 +384,13 @@ export default function App() {
               setMobileMenuOpen(false);
             }
           }}
-          title={collapsed ? 'Expandir menu lateral' : 'Nova Controladoria'}
+          title={collapsed ? 'Expandir menu lateral' : 'Controladoria Projetele'}
           className="inline-flex items-center gap-2.5 font-display text-[15px] font-bold tracking-tight text-white whitespace-nowrap min-w-0"
         >
           <span className="h-7 w-7 rounded-md bg-blue-600 flex items-center justify-center font-mono text-[11px] font-bold text-white shrink-0">
             CP
           </span>
-          {!collapsed && <span className="truncate">Nova Controladoria</span>}
+          {!collapsed && <span className="truncate">Controladoria Projetele</span>}
         </button>
 
         {!collapsed && (
