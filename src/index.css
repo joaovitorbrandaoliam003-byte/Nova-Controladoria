@@ -10,7 +10,7 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f6f7f9;
+    background-color: #f4f7fb;
     color: #0f172a;
     text-rendering: optimizeLegibility;
   }
@@ -205,4 +205,32 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* Nova Controladoria — refined application shell */
+:root {
+  color-scheme: light;
+  --nc-navy: #101b31;
+  --nc-blue: #2563eb;
+  --nc-border: #e6ebf2;
+}
+html { scroll-behavior: smooth; }
+body { background-image: radial-gradient(ellipse at 12% 0%, rgba(219,234,254,.32), transparent 34%); }
+aside nav button { transition: background-color .18s ease, color .18s ease, transform .18s ease; }
+aside nav button:hover { transform: translateX(1px); }
+aside button:focus-visible { outline-color: #60a5fa; }
+.surface-card, .surface-card-executive, .surface-card-interactive {
+  border-radius: 14px;
+}
+.surface-card-interactive:hover, .surface-card-executive:hover {
+  border-color: #cbd8e8;
+  box-shadow: 0 10px 28px -16px rgba(15, 23, 42, .22);
+}
+header { backdrop-filter: blur(16px); }
+input, select, textarea {
+  border-color: #dbe3ee;
+}
+@media (max-width: 640px) {
+  main { padding-left: 1rem !important; padding-right: 1rem !important; }
 }
