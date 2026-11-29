@@ -83,12 +83,12 @@ export function PortfolioKpiSection({
         {/* 1. Margem de Lucro (%) Consolidada */}
         <article
           data-testid="portfolio-kpi-margem-lucro"
-          className={`min-w-0 rounded-xl border p-5 surface-card-soft-shadow flex flex-col justify-between ${
+          className={`min-w-0 rounded-2xl border border-t-4 p-6 surface-card-soft-shadow flex flex-col justify-between ${
             isProfit
-              ? 'border-emerald-200 bg-gradient-to-br from-emerald-50/75 via-white to-white'
+              ? 'border-emerald-200 border-t-emerald-500 bg-gradient-to-br from-emerald-50/75 via-white to-white'
               : isLoss
-              ? 'border-rose-200 bg-gradient-to-br from-rose-50/75 via-white to-white'
-              : 'border-slate-200 bg-white'
+              ? 'border-rose-200 border-t-rose-500 bg-gradient-to-br from-rose-50/75 via-white to-white'
+              : 'border-slate-200 border-t-blue-600 bg-white'
           }`}
         >
           <div className="min-w-0">
@@ -115,7 +115,7 @@ export function PortfolioKpiSection({
             </div>
 
             <p
-              className={`mt-2.5 text-[22px] sm:text-[23px] 2xl:text-[25px] font-bold font-mono tabular-nums tracking-tight whitespace-nowrap ${
+              className={`mt-2.5 text-2xl 2xl:text-3xl font-bold font-display tabular-nums tracking-tight break-words ${
                 isProfit
                   ? 'text-emerald-700'
                   : isLoss
@@ -162,7 +162,7 @@ export function PortfolioKpiSection({
         {/* 2. Receita Total Contratada */}
         <article
           data-testid="portfolio-kpi-receita-contratada"
-          className="min-w-0 rounded-xl surface-card-executive p-5 flex flex-col justify-between"
+          className="min-w-0 rounded-2xl surface-card-executive border-t-4 border-t-blue-600 p-6 flex flex-col justify-between"
         >
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
@@ -181,7 +181,7 @@ export function PortfolioKpiSection({
               </span>
             </div>
 
-            <p className="mt-2.5 text-[18px] sm:text-[19px] 2xl:text-[22px] font-bold font-mono tabular-nums tracking-tight text-slate-950 whitespace-nowrap">
+            <p className="mt-2.5 text-xl 2xl:text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
               {formatCurrency(metrics.receitaContratada)}
             </p>
 
@@ -225,7 +225,7 @@ export function PortfolioKpiSection({
         {/* 3. Custo Realizado Acumulado */}
         <article
           data-testid="portfolio-kpi-custo-realizado"
-          className="min-w-0 rounded-xl surface-card-executive p-5 flex flex-col justify-between"
+          className="min-w-0 rounded-2xl surface-card-executive border-t-4 border-t-blue-600 p-6 flex flex-col justify-between"
         >
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
@@ -250,7 +250,7 @@ export function PortfolioKpiSection({
               </span>
             </div>
 
-            <p className="mt-2.5 text-[18px] sm:text-[19px] 2xl:text-[22px] font-bold font-mono tabular-nums tracking-tight text-slate-950 whitespace-nowrap">
+            <p className="mt-2.5 text-xl 2xl:text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
               {formatCurrency(metrics.custoRealizado)}
             </p>
 
@@ -294,7 +294,7 @@ export function PortfolioKpiSection({
         {/* 4. Total de Pendências Financeiras */}
         <article
           data-testid="portfolio-kpi-pendencias"
-          className="min-w-0 rounded-xl surface-card-executive p-5 flex flex-col justify-between"
+          className="min-w-0 rounded-2xl surface-card-executive border-t-4 border-t-blue-600 p-6 flex flex-col justify-between"
         >
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
