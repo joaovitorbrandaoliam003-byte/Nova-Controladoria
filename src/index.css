@@ -491,3 +491,18 @@ main {
     }
   }
 }
+
+
+/* Unified project navigation and shared interface details */
+@media screen {
+  .project-tabs { display:flex; align-items:center; gap:4px; padding:6px; overflow-x:auto; scrollbar-width:thin; }
+  .project-tab { flex:0 0 auto; white-space:nowrap; padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600; color:#475569; transition:background-color 160ms ease,color 160ms ease; }
+  .project-tab:hover { background:#f1f5f9; color:#0f172a; }
+  .project-tab[aria-pressed="true"] { background:#2563eb; color:white; box-shadow:0 2px 5px #2563eb30; }
+  main table th { background:#f1f5f9; color:#475569; }
+  main table tbody tr { border-bottom:1px solid #eef2f7; }
+  main select, main input:not([type="checkbox"]):not([type="radio"]) { min-height:36px; }
+  [role="dialog"] { border-radius:16px; }
+  main [role="alert"], main [role="status"] { border-radius:10px; }
+  @media (prefers-reduced-motion: reduce) { .project-tab { transition:none; } }
+}
