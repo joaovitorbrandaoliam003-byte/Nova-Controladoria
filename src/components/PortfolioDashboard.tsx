@@ -301,15 +301,16 @@ export function PortfolioDashboard({
   const targetObraForQuickAction = scopeObraId !== 'todas' ? scopeObraId : undefined;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Executive Dashboard Header + Multi-Obra Scope Bar */}
-      <section className="space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <section className="space-y-5">
+        <div className="rounded-2xl bg-[#101b31] border border-slate-800 px-5 py-6 sm:px-7 sm:py-8 shadow-lg flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-5">
           <div>
-            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-950 text-balance">
+            <p className="text-[11px] uppercase tracking-[0.22em] font-semibold text-blue-300 mb-2">Projetele · Visão executiva</p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
               Dashboard Geral de Controladoria
             </h1>
-            <p className="mt-1 text-sm text-slate-600 tabular-nums">
+            <p className="mt-2 text-sm text-slate-300 tabular-nums">
               {portfolio.totalObras}{' '}
               {portfolio.totalObras === 1 ? 'obra no painel' : 'obras no painel'}
               <span aria-hidden="true"> · </span>
@@ -318,8 +319,8 @@ export function PortfolioDashboard({
               <span
                 className={
                   portfolioMetaStats.estouradosTotal > 0
-                    ? 'font-medium text-rose-700'
-                    : 'font-medium text-emerald-700'
+                    ? 'font-medium text-rose-300'
+                    : 'font-medium text-emerald-300'
                 }
               >
                 {portfolioMetaStats.estouradosTotal > 0
@@ -335,7 +336,7 @@ export function PortfolioDashboard({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             {!hasObras && (
               <button
                 type="button"
@@ -438,7 +439,7 @@ export function PortfolioDashboard({
                     setExportingPdf(false);
                   }
                 }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 disabled:cursor-wait transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60 disabled:cursor-wait transition-colors whitespace-nowrap shrink-0"
               >
                 {exportingPdf ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -486,7 +487,7 @@ export function PortfolioDashboard({
         </div>
 
         {/* Global Dashboard Scope Filter Bar (Multi-Obra Controller) */}
-        <div className="rounded-xl surface-card px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-xl surface-card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-xs font-semibold text-slate-700">
               Escopo:
@@ -581,8 +582,9 @@ export function PortfolioDashboard({
         onViewLedger={onViewLedger}
       />
 
+      <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-5 items-stretch">
       {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
-      <div ref={costCurveChartRef} data-pdf-chart="portfolio-cost-curve">
+      <div ref={costCurveChartRef} className="min-w-0 [&>.surface-card]:h-full" data-pdf-chart="portfolio-cost-curve">
         <CostEvolutionChart
           timelineOverride={portfolioTimeline}
           title="Evolução Mensal: Valor Previsto vs. Valor Gasto"
@@ -591,7 +593,7 @@ export function PortfolioDashboard({
       </div>
 
       {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
-      <div ref={categoryChartRef} data-pdf-chart="portfolio-category-breakdown">
+      <div ref={categoryChartRef} className="min-w-0 [&>.surface-card]:h-full" data-pdf-chart="portfolio-category-breakdown">
         <CategoryBreakdownChart
           items={categoryBreakdown}
           customCategories={customCategories}
@@ -602,6 +604,8 @@ export function PortfolioDashboard({
           onOpenSettings={onOpenSettings}
           actionLabel={hasObras ? '+ Valor Gasto' : '+ Nova Obra'}
         />
+      </div>
+
       </div>
 
       {/* 3. Gráfico de Receita vs. Custo Mensal */}
