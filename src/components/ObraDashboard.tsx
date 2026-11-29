@@ -275,57 +275,56 @@ export function ObraDashboard({
   return (
     <div className="space-y-8">
       {/* Obra Header & Actions */}
-      <section className="rounded-xl surface-card p-6 sm:p-7">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onBack}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Voltar ao Portfólio
-              </button>
-              <span className="text-slate-300" aria-hidden="true">/</span>
-              <span className="font-mono text-xs font-medium text-slate-600">
-                {obra.code}
-              </span>
+      <section aria-label="Identificação e ações da obra" className="rounded-xl surface-card overflow-hidden">
+        <div className="bg-[#101B31] px-5 py-5 sm:px-7 sm:py-6">
+          <div className="flex flex-wrap items-center gap-3 mb-3">
+            <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors">
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Voltar ao Portfólio
+            </button>
+            <span className="rounded-md bg-white/10 px-2.5 py-1 font-mono text-xs font-semibold text-blue-200">{obra.code}</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white break-words">{obra.name}</h1>
+        </div>
+
+        <div className="px-5 py-5 sm:px-7">
+          <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-4">
+            <div className="min-w-0">
+              <dt className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Cliente</dt>
+              <dd className="mt-1 text-sm font-semibold text-slate-900 break-words">{obra.client}</dd>
             </div>
-
-            <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-950 text-balance">
-              {obra.name}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-              <span>{obra.client}</span>
-              <span aria-hidden="true">·</span>
-              <span>{obra.location}</span>
-              <span aria-hidden="true">·</span>
-              <span>{obra.manager}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
-                {formatDateBR(obra.startDate)} a {formatDateBR(obra.endDate)}
-              </span>
+            <div className="min-w-0">
+              <dt className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Localização</dt>
+              <dd className="mt-1 text-sm font-semibold text-slate-900 break-words">{obra.location}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Responsável</dt>
+              <dd className="mt-1 text-sm font-semibold text-slate-900 break-words">{obra.manager}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Período contratual</dt>
+              <dd className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-slate-900 tabular-nums">
+                <CalendarRange className="h-4 w-4 text-slate-400 shrink-0" />
+                <span>{formatDateBR(obra.startDate)} a {formatDateBR(obra.endDate)}</span>
+              </dd>
+            </div>
+          </dl>
+          {(obra.costCenters[0] || obra.scope) && (
+            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 space-y-2 text-sm">
               {obra.costCenters[0] && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono font-medium text-blue-700">
-                    CC Único: {obra.costCenters[0].code} — {obra.costCenters[0].name}
-                  </span>
-                </>
+                <p className="break-words"><span className="font-semibold text-slate-600">Centro de custo:</span> <span className="font-semibold text-blue-700">{obra.costCenters[0].code} — {obra.costCenters[0].name}</span></p>
+              )}
+              {obra.scope && (
+                <p className="text-slate-600 leading-relaxed break-words"><span className="font-semibold text-slate-700">Escopo:</span> {obra.scope}</p>
               )}
             </div>
-            {obra.scope && (
-              <p className="mt-2.5 text-xs text-slate-600 leading-relaxed max-w-3xl">
-                <span className="font-semibold text-slate-700">Escopo:</span> {obra.scope}
-              </p>
-            )}
-          </div>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <label htmlFor="obra-status-select" className="sr-only">
-              Situação da Obra
+        <div className="border-t border-slate-200 bg-white px-5 py-3 sm:px-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="obra-status-select" className="text-xs font-semibold text-slate-600 mr-1">
+              Situação
             </label>
             <select
               id="obra-status-select"
@@ -363,7 +362,7 @@ export function ObraDashboard({
               onClick={handleExportPdf}
               disabled={exportingPdf}
               aria-label={`Exportar relatório da obra ${obra.name} em PDF`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 disabled:cursor-wait whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 disabled:cursor-wait whitespace-nowrap shrink-0 transition-colors"
             >
               {exportingPdf ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
