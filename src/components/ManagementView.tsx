@@ -51,7 +51,7 @@ function PhysicalCurve({stages,history}:{stages:Stage[];history:{stage_id:string
  return <div className="space-y-4 rounded-xl border border-slate-200 p-4"><div><h3 className="font-bold">Curva S física</h3><p className="text-xs text-slate-500">Peso das etapas sobre o contrato. Previsto linear entre início e término; histórico realizado a partir dos registros de progresso, com pesos atuais.</p></div><div className="grid gap-3 sm:grid-cols-4"><Card label="Peso cadastrado" value={weight.toFixed(1)+'%'}/><Card label="Previsto até hoje" value={planned.toFixed(1)+'%'}/><Card label="Realizado" value={actual.toFixed(1)+'%'}/><Card label="Desvio" value={(actual-planned).toFixed(1)+' p.p.'}/></div><div className="h-[300px]"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={data}><CartesianGrid vertical={false} strokeDasharray="3 3"/><XAxis dataKey="date" tick={{fontSize:10}}/><YAxis domain={[0,100]} tickFormatter={v=>v+'%'}/><Tooltip formatter={v=>Number(v).toFixed(1)+'%'}/><Legend/><Line dataKey="planned" name="Previsto" stroke="#2563eb" strokeWidth={2.5}/><Line dataKey="actual" name="Realizado" stroke="#059669" strokeWidth={2.5} connectNulls={false}/></ComposedChart></ResponsiveContainer></div></div>
 }
 function DreWaterfall({plannedRevenue,actualRevenue,costs}:{plannedRevenue:number|null;actualRevenue:number;costs:{name:string;planned:number;actual:number}[]}) {
- const [mode,setMode]=useState<'planned'|'actual'>('actual');
+ const [mode,setMode]=useState<'planned'|'actual'>(plannedRevenue!==null&&actualRevenue===0&&costs.every(c=>c.actual===0)?'planned':'actual');
  const revenue=mode==='planned'?plannedRevenue:actualRevenue;
  let running=revenue??0;
  const steps=[{label:'Receita bruta',start:0,end:running,kind:'revenue'}];
