@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { classifyDreCost, dreCostGroups, planningClient } from '../components/ManagementView';
 import type {
   CategoryCostSummary,
   CentroCustoSituacao,
@@ -1073,6 +1074,7 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
  */
 export async function exportObraReportToPdf(params: {
   obra: Obra;
+  fullObra?: Obra;
   customCategories?: string[];
   chartTargets?: PdfChartTarget[];
 }): Promise<string> {
@@ -1335,6 +1337,39 @@ export async function exportObraReportToPdf(params: {
       },
     });
   }
+
+  // Full-contract planning and DRE, independent of the selected chart period.
+  const full = params.fullObra ?? obra;
+  const db = await planningClient();
+  const [stagesResult, monthlyResult] = await Promise.all([
+    db.from('obra_cronograma_etapas').select('*').eq('obra_id',full.id).order('planned_date'),
+    db.from('obra_cronograma_mensal').select('*').eq('obra_id',full.id).order('month'),
+  ]);
+  if (stagesResult.error || monthlyResult.error) throw new Error('Não foi possível incluir o cronograma no PDF. Verifique as migrações do Supabase.');
+  const stages = stagesResult.data ?? [];
+  const stageMonths = new Set(stages.map(t=>String(t.planned_date).slice(0,7)));
+  const legacy = (monthlyResult.data ?? []).filter(t=>!stageMonths.has(String(t.month).slice(0,7)));
+  const planned = [...stages.map(t=>({description:String(t.activity),date:String(t.planned_date),revenue:Number(t.planned_revenue),cost:Number(t.planned_cost),physical:Number(t.physical_percent)})),...legacy.map(t=>({description:'Planejamento mensal',date:String(t.month),revenue:Number(t.revenue),cost:Number(t.cost),physical:Number(t.physical)}))].sort((a,b)=>a.date.localeCompare(b.date));
+  const total = (values:number[])=>values.reduce((a,b)=>a+b,0);
+  const table = (head:string[],body:string[][],foot?:string[][]) => {
+    autoTable(doc,{startY:y,margin:{left:MARGIN_X,right:MARGIN_X,bottom:18},head:[head],body:body.map(row=>row.map(normalizePdfText)),foot,theme:'striped',styles:{font:'helvetica',fontSize:8,cellPadding:2.2},headStyles:{fillColor:PALETTE.navy,textColor:PALETTE.white},footStyles:{fillColor:PALETTE.slate50,textColor:PALETTE.navy,fontStyle:'bold'}});
+    y=getFinalY(doc,y+20)+6;
+  };
+  doc.addPage(); y=20;
+  y=drawSectionHeading(doc,y,'Cronograma físico-financeiro','Etapas previstas de todo o contrato. Medições realizadas são apuradas por competência na tabela seguinte.');
+  table(['Execução / atividade','Data prevista','Medição prevista','Custo previsto','Avanço (%)'],planned.length?planned.map(t=>[t.description,formatDateBR(t.date),formatCurrency(t.revenue),formatCurrency(t.cost),formatPercent(t.physical)]):[['Nenhuma etapa cadastrada','—','—','—','—']], [['Total','',formatCurrency(total(planned.map(t=>t.revenue))),formatCurrency(total(planned.map(t=>t.cost))),formatPercent(total(planned.map(t=>t.physical)))]]);
+  const months=[...new Set([...planned.map(t=>t.date.slice(0,7)),...full.lancamentos.filter(e=>e.type!=='custo_previsto').map(e=>e.date.slice(0,7))])].sort();
+  y=drawSectionHeading(doc,y,'Medições e gastos por competência','Previsto no cronograma versus lançamentos realizados, sem duplicar medições.');
+  table(['Mês','Medição prev.','Medição real.','Desvio medição','Custo prev.','Gasto real.'],months.map(m=>{const p=planned.filter(t=>t.date.startsWith(m));const e=full.lancamentos.filter(t=>t.date.startsWith(m));const rev=total(p.map(t=>t.revenue)),actual=total(e.filter(t=>t.type==='receita').map(t=>t.amount));return [m,p.length?formatCurrency(rev):'—',formatCurrency(actual),p.length?formatSignedCurrency(actual-rev):'—',p.length?formatCurrency(total(p.map(t=>t.cost))):'—',formatCurrency(total(e.filter(t=>t.type==='custo_realizado').map(t=>t.amount)))];}));
+  doc.addPage(); y=20;
+  y=drawSectionHeading(doc,y,'DRE gerencial acumulada da obra','Receitas medidas e custos incorridos; agrupamento automático por natureza de custo.');
+  const entries=full.lancamentos.map(e=>({...e,category:e.costCategory||full.costCenters.find(c=>c.id===e.costCenterId)?.category||'Geral'}));
+  const actualRevenue=total(entries.filter(e=>e.type==='receita').map(e=>e.amount));
+  const plannedRevenue=planned.length?total(planned.map(t=>t.revenue)):full.contractValue;
+  const costRows=dreCostGroups.map(g=>({name:'(-) '+g,p:-total([...entries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount),...full.costCenters.filter(c=>classifyDreCost(c.category)===g).map(c=>c.plannedBudget)]),a:-total(entries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category)===g).map(e=>e.amount))}));
+  const resultP=plannedRevenue+total(costRows.map(r=>r.p)),resultA=actualRevenue+total(costRows.map(r=>r.a));
+  const dreRows=[{name:'Receita bruta',p:plannedRevenue,a:actualRevenue},...costRows,{name:'Resultado gerencial',p:resultP,a:resultA}];
+  table(['Demonstrativo','Previsto','Realizado','Desvio favorável'],dreRows.map(r=>[r.name,formatCurrency(r.p),formatCurrency(r.a),formatSignedCurrency(r.a-r.p)]),[['Margem gerencial',plannedRevenue>0?formatPercent(resultP/plannedRevenue*100):'—',actualRevenue>0?formatPercent(resultA/actualRevenue*100):'—','']]);
 
   applyPageFooters(
     doc,
