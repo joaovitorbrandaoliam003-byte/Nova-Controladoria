@@ -705,11 +705,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F4F7FB] text-slate-900">
+    <div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print hidden lg:block sticky top-0 self-start h-dvh shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+          sidebarCollapsed ? 'w-[72px]' : 'w-[248px]'
         }`}
       >
         <div className="h-full">{renderSidebarContent(sidebarCollapsed)}</div>
@@ -730,7 +730,7 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="no-print sticky top-0 z-30 h-[72px] border-b border-slate-200/80 bg-white/90 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_2px_14px_rgba(15,23,42,0.025)]">
+        <header className="no-print sticky top-0 z-30 h-[64px] shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur-xl px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shadow-[0_2px_14px_rgba(15,23,42,0.025)]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -821,7 +821,7 @@ export default function App() {
           )}
         </header>
 
-        <main className="flex-1 px-5 py-7 sm:px-8 sm:py-9 lg:px-10 max-w-[1560px] w-full mx-auto">
+        <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-8 w-full">
           {actionError && (
             <div
               role="alert"
