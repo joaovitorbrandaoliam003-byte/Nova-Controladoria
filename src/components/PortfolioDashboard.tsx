@@ -848,17 +848,17 @@ export function PortfolioDashboard({
             </div>
           ) : (
             <>
-              <div className="hidden md:block">
-                <table className="w-full table-fixed text-left border-collapse">
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[1150px] table-fixed text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
                       <th className="py-3 pl-4 pr-2">Obra e Centro de Custo Único</th>
-                      <th className="w-[106px] py-3 px-2 text-right">Contrato</th>
-                      <th className="w-[96px] py-3 px-2 text-right">Previsto</th>
-                      <th className="w-[102px] py-3 px-2 text-right">Valor Gasto</th>
-                      <th className="w-[98px] py-3 px-2 text-right">Saldo</th>
-                      <th className="w-[116px] py-3 px-2 text-right">Apuração</th>
-                      <th className="w-[136px] py-3 pl-2 pr-4 text-right">Ações</th>
+                      <th className="w-[150px] py-3 px-3 text-right">Contrato</th>
+                      <th className="w-[150px] py-3 px-3 text-right">Previsto</th>
+                      <th className="w-[145px] py-3 px-3 text-right">Valor Gasto</th>
+                      <th className="w-[160px] py-3 px-3 text-right">Saldo</th>
+                      <th className="w-[180px] py-3 px-3 text-right">Apuração</th>
+                      <th className="w-[155px] py-3 pl-2 pr-4 text-right">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -907,7 +907,7 @@ export function PortfolioDashboard({
                               </div>
                             </button>
                           </td>
-                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className="font-mono text-xs tabular-nums text-slate-900 font-medium">
                               {formatCurrency(summary.receitaContratada)}
                             </div>
@@ -915,10 +915,10 @@ export function PortfolioDashboard({
                               Med.: {formatCompactCurrency(summary.receitaMedida)}
                             </div>
                           </td>
-                          <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
+                          <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
                             {formatCurrency(summary.totalPrevisto)}
                           </td>
-                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className="font-mono text-xs tabular-nums font-semibold text-slate-950">
                               {formatCurrency(summary.totalRealizado)}
                             </div>
@@ -927,7 +927,7 @@ export function PortfolioDashboard({
                             </div>
                           </td>
                           <td
-                            className={`py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
+                            className={`py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
                               summary.desvioOrcamentario >= 0
                                 ? 'text-emerald-700'
                                 : 'text-rose-700'
@@ -935,7 +935,7 @@ export function PortfolioDashboard({
                           >
                             {formatSignedCurrency(summary.desvioOrcamentario)}
                           </td>
-                          <td className="py-3 px-2 text-right whitespace-nowrap">
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className="inline-flex flex-col items-end">
                               <span
                                 className={`inline-flex items-center gap-1 font-mono text-xs tabular-nums font-semibold ${
@@ -991,20 +991,20 @@ export function PortfolioDashboard({
                         Total ({filteredObras.length}{' '}
                         {filteredObras.length === 1 ? 'obra' : 'obras'})
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         <div>{formatCurrency(filteredObrasTotals.contrato)}</div>
                         <div className="text-[10px] text-emerald-700">
                           Med.: {formatCompactCurrency(filteredObrasTotals.medido)}
                         </div>
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
                         {formatCurrency(filteredObrasTotals.previsto)}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         {formatCurrency(filteredObrasTotals.realizado)}
                       </td>
                       <td
-                        className={`py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                        className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
                           filteredObrasTotals.desvio >= 0
                             ? 'text-emerald-700'
                             : 'text-rose-700'
@@ -1013,7 +1013,7 @@ export function PortfolioDashboard({
                         {formatSignedCurrency(filteredObrasTotals.desvio)}
                       </td>
                       <td
-                        className={`py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                        className={`py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
                           filteredObrasTotals.resultado > 0
                             ? 'text-emerald-700'
                             : filteredObrasTotals.resultado < 0
