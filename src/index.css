@@ -358,3 +358,136 @@ main {
     transition: none !important;
   }
 }
+
+
+/* Executive workspace — responsive, fluid visual system */
+@media screen {
+  :root {
+    --ui-bg: #f1f5f9;
+    --ui-border: #dfe6ef;
+    --ui-primary: #2563eb;
+  }
+
+  /* Keep navigation anchored and let the working area use the available width. */
+  header.no-print + main {
+    max-width: none;
+    padding-inline: clamp(16px, 2.2vw, 44px);
+    padding-block: clamp(20px, 2vw, 36px);
+    container-name: workspace;
+    container-type: inline-size;
+  }
+  header.no-print {
+    box-shadow: 0 1px 3px rgb(15 23 42 / .04);
+  }
+  aside.no-print {
+    background: #101b31;
+    box-shadow: 4px 0 24px rgb(15 23 42 / .07);
+  }
+  aside nav button {
+    border-radius: 8px;
+  }
+
+  /* Portfolio: balanced chart rows, full-width management tables. */
+  main .view-transition-enter > div:has(> [data-testid="portfolio-kpi-section"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(16px, 1.5vw, 26px);
+    align-items: stretch;
+  }
+  main .view-transition-enter > div:has(> [data-testid="portfolio-kpi-section"]) > * {
+    margin-block: 0;
+    min-width: 0;
+  }
+  [data-pdf-chart] {
+    min-width: 0;
+  }
+  @container workspace (min-width: 1340px) {
+    main .view-transition-enter > div:has(> [data-testid="portfolio-kpi-section"]) {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+    main .view-transition-enter > div:has(> [data-testid="portfolio-kpi-section"]) > * {
+      grid-column: 1 / -1;
+    }
+    main .view-transition-enter > div:has(> [data-testid="portfolio-kpi-section"]) > [data-pdf-chart="portfolio-cost-curve"],
+    main .view-transition-enter > div:has(> [data-testid="portfolio-kpi-section"]) > [data-pdf-chart="portfolio-category-breakdown"] {
+      grid-column: auto;
+    }
+    [data-pdf-chart="portfolio-cost-curve"] > .surface-card,
+    [data-pdf-chart="portfolio-category-breakdown"] > .surface-card {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+  }
+
+  main h1 {
+    font-size: clamp(1.4rem, 1.05rem + .7vw, 2rem);
+    letter-spacing: -.036em;
+    line-height: 1.25;
+  }
+  main h2 {
+    letter-spacing: -.018em;
+  }
+  main .surface-card,
+  main .surface-card-executive,
+  main .surface-card-interactive {
+    border-radius: 14px;
+    box-shadow: 0 2px 5px rgb(15 23 42 / .025), 0 8px 24px -20px rgb(15 23 42 / .18);
+  }
+  main .surface-card-interactive:hover,
+  main .surface-card-executive:hover {
+    box-shadow: 0 6px 22px -12px rgb(15 23 42 / .18);
+  }
+  [data-testid="portfolio-kpi-section"] article {
+    border-radius: 14px;
+    padding: clamp(16px, 1.3vw, 24px);
+  }
+  [data-testid="portfolio-kpi-section"] article h2 {
+    font-size: .8rem;
+    font-weight: 600;
+  }
+  [data-testid="portfolio-kpi-section"] article p.font-mono.font-bold {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.15rem, 1.1vw, 1.65rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+  [data-pdf-chart] h2 {
+    font-size: .95rem;
+  }
+  main thead th {
+    letter-spacing: .015em;
+    font-weight: 600;
+  }
+  main tbody tr {
+    transition: background-color 160ms ease;
+  }
+  main tbody tr:hover {
+    background-color: #f5f8ff;
+  }
+  main button.bg-blue-700,
+  header.no-print button.bg-blue-700 {
+    background-color: var(--ui-primary);
+    box-shadow: 0 2px 5px rgb(37 99 235 / .16);
+  }
+  main button.bg-blue-700:hover,
+  header.no-print button.bg-blue-700:hover {
+    background-color: #1d4ed8;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    main .surface-card-interactive:hover,
+    main .surface-card-executive:hover {
+      transform: translateY(-1px);
+    }
+  }
+  @media (max-width: 767px) {
+    main .surface-card, main .surface-card-executive, main .surface-card-interactive {
+      border-radius: 12px;
+    }
+    main input[type="search"], main select {
+      max-width: 100%;
+    }
+  }
+}
