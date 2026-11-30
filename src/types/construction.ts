@@ -187,6 +187,8 @@ export interface Obra {
   contractValue: number;
   costCenters: CentroCusto[];
   lancamentos: Lancamento[];
+  /** Read-only approved budget per cost category. */
+  approvedBudget?: Record<string, number>;
 }
 
 export type CentroCustoSituacao = 'no_orcamento' | 'atencao' | 'estourado';
