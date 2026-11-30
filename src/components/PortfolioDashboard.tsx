@@ -10,8 +10,8 @@ import {
   Minus,
   Plus,
   Search,
-  TrendingDown,
-  TrendingUp,
+  Frown,
+  Smile,
 } from 'lucide-react';
 import type { Lancamento, LancamentoType, Obra, ObraStatus } from '../types/construction';
 import {
@@ -947,9 +947,9 @@ export function PortfolioDashboard({
                                 }`}
                               >
                                 {isProfit ? (
-                                  <TrendingUp className="h-3 w-3" />
+                                  <Smile className="h-4 w-4 shrink-0 text-emerald-600" aria-label="Lucro" />
                                 ) : isLoss ? (
-                                  <TrendingDown className="h-3 w-3" />
+                                  <Frown className="h-4 w-4 shrink-0 text-rose-600" aria-label="Prejuízo" />
                                 ) : (
                                   <Minus className="h-3 w-3" />
                                 )}
@@ -1052,7 +1052,7 @@ export function PortfolioDashboard({
                             isLoss ? 'text-rose-700' : 'text-emerald-700'
                           }`}
                         >
-                          {formatSignedCurrency(summary.resultadoRealizado)}
+                          <span className="inline-flex items-center gap-1">{summary.statusResultado==='lucro'?<Smile className="h-4 w-4 text-emerald-600" aria-label="Lucro"/>:isLoss?<Frown className="h-4 w-4 text-rose-600" aria-label="Prejuízo"/>:null}{formatSignedCurrency(summary.resultadoRealizado)}</span>
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[11px]">
