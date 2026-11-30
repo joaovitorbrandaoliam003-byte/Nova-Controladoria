@@ -42,6 +42,7 @@ import {
   isIsoDateInRange,
   normalizeDateRange,
 } from '../utils/finance';
+import { BudgetControl } from './BudgetControl';
 import { ManagementView } from './ManagementView';
 import { ObraTimelineRechartsCard } from './ObraTimelineRechartsCard';
 import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
@@ -688,6 +689,8 @@ export function ObraDashboard({
           </div>
         </div>
       </section>
+      <BudgetControl obra={obra} customCategories={customCategories} />
+
 
       </div>
       <div className={obraTab==='summary'||obraTab==='ledger'?'':'hidden'}>
