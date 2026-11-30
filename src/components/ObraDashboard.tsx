@@ -8,6 +8,8 @@ import {
   Download,
   Edit3,
   FileText,
+  Frown,
+  Smile,
   Loader2,
   Minus,
   Plus,
@@ -571,22 +573,22 @@ export function ObraDashboard({
             <div className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>Apuração (Contrato − Gasto)</span></span>
               <span
-                className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
-                    ? 'text-emerald-700'
+                    ? 'bg-emerald-100 text-emerald-700'
                     : isLoss
-                    ? 'text-rose-700'
-                    : 'text-slate-700'
+                    ? 'bg-rose-100 text-rose-700'
+                    : 'bg-slate-100 text-slate-700'
                 }`}
               >
                 {isProfit ? (
                   <>
-                    <TrendingUp className="h-3.5 w-3.5" />
+                    <Smile className="h-4 w-4 text-emerald-600" />
                     Lucro
                   </>
                 ) : isLoss ? (
                   <>
-                    <TrendingDown className="h-3.5 w-3.5" />
+                    <Frown className="h-4 w-4 text-rose-600" />
                     Prejuízo
                   </>
                 ) : (
