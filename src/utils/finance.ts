@@ -147,7 +147,25 @@ export function computeCentroCustoSummary(
   };
 }
 
+/** Analytical copy only: the ledger and persisted original amounts remain unchanged. */
+export function withApprovedBudget(obra: Obra): Obra {
+  if (!obra.approvedBudget || !Object.keys(obra.approvedBudget).length) return obra;
+  const entries = [...obra.lancamentos];
+  const categoryOf = (l: Lancamento) => l.costCategory?.trim() || obra.costCenters.find(c => c.id === l.costCenterId)?.category?.trim() || 'Geral';
+  for (const [category, amount] of Object.entries(obra.approvedBudget)) {
+    if (!Number.isFinite(amount) || amount < 0) continue;
+    const matching = entries.filter(l => l.type === 'custo_previsto' && categoryOf(l) === category);
+    const original = matching.reduce((a,l) => a+l.amount, 0);
+    const delta = Math.round((amount-original)*100)/100;
+    const center = matching[0]?.costCenterId || obra.costCenters.find(c => c.category === category)?.id || obra.costCenters[0]?.id;
+    if (!center || !delta) continue;
+    entries.push({id: 'approved-budget-'+category, costCenterId: center, costCategory: category, type: 'custo_previsto', date: obra.endDate, description: 'Ajuste orçamentário aprovado', supplierOrClient: '', documentNumber: '', amount: delta, status: matching[0]?.status || ('pendente' as Lancamento['status'])});
+  }
+  return {...obra, approvedBudget: undefined, lancamentos: entries};
+}
+
 export function computeObraSummary(obra: Obra): ObraSummary {
+  obra = withApprovedBudget(obra);
   const totalRealizadoGeral = obra.lancamentos
     .filter((l) => l.type === 'custo_realizado')
     .reduce((acc, l) => acc + l.amount, 0);
@@ -493,6 +511,7 @@ export function buildDateFilteredObra(
     ...obra,
     startDate,
     endDate,
+    approvedBudget: undefined,
     lancamentos: filteredLancamentos,
   };
 }
@@ -932,7 +951,8 @@ export function computeCategoryBreakdown(
     }
   }
 
-  for (const obra of obras) {
+  for (const rawObra of obras) {
+    const obra = withApprovedBudget(rawObra);
     const ccCategoryMap = new Map<string, string>();
     for (const cc of obra.costCenters) {
       const cat = cc.category?.trim() || 'Geral';
