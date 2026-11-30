@@ -8,6 +8,13 @@ alter table public.obra_controle_orcamentario
 create or replace function public.registrar_decisao_orcamento()
 returns trigger language plpgsql set search_path = pg_catalog, public as $$
 begin
+  if TG_OP='UPDATE' then
+    if new.revisado is distinct from old.revisado or new.original is distinct from old.original then
+      new.aprovacao := 'pendente';
+    end if;
+  elsif new.revisado <> new.original then
+    new.aprovacao := 'pendente';
+  end if;
   if new.aprovacao in ('aprovado','reprovado') then
     if TG_OP = 'INSERT' then
       new.decisao_por := auth.uid();
