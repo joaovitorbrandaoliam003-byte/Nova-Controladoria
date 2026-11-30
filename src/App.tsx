@@ -24,6 +24,7 @@ import type {
   Obra,
   ObraStatus,
 } from './types/construction';
+import { planningClient } from './components/ManagementView';
 import { computeObraSummary } from './utils/finance';
 import {
   ApiRequestError,
@@ -70,7 +71,30 @@ type ActiveRoute =
 
 export default function App() {
   const { user, supabaseHost, initializing, signOut } = useAuth();
-  const [obras, setObras] = useState<Obra[]>([]);
+  const [rawObras, setObras] = useState<Obra[]>([]);
+  const [approved, setApproved] = useState<Record<string, Record<string,number>>>({});
+  const [budgetWarning, setBudgetWarning] = useState('');
+  const obras = useMemo(() => rawObras.map(o => ({...o, approvedBudget: approved[o.id]})), [rawObras, approved]);
+  useEffect(() => {
+    let live = true;
+    if (!user) { setApproved({}); setBudgetWarning(''); return; }
+    const refresh = async () => {
+      try {
+        const db = await planningClient();
+        const {data,error} = await db.from('obra_controle_orcamentario').select('*');
+        if (error) throw error;
+        const next: Record<string,Record<string,number>> = {};
+        for (const row of data || []) {
+          const value = row.vigente ?? (row.aprovacao === 'aprovado' ? row.revisado : null);
+          if (value != null && Number.isFinite(Number(value)) && Number(value)>=0) (next[row.obra_id] ||= {})[row.natureza] = Number(value);
+        }
+        if (live) { setApproved(next); setBudgetWarning(''); }
+      } catch { if (live) setBudgetWarning('Não foi possível consultar as revisões aprovadas. Confira a conexão e as permissões do orçamento.'); }
+    };
+    void refresh();
+    window.addEventListener('budget-control-updated', refresh);
+    return () => { live = false; window.removeEventListener('budget-control-updated', refresh); };
+  }, [user]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [schemaSetupMessage, setSchemaSetupMessage] = useState<string | null>(null);
@@ -823,6 +847,7 @@ export default function App() {
         </header>
 
         <main className="flex-1 min-w-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-8 w-full">
+          {budgetWarning && <p role="alert" className="mb-4 text-sm text-amber-800">{budgetWarning}</p>}
           {actionError && (
             <div
               role="alert"
