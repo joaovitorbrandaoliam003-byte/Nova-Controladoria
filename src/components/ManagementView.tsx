@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Cell, ReferenceLine } from 'recharts';
 import type { Obra } from '../types/construction';
 import { COST_CATEGORY_GROUPS } from '../types/construction';
-import { computeObraSummary, formatCurrency } from '../utils/finance';
+import { computeObraSummary, formatCurrency, computeCategoryBreakdown } from '../utils/finance';
 import { fetchAuthConfig } from '../services/api';
 import { getSupabaseClient } from '../lib/supabase';
 
@@ -114,7 +114,7 @@ export function ManagementView({obras, initialObraId, embedded = false, section 
  }
  const rev=sum(periodEntries.filter(e=>e.type==='receita').map(e=>e.amount));
  const plannedRev=periodPlans.length?sum(periodPlans.map(p=>p.revenue)):(!period?sum(selected.map(o=>o.contractValue)):null);
- const costs=dreCostGroups.map(g=>({name:g,actual:sum(periodEntries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category)===g).map(e=>e.amount)),planned:sum(periodEntries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount))+(!period?sum(selected.flatMap(o=>o.costCenters.filter(c=>classifyDreCost(c.category)===g).map(c=>c.plannedBudget))):0)}));
+ const costs=dreCostGroups.map(g=>({name:g,actual:sum(periodEntries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category)===g).map(e=>e.amount)),planned:period?sum(periodEntries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount)):sum(computeCategoryBreakdown(selected).filter(c=>classifyDreCost(c.category)===g).map(c=>c.previsto))}));
  const totalCost=sum(costs.map(c=>c.actual)),totalPlanned=sum(costs.map(c=>c.planned));
  const abc=Object.entries(entries.filter(e=>e.type==='custo_realizado').reduce<Record<string,number>>((acc,e)=>{acc[e.category]=(acc[e.category]||0)+e.amount;return acc},{})).sort((a,b)=>b[1]-a[1]);const abcTotal=sum(abc.map(x=>x[1]));
  const projections=selected.map(o=>{const summary=computeObraSummary(o);const future=plans.filter(p=>p.obra_id===o.id&&p.month.slice(0,7)>=monthNow());const remaining=sum(future.map(p=>p.cost));return {o,summary,remaining,hasPlan:future.length>0,final:summary.totalRealizado+remaining}});
