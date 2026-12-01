@@ -478,8 +478,13 @@ export function ObraDashboard({
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={dreCash?'cash':'competencia'} onChange={e=>setDreCash(e.target.value==='cash')}><option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
-        const measurements = obra.lancamentos.filter(entry => entry.type === 'receita')
-          .sort((first, second) => second.date.localeCompare(first.date));
+        const manual = obra.lancamentos.filter(entry => entry.type === 'receita');
+        const settledIds = new Set(settledEntries?.map(entry => entry.id) ?? []);
+        const imported = (settledEntries ?? []).filter(entry => entry.type === 'receita' && entry.id.startsWith('imported-cash:'));
+        const measurements = [
+          ...manual.filter(entry => !settledEntries || entry.status !== 'Pago' || settledIds.has(entry.id)),
+          ...imported,
+        ].sort((first, second) => second.date.localeCompare(first.date));
         const paid = measurements.filter(entry => entry.status === 'Pago');
         const open = measurements.filter(entry => entry.status === 'Pendente');
         const groups = [
@@ -501,18 +506,18 @@ export function ObraDashboard({
           </div>
           {visible.length ? <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
-              <thead><tr>{['Data da medição','Descrição','Nº da NF / documento','Situação','Valor','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
+              <thead><tr>{['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','Valor','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
               <tbody>{visible.map(entry => <tr key={entry.id} className="border-t border-slate-100">
                 <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista'}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.amount)}</td>
-                <td className="p-3"><div className="flex flex-wrap gap-3">
+                <td className="p-3">{entry.id.startsWith('imported-cash:') ? <span className="text-slate-500">Recebimento importado</span> : <div className="flex flex-wrap gap-3">
                   {onToggleEntryStatus && entry.status === 'Pendente' && <button type="button" onClick={() => void onToggleEntryStatus(entry)} className="font-semibold text-emerald-700">Marcar como paga</button>}
                   <button type="button" onClick={() => onEditEntry(entry)} className="font-semibold text-blue-700">Editar</button>
                   <button type="button" onClick={() => onDeleteEntry(entry.id,entry.description)} className="font-semibold text-rose-700">Excluir</button>
-                </div></td>
+                </div>}</td>
               </tr>)}</tbody>
             </table>
           </div> : <p className="p-8 text-center text-slate-500">{measurements.length ? 'Nenhuma medição nesta situação.' : 'Nenhuma medição cadastrada.'}</p>}
