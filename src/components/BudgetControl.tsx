@@ -19,7 +19,7 @@ export function BudgetControl({obra,customCategories=[],paidByCategory,onViewEnt
  const laborLabel = 'Mão de Obra Direta e Indireta';
  const laborNames = new Set(['Mão de Obra Direta', 'Mão de Obra Indireta', laborLabel]);
  const laborRows = rows.filter(row => laborNames.has(row.record.natureza));
- const unifyLabor = laborRows.some(row => row.record.natureza === laborLabel);
+ const unifyLabor = laborRows.length > 0;
  const displayRows = unifyLabor ? rows.flatMap(row => {
    if (!laborNames.has(row.record.natureza)) return [row];
    if (row !== laborRows[0]) return [];
