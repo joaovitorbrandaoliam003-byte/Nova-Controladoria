@@ -19,9 +19,9 @@ export async function readBudget(file: File): Promise<BudgetItem[]> {
       sheet.eachRow(row => {
         if (!description || !total) {
           const headers = new Map<string,number>();
-          row.eachCell((cell,col) => headers.set(clean(cell.text).replace(/[^a-z ]/g,'').trim(),col));
-          description = [...headers].find(([key])=>/^(descricao|natureza|categoria|item descricao)$/.test(key))?.[1] ?? 0;
-          total = [...headers].find(([key])=>/^(total|valor total|r total|r previsto|valor previsto|orcamento)$/.test(key))?.[1] ?? 0;
+          row.eachCell((cell,col) => headers.set(clean(cell.text).replace(/[^a-z]+/g, ' ').trim(),col));
+          description = [...headers].find(([key])=>/^(descricao(?: do (?:item|servico))?|natureza|categoria|item descricao)$/.test(key))?.[1] ?? 0;
+          total = [...headers].find(([key])=>/^(total(?: r)?|valor total(?: r)?|r total|r previsto|valor previsto(?: r)?|orcamento)$/.test(key))?.[1] ?? 0;
           return;
         }
         const category = row.getCell(description).text.trim();
@@ -52,7 +52,7 @@ export async function readBudget(file: File): Promise<BudgetItem[]> {
     await worker.setParameters({tessedit_pageseg_mode: '6' as import('tesseract.js').PSM});
     const {data} = await worker.recognize(canvas);
     return data.text.split('\n').flatMap(line => {
-      const row = line.trim().replace(/^[\[|_\s]+/, '').match(/^\d+\s*[|_\[\]]*\s*(.+?)\s+(?:V[B8]|UN|M[²³23]?|KG|H|MES|MÊS|CJ|GL|%)\b.*?(-?\d[\d.,]*[,.]\d{2})\s*[|_\[\]]*\s*$/iu);
+      const row = line.trim().replace(/^[\[|_\s]+/, '').match(/^\d+\s*[|_\[\]]*\s*(.+?)[\s|_]+(?:V[B8E]|UN|M[²³23]?|KG|H|MES|MÊS|CJ|GL)\b.*?(-?\d[\d.,]*[,.]\d{2})\s*[|_\[\]]*\s*$/iu);
       if (!row) return [];
       const category = row[1].replace(/^[|_\[\]\s]+|[|_\[\]\s]+$/g, '').trim();
       const cents = row[2].slice(-2);
