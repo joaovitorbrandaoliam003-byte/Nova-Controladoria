@@ -316,8 +316,11 @@ export function ObraDashboard({
   const displayedSpend = hasImportedCash ? cashflowBreakdown.totalPago : summary.totalRealizado;
   const displayedBudgetBalance = summary.totalPrevisto - displayedSpend;
   const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
-  const displayedResult = obra.contractValue - displayedSpend;
-  const displayedMargin = obra.contractValue > 0 ? displayedResult / obra.contractValue * 100 : summary.margemRealizadaPercent;
+  const displayedResult = hasImportedCash ? cashflowBreakdown.receitaRecebida - displayedSpend : summary.resultadoRealizado;
+  const displayedRevenue = cashflowBreakdown.receitaRecebida;
+  const displayedMargin = hasImportedCash
+    ? (displayedRevenue > 0 ? displayedResult / displayedRevenue * 100 : null)
+    : summary.margemRealizadaPercent;
   const isProfit = hasImportedCash ? displayedResult > 0.005 : summary.statusResultado === 'lucro';
   const isLoss = hasImportedCash ? displayedResult < -0.005 : summary.statusResultado === 'prejuizo';
 
@@ -618,7 +621,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>Apuração (Contrato − Gasto)</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{hasImportedCash ? 'Resultado em caixa (Recebido − Pago)' : 'Apuração (Contrato − Gasto)'}</span></span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -661,9 +664,9 @@ export function ObraDashboard({
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
               <span>
-                {hasImportedCash ? 'Saldo sobre contrato' : 'Margem real'}{' '}
+                {hasImportedCash ? 'Margem sobre recebimentos' : 'Margem real'}{' '}
                 <strong className="font-mono text-slate-900">
-                  {formatPercent(displayedMargin)}
+                  {displayedMargin === null ? '—' : formatPercent(displayedMargin)}
                 </strong>
               </span>
               <span className="font-mono">
@@ -718,16 +721,16 @@ export function ObraDashboard({
             </div>
 
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">Economia vs. Previsto</p>
+              <p className="text-xs text-slate-500">Saldo do orçamento</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
-                    summary.resultadoRealizado - summary.resultadoPrevisto >= 0
+                    displayedBudgetBalance >= 0
                       ? 'text-emerald-700'
                       : 'text-rose-700'
                   }`}
                 >
-                  {formatSignedCurrency(summary.resultadoRealizado - summary.resultadoPrevisto)}
+                  {formatSignedCurrency(displayedBudgetBalance)}
                 </p>
                 <span className="text-xs text-slate-500 whitespace-nowrap">
                   {obra.lancamentos.length}{' '}
