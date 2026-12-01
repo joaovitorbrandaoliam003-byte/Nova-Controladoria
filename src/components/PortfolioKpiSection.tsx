@@ -58,8 +58,12 @@ export function PortfolioKpiSection({
 }: PortfolioKpiSectionProps) {
   const isExecOver = metrics.percentualExecucaoPrevisto > 100.05;
   const isExecWarn = !isExecOver && metrics.percentualExecucaoPrevisto >= 90;
-  const isProfit = metrics.statusConsolidado === 'lucro';
-  const isLoss = metrics.statusConsolidado === 'prejuizo';
+  const result = cashMode ? metrics.caixaReal : metrics.resultadoRealizado;
+  const margin = cashMode
+    ? (metrics.receitaRecebida > 0 ? result / metrics.receitaRecebida * 100 : null)
+    : metrics.margemRealizadaPercent;
+  const isProfit = cashMode ? result > 0.005 : metrics.statusConsolidado === 'lucro';
+  const isLoss = cashMode ? result < -0.005 : metrics.statusConsolidado === 'prejuizo';
   const hasPendencias = metrics.pendenciasFinanceirasTotal > 0.005;
 
   const recebidoShareInContract =
@@ -96,9 +100,9 @@ export function PortfolioKpiSection({
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
               <h2 className="text-xs font-semibold text-slate-700 leading-snug">
-                {cashMode?'Margem sobre contrato após pagamentos':'Margem de Lucro Consolidada'}
+                {cashMode?'Margem de caixa sobre recebimentos':'Margem de Lucro Consolidada'}
               </h2>
-              <span
+              {!cashMode && <span
                 data-testid="kpi-trend-margem"
                 className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                   metrics.margemTrend === 'up'
@@ -113,7 +117,7 @@ export function PortfolioKpiSection({
                 {metrics.margemTrend === 'flat'
                   ? 'Em linha'
                   : `${formatSignedPp(metrics.margemVariacaoPp)}`}
-              </span>
+              </span>}
             </div>
 
             <p
@@ -125,13 +129,13 @@ export function PortfolioKpiSection({
                   : 'text-slate-950'
               }`}
             >
-              {formatPercent(metrics.margemRealizadaPercent)}
+              {margin === null ? '—' : formatPercent(margin)}
             </p>
 
             <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
-              Apuração:{' '}
+              {cashMode ? 'Resultado em caixa:' : 'Apuração:'}{' '}
               <strong className="font-mono text-slate-900 whitespace-nowrap">
-                {formatSignedCurrency(metrics.resultadoRealizado)}
+                {formatSignedCurrency(result)}
               </strong>
             </p>
           </div>
@@ -145,7 +149,7 @@ export function PortfolioKpiSection({
                 </strong>
               </span>
               <span className="font-mono text-[11px] text-slate-600 whitespace-nowrap shrink-0">
-                {metrics.obrasEmLucro} lucro · {metrics.obrasEmPrejuizo} prej.
+                {cashMode ? 'Recebido − pago' : `${metrics.obrasEmLucro} lucro · ${metrics.obrasEmPrejuizo} prej.`}
               </span>
             </div>
             <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
@@ -154,7 +158,7 @@ export function PortfolioKpiSection({
                   isLoss ? 'bg-rose-600' : 'bg-emerald-600'
                 }`}
                 style={{
-                  width: `${Math.max(0, Math.min(100, Math.abs(metrics.margemRealizadaPercent)))}%`,
+                  width: `${Math.max(0, Math.min(100, Math.abs(margin ?? 0)))}%`,
                 }}
               />
             </div>
