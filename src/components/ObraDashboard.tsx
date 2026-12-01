@@ -136,6 +136,24 @@ export function ObraDashboard({
     [dateRange.isActive, chartObra, summary]
   );
 
+  const settledEntries = useMemo(
+    () => importedRows.length ? obraFromCash(obra, importedRows).lancamentos : null,
+    [obra, importedRows]
+  );
+  const paidByCategory = useMemo(() => {
+    if (!settledEntries) return undefined;
+    const centsByCategory = new Map<string, number>();
+    for (const entry of settledEntries) {
+      if (entry.type !== 'custo_realizado') continue;
+      const category = entry.costCategory?.trim()
+        || obra.costCenters.find(center => center.id === entry.costCenterId)?.category?.trim()
+        || 'Geral';
+      const cents = Math.round(entry.amount * 100);
+      centsByCategory.set(category, (centsByCategory.get(category) ?? 0) + cents);
+    }
+    return centsByCategory;
+  }, [settledEntries, obra.costCenters]);
+
   const cashflowBreakdown = useMemo(() => {
     let receitaRecebida = 0;
     let receitaAReceber = 0;
@@ -150,10 +168,9 @@ export function ObraDashboard({
         else totalPendente += l.amount;
       }
     }
-    if (importedRows.length) {
-      const settled = obraFromCash(obra, importedRows).lancamentos;
-      receitaRecebida = settled.filter(l => l.type === 'receita').reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
-      totalPago = settled.filter(l => l.type === 'custo_realizado').reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
+    if (settledEntries) {
+      receitaRecebida = settledEntries.filter(l => l.type === 'receita').reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
+      totalPago = settledEntries.filter(l => l.type === 'custo_realizado').reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
     }
     return {
       receitaRecebida: Math.round(receitaRecebida * 100) / 100,
@@ -161,7 +178,7 @@ export function ObraDashboard({
       totalPago: Math.round(totalPago * 100) / 100,
       totalPendente: Math.round(totalPendente * 100) / 100,
     };
-  }, [obra, importedRows]);
+  }, [obra, settledEntries]);
 
   const customCategories = useMemo(() => {
     const merged = new Set([
@@ -722,7 +739,7 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
-      <BudgetControl obra={obra} customCategories={customCategories} />
+      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} />
 
 
       </div>
