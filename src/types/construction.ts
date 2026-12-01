@@ -16,6 +16,7 @@ export const COST_CATEGORY_GROUPS = [
   {
     label: 'Mão de Obra & Encargos',
     items: [
+      'Mão de Obra Direta e Indireta',
       'Salários',
       'Encargos',
       'Benefícios e Alimentação',

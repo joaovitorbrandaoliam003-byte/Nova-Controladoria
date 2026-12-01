@@ -13,11 +13,12 @@ const tabs: [Tab,string][] = [['dre','DRE Geral'],['plan','Cronograma físico-fi
 const money = formatCurrency;
 const monthNow = () => new Date().toISOString().slice(0,7);
 const sum = (xs: number[]) => xs.reduce((a,b)=>a+b,0);
-export const dreCostGroups = ['Impostos e tributos','Mão de obra direta','Mão de obra indireta','Materiais','Equipamentos e logística','Serviços de terceiros','Demais custos operacionais','Despesas administrativas'];
+export const dreCostGroups = ['Impostos e tributos','Mão de obra direta','Mão de obra indireta','Materiais','Equipamentos e logística','Serviços de terceiros','Demais custos operacionais','Despesas administrativas','Mão de Obra Direta e Indireta'];
 export function classifyDreCost(cat: string) {
   const n=cat.toLowerCase();
   if (/impost|tribut/.test(n)) return dreCostGroups[0];
   if (/administrativ/.test(n)) return dreCostGroups[7];
+  if (n === 'mão de obra direta e indireta' || n === 'mao de obra direta e indireta') return dreCostGroups[8];
   if (/indiret/.test(n)) return dreCostGroups[2];
   if (/terceir|consultor|projetos|ensaios/.test(n)) return dreCostGroups[5];
   if (/sal.rio|encargo|benef.cio|hora extra|epi|mão de obra/.test(n)) return dreCostGroups[1];
