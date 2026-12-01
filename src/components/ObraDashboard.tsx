@@ -98,6 +98,7 @@ export function ObraDashboard({
   useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active)setImportedRows(all);})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
   const [dreCash,setDreCash]=useState(true);
   const [financialNature,setFinancialNature]=useState<string>();
+  const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
   const [financialFile, setFinancialFile] = useState<File | null>(null);
   const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'ledger' | 'measurements' | 'dre' | 'cash' | 'forecast' | 'abc' | 'alerts'>('summary');
   const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
@@ -473,14 +474,50 @@ export function ObraDashboard({
       </nav>
       {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
-      {['cash','abc','measurements'].includes(obraTab)&&<ImportedFinancialSummary rows={importedRows} mode={obraTab} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
+      {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary rows={importedRows} mode={obraTab} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={dreCash?'cash':'competencia'} onChange={e=>setDreCash(e.target.value==='cash')}><option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
-      {obraTab==='measurements'&&<section className="surface-card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200"><div><h2 className="text-lg font-bold">Medições da obra</h2><p className="text-sm text-slate-500">Consulte e altere as medições já cadastradas.</p></div><button type="button" onClick={()=>onAddEntry(null,'receita')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 text-white px-4 py-2 text-sm font-semibold"><Plus className="h-4 w-4"/>Nova medição</button></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{['Data','Descrição','Documento','Situação','Valor','Ações'].map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead><tbody>{obra.lancamentos.filter(e=>e.type==='receita').sort((a,b)=>b.date.localeCompare(a.date)).map(e=><tr key={e.id}><td className="p-3 whitespace-nowrap">{formatDateBR(e.date)}</td><td className="p-3 font-medium">{e.description}</td><td className="p-3">{e.documentNumber}</td><td className="p-3">{e.status}</td><td className="p-3 font-semibold text-emerald-700 whitespace-nowrap">{formatCurrency(e.amount)}</td><td className="p-3"><div className="flex gap-2"><button type="button" onClick={()=>onEditEntry(e)} className="inline-flex items-center gap-1 rounded-lg border border-blue-200 px-3 py-2 text-blue-700 font-semibold"><Edit3 className="h-4 w-4"/>Editar</button><button type="button" onClick={()=>onDeleteEntry(e.id,e.description)} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-rose-700 font-semibold"><Trash2 className="h-4 w-4"/>Excluir</button></div></td></tr>)}</tbody></table></div>
-        {!obra.lancamentos.some(e=>e.type==='receita')&&<p className="p-8 text-center text-slate-500">Nenhuma medição cadastrada.</p>}
-      </section>}
+      {obraTab === 'measurements' && (() => {
+        const measurements = obra.lancamentos.filter(entry => entry.type === 'receita')
+          .sort((first, second) => second.date.localeCompare(first.date));
+        const paid = measurements.filter(entry => entry.status === 'Pago');
+        const open = measurements.filter(entry => entry.status === 'Pendente');
+        const groups = [
+          {id:'all' as const, label:'Lançadas', entries:measurements},
+          {id:'paid' as const, label:'Já pagas', entries:paid},
+          {id:'open' as const, label:'Em aberto', entries:open},
+        ];
+        const visible = groups.find(group => group.id === measurementFilter)?.entries ?? [];
+        return <section className="surface-card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200">
+            <h2 className="text-lg font-bold">Medições da obra</h2>
+            <button type="button" onClick={() => onAddEntry(null,'receita')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 text-white px-4 py-2 text-sm font-semibold"><Plus className="h-4 w-4"/>Nova medição</button>
+          </div>
+          <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
+            {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
+              <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
+              <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100)}</strong>
+            </button>)}
+          </div>
+          {visible.length ? <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead><tr>{['Data da medição','Descrição','Nº da NF / documento','Situação','Valor','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
+              <tbody>{visible.map(entry => <tr key={entry.id} className="border-t border-slate-100">
+                <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>
+                <td className="p-3 font-medium">{entry.description}</td>
+                <td className="p-3">{entry.documentNumber || '—'}</td>
+                <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista'}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.amount)}</td>
+                <td className="p-3"><div className="flex flex-wrap gap-3">
+                  {onToggleEntryStatus && entry.status === 'Pendente' && <button type="button" onClick={() => void onToggleEntryStatus(entry)} className="font-semibold text-emerald-700">Marcar como paga</button>}
+                  <button type="button" onClick={() => onEditEntry(entry)} className="font-semibold text-blue-700">Editar</button>
+                  <button type="button" onClick={() => onDeleteEntry(entry.id,entry.description)} className="font-semibold text-rose-700">Excluir</button>
+                </div></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p className="p-8 text-center text-slate-500">{measurements.length ? 'Nenhuma medição nesta situação.' : 'Nenhuma medição cadastrada.'}</p>}
+        </section>;
+      })()}
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* Primary 4-Column Financial Matrix: 3 Pilares + Apuração da Obra */}
       <section aria-label="Resumo financeiro da obra" className="space-y-4">
