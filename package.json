@@ -30,7 +30,8 @@
     "react-dom": "^19.0.1",
     "recharts": "^3.11.1",
     "vite": "^8.3.0",
-    "exceljs": "4.4.0"
+    "exceljs": "4.4.0",
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

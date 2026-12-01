@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart2,
   Building2,
@@ -25,6 +25,8 @@ import type {
   ObraStatus,
 } from './types/construction';
 import { planningClient } from './components/ManagementView';
+import type { BudgetItem } from './utils/budgetIntake';
+import { budgetAmount } from './utils/budgetIntake';
 import { computeObraSummary } from './utils/finance';
 import {
   ApiRequestError,
@@ -241,9 +243,11 @@ export default function App() {
     setObras((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
   };
 
+  const budgetDraftObra = useRef<Obra | null>(null);
   const handleSaveObra = async (
     payload: CreateObraPayload,
-    editingId?: string
+    editingId?: string,
+    budget: BudgetItem[] = []
   ) => {
     setActionError('');
     if (editingId) {
@@ -265,8 +269,28 @@ export default function App() {
       }
       replaceObraInState(updated);
     } else {
-      const created = await createObra(payload);
-      setObras((prev) => [created, ...prev]);
+      const pending = budgetDraftObra.current;
+      let created = pending?.code === payload.code ? pending : await createObra(payload);
+      if (budget.length) {
+        budgetDraftObra.current = created;
+        setObras(prev => [created, ...prev.filter(o => o.id !== created.id)]);
+        const center = created.costCenters[0];
+        if (!center) throw new Error('A obra foi criada. Falta um centro de custo para salvar o orçamento.');
+        const db = await planningClient();
+        const rows = budget.map((item, index) => ({
+          id: created.id + '-orcamento-inicial-' + (index + 1),
+          obra_id: created.id, cost_center_id: center.id, cost_category: item.category.trim(),
+          type: 'custo_previsto', entry_date: payload.startDate, description: item.category.trim(),
+          amount: budgetAmount(item.amount), status: 'Previsto',
+        }));
+        const {error} = await db.from('lancamentos').upsert(rows,{onConflict:'id',ignoreDuplicates:true});
+        if(error) throw new Error('Obra criada. Orçamento ainda não salvo: ' + error.message + '. Tente salvar novamente.');
+        const state = await fetchObrasState();
+        created = state.obras.find(o => o.id === created.id) ?? created;
+        if(rows.some(row=>!created.lancamentos.some(entry=>entry.id===row.id)))throw new Error('A obra foi criada, mas a atualização do orçamento ainda não foi confirmada.');
+      }
+      budgetDraftObra.current = null;
+      setObras(prev => [created, ...prev.filter(o => o.id !== created.id)]);
       setRoute({ view: 'obra', obraId: created.id });
     }
   };

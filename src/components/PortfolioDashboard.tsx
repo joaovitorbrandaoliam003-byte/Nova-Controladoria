@@ -140,9 +140,14 @@ export function PortfolioDashboard({
     () =>
       effectiveScopeObras.map((obra) => ({
         obra,
-        summary: computeObraSummary(obra),
+        summary: (() => {
+          const summary = computeObraSummary(obra);
+          if (!cashMode) return summary;
+          const result = summary.receitaMedida - summary.totalRealizado;
+          return {...summary, resultadoRealizado: result, margemRealizadaPercent: summary.receitaMedida>0?result/summary.receitaMedida*100:0, statusResultado: result>0.005?'lucro' as const:result< -0.005?'prejuizo' as const:'equilibrio' as const};
+        })(),
       })),
-    [effectiveScopeObras]
+    [effectiveScopeObras,cashMode]
   );
 
   const portfolioTimeline = useMemo(
@@ -870,7 +875,7 @@ export function PortfolioDashboard({
                       <th className="w-[150px] py-3 px-3 text-right">Previsto</th>
                       <th className="w-[145px] py-3 px-3 text-right">Valor Gasto</th>
                       <th className="w-[160px] py-3 px-3 text-right">Saldo</th>
-                      <th className="w-[180px] py-3 px-3 text-right">Apuração</th>
+                      <th className="w-[180px] py-3 px-3 text-right">{cashMode ? 'Resultado em caixa' : 'Apuração'}</th>
                       <th className="w-[155px] py-3 pl-2 pr-4 text-right">Ações</th>
                     </tr>
                   </thead>

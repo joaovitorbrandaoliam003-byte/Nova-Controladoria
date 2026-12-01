@@ -1,3 +1,4 @@
+import { budgetAmount, readBudget, type BudgetItem } from '../utils/budgetIntake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Target, Receipt, TrendingUp, Check } from 'lucide-react';
 import {
@@ -200,7 +201,7 @@ interface ObraModalProps {
   onAddCustomCategory?: (category: string) => void;
   onOpenSettings?: () => void;
   onClose: () => void;
-  onSave: (payload: CreateObraPayload, editingId?: string) => Promise<void>;
+  onSave: (payload: CreateObraPayload, editingId?: string, budget?: BudgetItem[]) => Promise<void>;
 }
 
 const DEFAULT_PRIMARY_COST_CENTER: Array<Omit<CentroCusto, 'id'>> = [
@@ -217,6 +218,9 @@ export function ObraModal({
   onClose,
   onSave,
 }: ObraModalProps) {
+  const [budget, setBudget] = useState<BudgetItem[]>([]);
+  const [readingBudget, setReadingBudget] = useState(false);
+  const [budgetFile, setBudgetFile] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');
@@ -246,6 +250,8 @@ export function ObraModal({
     const justOpened = isOpen && !wasOpenRef.current;
     wasOpenRef.current = isOpen;
     if (!justOpened) return;
+    setBudget([]);
+    setBudgetFile('');
     setError('');
     if (initialObra) {
       setCode(initialObra.code);
@@ -296,6 +302,11 @@ export function ObraModal({
     e.preventDefault();
     setError('');
 
+    if (readingBudget || submitting) return;
+    if (budget.some(item => !item.category.trim() || !(budgetAmount(item.amount)>0) || budgetAmount(item.amount)>9999999999999.99)) {
+      setError('Revise a natureza e o valor de todos os itens do orçamento.');
+      return;
+    }
     const parsedContract = Number(contractValue);
     if (!code.trim() || !name.trim() || !client.trim()) {
       setError('Informe código, nome da obra e cliente.');
@@ -353,7 +364,8 @@ export function ObraModal({
               ]
             : undefined,
         },
-        initialObra?.id
+        initialObra?.id,
+        initialObra ? undefined : budget
       );
       onClose();
     } catch (err) {
@@ -392,6 +404,30 @@ export function ObraModal({
             </div>
           )}
 
+          {!initialObra && <fieldset disabled={submitting||readingBudget} className="rounded-xl border border-slate-200 p-4 space-y-2">
+            <legend className="px-2 font-semibold">Orçamento inicial</legend>
+            <label className="block text-sm font-medium" htmlFor="new-obra-budget">Importar foto ou planilha Excel</label>
+            <input id="new-obra-budget" type="file" accept=".xlsx,image/png,image/jpeg,image/webp" onChange={async event => {
+              const file=event.target.files?.[0];event.target.value='';
+              if(!file)return;
+              setError('');setReadingBudget(true);
+              try{
+                const items=await readBudget(file);
+                if(!items.length)throw new Error('Nenhuma linha reconhecida. Tente uma foto mais nítida ou um Excel com colunas Descrição e Valor total.');
+                setBudget(items);setBudgetFile(file.name);
+              }catch(err){setError(err instanceof Error?err.message:'Falha na leitura do arquivo.');}
+              finally{setReadingBudget(false);}
+            }}/>
+            {readingBudget&&<p role="status">Lendo orçamento…</p>}
+            {budgetFile&&<p className="text-sm">Prévia de {budgetFile}. Confira as linhas e os valores com o original.</p>}
+            {budget.map((item,index)=><div key={index} className="grid grid-cols-[1fr_8rem_auto] gap-2">
+              <input aria-label={'Natureza '+(index+1)} className="rounded border px-2 py-1" value={item.category} onChange={e=>setBudget(rows=>rows.map((row,i)=>i===index?{...row,category:e.target.value}:row))}/>
+              <input aria-label={'Valor '+(index+1)} className="rounded border px-2 py-1" inputMode="decimal" value={item.amount} onChange={e=>setBudget(rows=>rows.map((row,i)=>i===index?{...row,amount:e.target.value}:row))}/>
+              <button type="button" aria-label={'Remover item '+(index+1)} onClick={()=>setBudget(rows=>rows.filter((_,i)=>i!==index))}>Remover</button>
+            </div>)}
+            <button type="button" className="text-sm text-blue-700 underline" onClick={()=>setBudget(rows=>[...rows,{category:'',amount:''}])}>Adicionar item</button>
+            {budget.length>0&&<p className="text-sm font-semibold">{budget.length} itens · {formatCurrency(budget.reduce((sum,item)=>sum+(budgetAmount(item.amount)||0),0))}</p>}
+          </fieldset>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="obra-code" className="block text-xs font-medium text-slate-700 mb-1.5">
