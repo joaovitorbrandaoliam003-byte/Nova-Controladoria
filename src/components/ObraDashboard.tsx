@@ -88,6 +88,7 @@ export function ObraDashboard({
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
+  const [financialFile, setFinancialFile] = useState<File | null>(null);
   const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'ledger' | 'measurements' | 'dre' | 'cash' | 'forecast' | 'abc' | 'alerts'>('summary');
   const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
   const [ccFilter, setCcFilter] = useState<string>('todos');
@@ -383,6 +384,10 @@ export function ObraDashboard({
               {exportingPdf ? 'Gerando PDF...' : 'Exportar PDF'}
             </button>
 
+            <label className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 cursor-pointer whitespace-nowrap shrink-0">
+              <Plus className="h-3.5 w-3.5" /> Importar Excel
+              <input type="file" accept=".xlsx" aria-label="Importar planilha financeira da obra" className="sr-only" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file){setFinancialFile(file);setObraTab('ledger');}}} />
+            </label>
             <button
               type="button"
               onClick={() => onEditObra(obra)}
@@ -424,6 +429,7 @@ export function ObraDashboard({
         {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Lançamentos'],['measurements','Medições'],['dre','DRE gerencial'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>setObraTab(id)} className="project-tab">{label}</button>)}
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
+      {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} selectedFile={financialFile} onFileConsumed={()=>setFinancialFile(null)} />}
       {obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView key={obra.id+'-'+obraTab} obras={[obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab==='measurements'&&<section className="surface-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200"><div><h2 className="text-lg font-bold">Medições da obra</h2><p className="text-sm text-slate-500">Consulte e altere as medições já cadastradas.</p></div><button type="button" onClick={()=>onAddEntry(null,'receita')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 text-white px-4 py-2 text-sm font-semibold"><Plus className="h-4 w-4"/>Nova medição</button></div>
@@ -1008,7 +1014,7 @@ export function ObraDashboard({
 
       </div>
       <div className={obraTab==='ledger'?'space-y-6':'hidden'}>
-      {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} />}
+
       {/* Financial Ledger (Lançamentos da Obra) */}
       <section className="rounded-xl surface-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
