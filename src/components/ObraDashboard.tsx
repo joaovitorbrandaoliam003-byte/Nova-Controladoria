@@ -46,6 +46,7 @@ import {
 } from '../utils/finance';
 import { BudgetControl } from './BudgetControl';
 import { ManagementView } from './ManagementView';
+import { FinancialMovements } from './FinancialMovements';
 import { ObraTimelineRechartsCard } from './ObraTimelineRechartsCard';
 import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
 import { exportObraReportToPdf } from '../utils/pdfReport';
@@ -1007,6 +1008,7 @@ export function ObraDashboard({
 
       </div>
       <div className={obraTab==='ledger'?'space-y-6':'hidden'}>
+      {obraTab==='ledger' && <FinancialMovements key={obra.id} obraId={obra.id} />}
       {/* Financial Ledger (Lançamentos da Obra) */}
       <section className="rounded-xl surface-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
