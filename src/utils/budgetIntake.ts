@@ -38,11 +38,28 @@ export async function readBudget(file: File): Promise<BudgetItem[]> {
   const {createWorker} = await import('tesseract.js');
   const worker = await createWorker('por');
   try {
-    const {data} = await worker.recognize(file);
+    const image = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(2, 3000 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) { image.close(); throw Error('Não foi possível preparar a foto.'); }
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    await worker.setParameters({tessedit_pageseg_mode: '6' as import('tesseract.js').PSM});
+    const {data} = await worker.recognize(canvas);
     return data.text.split('\n').flatMap(line => {
-      const row = line.trim().match(/^\d+\s+(.+?)\s+(?:VB|UN|M[²³23]?|KG|H|MES|MÊS|CJ|GL|%)\s+.*?(-?\d[\d.]*,\d{2})\s*$/iu);
-      if (!row || skip(row[1]) || !(budgetAmount(row[2]) > 0)) return [];
-      return [{category: row[1].trim(), amount:row[2]}];
+      const row = line.trim().replace(/^[\[|_\s]+/, '').match(/^\d+\s*[|_\[\]]*\s*(.+?)\s+(?:V[B8]|UN|M[²³23]?|KG|H|MES|MÊS|CJ|GL|%)\b.*?(-?\d[\d.,]*[,.]\d{2})\s*[|_\[\]]*\s*$/iu);
+      if (!row) return [];
+      const category = row[1].replace(/^[|_\[\]\s]+|[|_\[\]\s]+$/g, '').trim();
+      const cents = row[2].slice(-2);
+      const integer = row[2].slice(0,-3).replace(/[.,]/g,'');
+      const amount = integer + ',' + cents;
+      if (!category || skip(category) || !(budgetAmount(amount)>0)) return [];
+      return [{category, amount}];
     });
   } finally { await worker.terminate(); }
 }
