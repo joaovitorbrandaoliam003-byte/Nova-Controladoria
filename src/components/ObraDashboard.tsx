@@ -1008,7 +1008,7 @@ export function ObraDashboard({
 
       </div>
       <div className={obraTab==='ledger'?'space-y-6':'hidden'}>
-      {obraTab==='ledger' && <FinancialMovements key={obra.id} obraId={obra.id} />}
+      {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} />}
       {/* Financial Ledger (Lançamentos da Obra) */}
       <section className="rounded-xl surface-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
