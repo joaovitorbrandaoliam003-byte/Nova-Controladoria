@@ -283,6 +283,7 @@ export function ObraDashboard({
       await exportObraReportToPdf({
         obra: chartObra,
         fullObra: obra,
+        expectedImportedCount: importedRows.length,
         customCategories,
         chartTargets: [
           {

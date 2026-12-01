@@ -1074,6 +1074,7 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
 export async function exportObraReportToPdf(params: {
   obra: Obra;
   fullObra?: Obra;
+  expectedImportedCount?: number;
   customCategories?: string[];
   chartTargets?: PdfChartTarget[];
 }): Promise<string> {
@@ -1081,12 +1082,26 @@ export async function exportObraReportToPdf(params: {
   const full = params.fullObra ?? obra;
   const db = await planningClient();
   const imported: CashRow[] = [];
+  let expectedRows: number | null = null;
   for (let offset = 0; ; offset += 500) {
-    const result = await db.from('obra_movimentacoes_financeiras').select('*')
+    const result = await db.from('obra_movimentacoes_financeiras').select('*', { count: offset === 0 ? 'exact' : undefined })
       .eq('obra_id', full.id).order('id').range(offset, offset + 499);
     if (result.error) throw new Error('Não foi possível carregar os lançamentos financeiros para o PDF: ' + result.error.message);
+    if (offset === 0) expectedRows = result.count;
     imported.push(...result.data);
     if (result.data.length < 500) break;
+  }
+  if ((expectedRows !== null && imported.length !== expectedRows) || imported.length < (params.expectedImportedCount ?? 0)) {
+    throw new Error('A leitura dos movimentos financeiros ficou incompleta. Atualize a obra antes de exportar novamente.');
+  }
+  if (!imported.length) {
+    const [{data: owner, error: ownerError}, {data: auth, error: authError}] = await Promise.all([
+      db.from('obras').select('user_id').eq('id', full.id).maybeSingle(),
+      db.auth.getUser(),
+    ]);
+    if (ownerError || authError || !owner || !auth.user || owner.user_id !== auth.user.id) {
+      throw new Error('Esta sessão não conseguiu confirmar acesso aos movimentos financeiros da obra. Use a conta proprietária para exportar o relatório completo.');
+    }
   }
   const cashBasis = imported.length > 0;
   const reportObra = cashBasis ? obraFromCash(full, imported) : obra;
@@ -1142,7 +1157,7 @@ export async function exportObraReportToPdf(params: {
     doc,
     y,
     'Resumo Financeiro e Apuração da Obra',
-    cashBasis ? 'Recebimentos e pagamentos acumulados por data de baixa. Orçamento para comparação.' : 'Valor Global do Contrato inalterado por custos; comparação direta entre Valor Previsto e Valor Gasto.'
+    cashBasis ? /*count*/ `${imported.length} movimentos importados. Recebimentos e pagamentos por data de baixa.` : 'Valor Global do Contrato inalterado por custos; comparação direta entre Valor Previsto e Valor Gasto.'
   );
   y = drawKpiGrid(doc, y, model.kpis);
   y = drawCashflowStrip(doc, y, model.cashflowStrip);
