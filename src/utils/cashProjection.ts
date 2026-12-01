@@ -9,6 +9,9 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  })));
  // The imported ledger is the source of settled cash for an obra with an import.
  // Never write this reporting projection to the manual ledger.
- const manual=obra.lancamentos.filter(l=>l.type==='custo_previsto'||(!rows.length&&l.status==='Pago'));
+ const normalize=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const references=new Set<string>(); const settlements=new Set<string>();
+ for(const e of entries){const base=e.type+'|'+cents(e.amount)+'|';const doc=normalize(e.documentNumber), name=normalize(e.supplierOrClient);if(doc)references.add(base+doc);if(name)settlements.add(base+e.date+'|'+name);}
+ const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;if(l.status!=='Pago')return false;const base=l.type+'|'+cents(l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+l.date+'|'+name));});
  return {...obra,lancamentos:[...manual,...entries]};
 }

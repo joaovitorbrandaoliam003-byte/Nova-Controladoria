@@ -1,3 +1,5 @@
+import {planningClient} from './ManagementView';
+import {obraFromCash,type CashRow} from '../utils/cashProjection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -59,7 +61,7 @@ type ReportTab =
   | 'detalhado';
 
 export function ExpenseReportsView({
-  obras,
+  obras: baseObras,
   customCategories: savedCustomCategories = [],
   initialObraId,
   onSelectObra,
@@ -68,6 +70,13 @@ export function ExpenseReportsView({
   onNewMeasurement,
   onOpenSettings,
 }: ExpenseReportsViewProps) {
+  const [cashRows,setCashRows]=useState<CashRow[]>([]);
+  const [cashError,setCashError]=useState('');
+  const [cashBasis,setCashBasis]=useState(true);
+  useEffect(()=>{let active=true;setCashRows([]);setCashError('');if(!baseObras.length)return;
+  (async()=>{const db=await planningClient();const result:CashRow[]=[];for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('*').in('obra_id',baseObras.map(o=>o.id)).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active)setCashRows(result);})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};},[baseObras]);
+  const cashMode=cashBasis&&cashRows.length>0;
+  const obras=useMemo(()=>cashMode?baseObras.map(o=>obraFromCash(o,cashRows.filter(r=>r.obra_id===o.id))):baseObras,[baseObras,cashRows,cashMode]);
   const [obraId, setObraId] = useState<string>(initialObraId || 'todas');
   const [monthFrom, setMonthFrom] = useState<string>('');
   const [monthTo, setMonthTo] = useState<string>('');
@@ -434,7 +443,7 @@ export function ExpenseReportsView({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="text-sm font-semibold text-slate-900">
             Filtros Analíticos do Relatório
-          </h2>
+          </h2>{cashError&&<p role="alert">Caixa importado indisponível: {cashError}</p>}{cashRows.length>0&&<label className="block my-2 text-sm font-semibold">Base do relatório <select className="ml-2 rounded border p-1" value={cashBasis?'cash':'competencia'} onChange={ev=>setCashBasis(ev.target.value==='cash')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>}
           {hasActiveFilters && (
             <button
               type="button"
@@ -691,7 +700,7 @@ export function ExpenseReportsView({
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-slate-600">
-                Apuração (Contrato − Gasto)
+                {cashMode?'Contrato menos pagamentos':'Apuração (Contrato − Gasto)'}
               </p>
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
@@ -785,7 +794,7 @@ export function ExpenseReportsView({
           </div>
 
           <div className="px-6 py-4">
-            <p className="text-xs text-slate-500">Receita Medida (Faturamento)</p>
+            <p className="text-xs text-slate-500">{cashMode?'Receita Recebida':'Receita Medida (Faturamento)'}</p>
             <p className="mt-1 font-mono text-sm font-bold tabular-nums text-emerald-700">
               {formatCurrency(report.receitaMedidaTotal)}
             </p>
@@ -842,7 +851,7 @@ export function ExpenseReportsView({
       {/* 3. Gráfico de Receita vs. Custo Mensal */}
       <div ref={billingChartRef} data-pdf-chart="reports-monthly-billing">
         <MonthlyBillingChart
-          series={scopedBillingSeries}
+          series={scopedBillingSeries} cashMode={cashMode}
           onAddMeasurement={
             onNewMeasurement
               ? () => onNewMeasurement(targetObraIdForAction)

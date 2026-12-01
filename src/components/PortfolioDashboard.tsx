@@ -591,7 +591,7 @@ export function PortfolioDashboard({
 
       {/* Primary 4-Column Executive KPI Matrix + Composição & Fluxo */}
       {cashError&&<p role="alert">Não foi possível carregar o caixa importado: {cashError}</p>}
-      {cashRows.length>0&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Valores realizados usam datas de baixa. Nas obras com importação, o caixa vem da planilha, sem somar baixas manuais novamente. Recebimento não é medição; contrato menos pagamentos não é lucro.</p>}</section>}
+      {cashRows.length>0&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Valores realizados usam datas de baixa. O caixa combina baixas importadas e manuais; coincidências por documento e valor, ou por data, contraparte e valor, são contadas uma vez. Recebimento não é medição; contrato menos pagamentos não é lucro.</p>}</section>}
       <PortfolioKpiSection
         metrics={portfolioKpis} cashMode={cashMode}
         onViewReports={onViewReports}
