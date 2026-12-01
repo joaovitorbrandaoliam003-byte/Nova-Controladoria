@@ -15,6 +15,7 @@ import {
 
 interface PortfolioKpiSectionProps {
   metrics: PortfolioKpiMetrics;
+  cashMode?:boolean;
   onViewReports: () => void;
   onViewLedger?: () => void;
 }
@@ -51,6 +52,7 @@ function formatSignedPercentDiff(value: number): string {
 
 export function PortfolioKpiSection({
   metrics,
+  cashMode=false,
   onViewReports,
   onViewLedger,
 }: PortfolioKpiSectionProps) {
@@ -94,7 +96,7 @@ export function PortfolioKpiSection({
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
               <h2 className="text-xs font-semibold text-slate-700 leading-snug">
-                Margem de Lucro Consolidada
+                {cashMode?'Margem sobre contrato após pagamentos':'Margem de Lucro Consolidada'}
               </h2>
               <span
                 data-testid="kpi-trend-margem"
@@ -197,7 +199,7 @@ export function PortfolioKpiSection({
           <div className="mt-4 border-t border-slate-100 pt-3 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
               <span className="text-slate-600 truncate">
-                Medido:{' '}
+                {cashMode?'Recebido:':'Medido:'}{' '}
                 <strong className="font-mono text-slate-900">
                   {formatCompactCurrency(metrics.receitaMedida)}
                 </strong>
@@ -230,7 +232,7 @@ export function PortfolioKpiSection({
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
               <h2 className="text-xs font-semibold text-slate-600 leading-snug">
-                Custo Realizado Acumulado
+                {cashMode?'Pagamentos acumulados':'Custo Realizado Acumulado'}
               </h2>
               <span
                 data-testid="kpi-trend-custo"
@@ -491,7 +493,7 @@ export function PortfolioKpiSection({
                 {formatSignedCurrency(metrics.caixaReal)}
               </p>
               <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
-                Medido: {formatSignedCurrency(metrics.caixaMedido)}
+                {cashMode?'Recebido − pago:':'Medido:'} {formatSignedCurrency(metrics.caixaMedido)}
               </span>
             </div>
           </div>

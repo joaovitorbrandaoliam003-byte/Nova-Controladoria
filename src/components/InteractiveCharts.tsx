@@ -15,6 +15,7 @@ import {
 
 interface MonthlyBillingChartProps {
   series: MonthlyBillingPoint[];
+  cashMode?:boolean;
   onAddMeasurement?: () => void;
 }
 
@@ -22,6 +23,7 @@ type BillingChartView = 'mensal' | 'acumulado' | 'tabela';
 
 export function MonthlyBillingChart({
   series,
+  cashMode=false,
   onAddMeasurement,
 }: MonthlyBillingChartProps) {
   const [view, setView] = useState<BillingChartView>('mensal');
@@ -125,7 +127,7 @@ export function MonthlyBillingChart({
               Gráfico de Receita vs. Custo Mensal
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Receita medida (paga e a receber) comparada aos custos realizados por mês.
+              {cashMode?'Recebimentos e pagamentos por data de baixa.':'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
             </p>
           </div>
           {onAddMeasurement && (
@@ -182,7 +184,7 @@ export function MonthlyBillingChart({
             Gráfico de Receita vs. Custo Mensal
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Receita medida (paga e a receber) comparada aos custos realizados por mês.
+            {cashMode?'Recebimentos e pagamentos por data de baixa.':'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
           </p>
         </div>
 
@@ -249,7 +251,7 @@ export function MonthlyBillingChart({
           <div>
             <span className="text-slate-500 inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-xs bg-emerald-600 shrink-0" aria-hidden="true" />
-              <span>{view === 'acumulado' ? 'Faturado Acum.' : 'Medições do Mês'}</span>
+              <span>{view === 'acumulado' ? 'Faturado Acum.' : cashMode?'Recebimentos do mês':'Medições do Mês'}</span>
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-emerald-700 whitespace-nowrap">
               {formatCurrency(
@@ -531,7 +533,7 @@ export function MonthlyBillingChart({
             <div className="flex flex-wrap items-center gap-4">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" aria-hidden="true" />
-                Faturamento (Medições)
+                {cashMode?'Recebimentos':'Faturamento (Medições)'}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-blue-600" aria-hidden="true" />

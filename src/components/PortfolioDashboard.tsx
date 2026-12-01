@@ -1,4 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import {planningClient} from './ManagementView';
+import {obraFromCash,type CashRow} from '../utils/cashProjection';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -72,6 +74,12 @@ export function PortfolioDashboard({
   onExportBackupJson,
 }: PortfolioDashboardProps) {
   // Multi-obra global dashboard scope
+  const [cashRows,setCashRows]=useState<CashRow[]>([]);
+  const [cashError,setCashError]=useState('');
+  const [basis,setBasis]=useState<'cash'|'competencia'>('cash');
+  useEffect(()=>{let active=true;setCashRows([]);setCashError('');if(!obras.length)return;
+    (async()=>{const db=await planningClient();const result:CashRow[]=[];const ids=obras.map(o=>o.id);for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('id,obra_id,data_baixa,vencimento,contraparte,titulo_parcela,documento,codigo_plano,plano_financeiro,categoria_controladoria,credito,debito,saldo_origem,pagina_pdf,linha_origem').in('obra_id',ids).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active)setCashRows(result);})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};
+  },[obras]);
   const [scopeObraId, setScopeObraId] = useState<string>('todas');
   const [scopeStatus, setScopeStatus] = useState<'todos' | ObraStatus>('todos');
 
@@ -103,10 +111,13 @@ export function PortfolioDashboard({
     });
   }, [obras, scopeObraId, scopeStatus]);
 
-  const effectiveScopeObras = useMemo(
+  const rawScopeObras = useMemo(
     () => (scopedObras.length > 0 || scopeObraId !== 'todas' || scopeStatus !== 'todos' ? scopedObras : obras),
     [scopedObras, obras, scopeObraId, scopeStatus]
   );
+
+  const cashMode=basis==='cash' && cashRows.some(r=>rawScopeObras.some(o=>o.id===r.obra_id));
+  const effectiveScopeObras=useMemo(()=>cashMode?rawScopeObras.map(o=>obraFromCash(o,cashRows.filter(r=>r.obra_id===o.id))):rawScopeObras,[cashMode,rawScopeObras,cashRows]);
 
   const portfolio = useMemo(
     () => computePortfolioSummary(effectiveScopeObras),
@@ -114,8 +125,8 @@ export function PortfolioDashboard({
   );
 
   const portfolioKpis = useMemo(
-    () => computePortfolioKpiMetrics(effectiveScopeObras),
-    [effectiveScopeObras]
+    () => {const metrics=computePortfolioKpiMetrics(effectiveScopeObras);if(!cashMode)return metrics;const manual=computePortfolioKpiMetrics(rawScopeObras);return {...metrics,pendenciasFinanceirasTotal:manual.pendenciasFinanceirasTotal,pendenciasAPagarCount:manual.pendenciasAPagarCount,pendenciasAReceberCount:manual.pendenciasAReceberCount,pendenciasCount:manual.pendenciasCount,pendenciasSobreContratoPercent:manual.pendenciasSobreContratoPercent,saldoLiquidoPendencias:manual.saldoLiquidoPendencias,pendenciasTrend:manual.pendenciasTrend,custoAPagar:manual.custoAPagar,receitaAReceber:manual.receitaAReceber};},
+    [effectiveScopeObras,rawScopeObras,cashMode]
   );
 
   const selectedBottomObraId = effectiveScopeObras.some(o => o.id === bottomObraId) ? bottomObraId : 'todas';
@@ -579,8 +590,10 @@ export function PortfolioDashboard({
       </section>
 
       {/* Primary 4-Column Executive KPI Matrix + Composição & Fluxo */}
+      {cashError&&<p role="alert">Não foi possível carregar o caixa importado: {cashError}</p>}
+      {cashRows.length>0&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Valores realizados usam datas de baixa. Nas obras com importação, o caixa vem da planilha, sem somar baixas manuais novamente. Recebimento não é medição; contrato menos pagamentos não é lucro.</p>}</section>}
       <PortfolioKpiSection
-        metrics={portfolioKpis}
+        metrics={portfolioKpis} cashMode={cashMode}
         onViewReports={onViewReports}
         onViewLedger={onViewLedger}
       />
@@ -614,7 +627,7 @@ export function PortfolioDashboard({
       {/* 3. Gráfico de Receita vs. Custo Mensal */}
       <div ref={billingChartRef} data-pdf-chart="portfolio-monthly-billing">
         <MonthlyBillingChart
-          series={billingSeries}
+          series={billingSeries} cashMode={cashMode}
           onAddMeasurement={() => (hasObras ? onNewMeasurement() : onNewObra())}
         />
       </div>
@@ -912,7 +925,7 @@ export function PortfolioDashboard({
                               {formatCurrency(summary.receitaContratada)}
                             </div>
                             <div className="font-mono text-[10px] tabular-nums text-emerald-700">
-                              Med.: {formatCompactCurrency(summary.receitaMedida)}
+                              {cashMode?'Rec.':'Med.'}: {formatCompactCurrency(summary.receitaMedida)}
                             </div>
                           </td>
                           <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
@@ -994,7 +1007,7 @@ export function PortfolioDashboard({
                       <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         <div>{formatCurrency(filteredObrasTotals.contrato)}</div>
                         <div className="text-[10px] text-emerald-700">
-                          Med.: {formatCompactCurrency(filteredObrasTotals.medido)}
+                          {cashMode?'Rec.':'Med.'}: {formatCompactCurrency(filteredObrasTotals.medido)}
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
@@ -1396,7 +1409,7 @@ export function PortfolioDashboard({
                                   ? 'Valor Previsto'
                                   : 'Receita'}
                               </div>
-                              {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                              {onToggleEntryStatus && !entry.id.startsWith('imported-cash:') && entry.type !== 'custo_previsto' ? (
                                 <button
                                   type="button"
                                   onClick={() => void onToggleEntryStatus(obraId, entry)}
