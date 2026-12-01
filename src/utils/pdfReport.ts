@@ -1,3 +1,4 @@
+import { obraFromCash, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { classifyDreCost, dreCostGroups, planningClient } from '../components/ManagementView';
@@ -243,7 +244,8 @@ function getResultadoLabel(status: ResultadoStatus): string {
 export function buildObraPdfReportModel(
   obra: Obra,
   customCategories: string[] = [],
-  emittedAt: Date = new Date()
+  emittedAt: Date = new Date(),
+  cashBasis = false
 ): ObraPdfReportModel {
   const summary = computeObraSummary(obra);
   const categoriesSummary: CategoryCostSummary[] = computeCategoryBreakdown(
@@ -285,7 +287,7 @@ export function buildObraPdfReportModel(
     {
       label: 'Valor Global do Contrato',
       value: formatCurrency(summary.receitaContratada),
-      detail: `Medido: ${formatCurrency(summary.receitaMedida)} (${formatPercent(summary.percentualMedido)})`,
+      detail: `${cashBasis ? 'Recebido' : 'Medido'}: ${formatCurrency(summary.receitaMedida)} (${formatPercent(summary.percentualMedido)})`,
       tone: 'neutral',
     },
     {
@@ -301,15 +303,12 @@ export function buildObraPdfReportModel(
       tone: gastoOverBudget ? 'rose' : 'neutral',
     },
     {
-      label: `Apuração (Contrato - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
-      value: formatSignedCurrency(summary.resultadoRealizado),
-      detail: `Margem real: ${formatPercent(summary.margemRealizadaPercent)} · Caixa: ${formatSignedCurrency(saldoCaixaReal)}`,
-      tone:
-        summary.statusResultado === 'lucro'
-          ? 'emerald'
-          : summary.statusResultado === 'prejuizo'
-          ? 'rose'
-          : 'neutral',
+      label: cashBasis ? 'Resultado em caixa (Recebido - Pago)' : `Apuração (Contrato - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
+      value: formatSignedCurrency(cashBasis ? saldoCaixaReal : summary.resultadoRealizado),
+      detail: cashBasis
+        ? `Margem de caixa: ${receitaRecebida > 0 ? formatPercent(saldoCaixaReal / receitaRecebida * 100) : '—'}`
+        : `Margem real: ${formatPercent(summary.margemRealizadaPercent)} · Caixa: ${formatSignedCurrency(saldoCaixaReal)}`,
+      tone: (cashBasis ? saldoCaixaReal : summary.resultadoRealizado) > 0 ? 'emerald' : (cashBasis ? saldoCaixaReal : summary.resultadoRealizado) < 0 ? 'rose' : 'neutral',
     },
   ];
 
@@ -1079,8 +1078,20 @@ export async function exportObraReportToPdf(params: {
   chartTargets?: PdfChartTarget[];
 }): Promise<string> {
   const { obra, customCategories = [], chartTargets = [] } = params;
-  const model = buildObraPdfReportModel(obra, customCategories);
-  const charts = await captureChartImages(chartTargets);
+  const full = params.fullObra ?? obra;
+  const db = await planningClient();
+  const imported: CashRow[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const result = await db.from('obra_movimentacoes_financeiras').select('*')
+      .eq('obra_id', full.id).order('id').range(offset, offset + 499);
+    if (result.error) throw new Error('Não foi possível carregar os lançamentos financeiros para o PDF: ' + result.error.message);
+    imported.push(...result.data);
+    if (result.data.length < 500) break;
+  }
+  const cashBasis = imported.length > 0;
+  const reportObra = cashBasis ? obraFromCash(full, imported) : obra;
+  const model = buildObraPdfReportModel(reportObra, customCategories, new Date(), cashBasis);
+  const charts = cashBasis ? [] : await captureChartImages(chartTargets);
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -1131,7 +1142,7 @@ export async function exportObraReportToPdf(params: {
     doc,
     y,
     'Resumo Financeiro e Apuração da Obra',
-    'Valor Global do Contrato inalterado por custos; comparação direta entre Valor Previsto e Valor Gasto.'
+    cashBasis ? 'Recebimentos e pagamentos acumulados por data de baixa. Orçamento para comparação.' : 'Valor Global do Contrato inalterado por custos; comparação direta entre Valor Previsto e Valor Gasto.'
   );
   y = drawKpiGrid(doc, y, model.kpis);
   y = drawCashflowStrip(doc, y, model.cashflowStrip);
@@ -1339,8 +1350,6 @@ export async function exportObraReportToPdf(params: {
   }
 
   // Full-contract planning and DRE, independent of the selected chart period.
-  const full = params.fullObra ?? obra;
-  const db = await planningClient();
   const [stagesResult, monthlyResult] = await Promise.all([
     db.from('obra_cronograma_etapas').select('*').eq('obra_id',full.id).order('planned_date'),
     db.from('obra_cronograma_mensal').select('*').eq('obra_id',full.id).order('month'),
@@ -1355,6 +1364,20 @@ export async function exportObraReportToPdf(params: {
     autoTable(doc,{startY:y,margin:{left:MARGIN_X,right:MARGIN_X,bottom:18},head:[head],body:body.map(row=>row.map(normalizePdfText)),foot,theme:'striped',styles:{font:'helvetica',fontSize:8,cellPadding:2.2},headStyles:{fillColor:PALETTE.navy,textColor:PALETTE.white},footStyles:{fillColor:PALETTE.slate50,textColor:PALETTE.navy,fontStyle:'bold'}});
     y=getFinalY(doc,y+20)+6;
   };
+  if (cashBasis) {
+    doc.addPage(); y=20;
+    y=drawSectionHeading(doc,y,'Fechamento mensal de caixa','Recebimentos, pagamentos e saldo por mês de baixa.');
+    const byMonth = new Map<string, { credit:number; debit:number }>();
+    for (const entry of reportObra.lancamentos) {
+      if (entry.type === 'custo_previsto') continue;
+      const month = entry.date.slice(0,7);
+      const amounts = byMonth.get(month) ?? {credit:0,debit:0};
+      if (entry.type === 'receita') amounts.credit += Math.round(entry.amount * 100);
+      else amounts.debit += Math.round(entry.amount * 100);
+      byMonth.set(month, amounts);
+    }
+    table(['Mês','Recebimentos','Pagamentos','Saldo'], [...byMonth].sort(([a],[b])=>a.localeCompare(b)).map(([month,a])=>[month,formatCurrency(a.credit/100),formatCurrency(a.debit/100),formatSignedCurrency((a.credit-a.debit)/100)]));
+  }
   doc.addPage(); y=20;
   y=drawSectionHeading(doc,y,'Cronograma físico-financeiro','Etapas previstas de todo o contrato. Medições realizadas são apuradas por competência na tabela seguinte.');
   table(['Execução / atividade','Data prevista','Medição prevista','Custo previsto','Avanço (%)'],planned.length?planned.map(t=>[t.description,formatDateBR(t.date),formatCurrency(t.revenue),formatCurrency(t.cost),formatPercent(t.physical)]):[['Nenhuma etapa cadastrada','—','—','—','—']], [['Total','',formatCurrency(total(planned.map(t=>t.revenue))),formatCurrency(total(planned.map(t=>t.cost))),formatPercent(total(planned.map(t=>t.physical)))]]);
