@@ -150,14 +150,18 @@ export function ObraDashboard({
         else totalPendente += l.amount;
       }
     }
-    if(importedRows.length){receitaRecebida=importedRows.reduce((a,r)=>a+Math.round(Number(r.credito)*100),0)/100;totalPago=importedRows.reduce((a,r)=>a+Math.round(Number(r.debito)*100),0)/100;}
+    if (importedRows.length) {
+      const settled = obraFromCash(obra, importedRows).lancamentos;
+      receitaRecebida = settled.filter(l => l.type === 'receita').reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
+      totalPago = settled.filter(l => l.type === 'custo_realizado').reduce((sum, l) => sum + Math.round(l.amount * 100), 0) / 100;
+    }
     return {
       receitaRecebida: Math.round(receitaRecebida * 100) / 100,
       receitaAReceber: Math.round(receitaAReceber * 100) / 100,
       totalPago: Math.round(totalPago * 100) / 100,
       totalPendente: Math.round(totalPendente * 100) / 100,
     };
-  }, [obra.lancamentos,importedRows]);
+  }, [obra, importedRows]);
 
   const customCategories = useMemo(() => {
     const merged = new Set([
@@ -291,8 +295,14 @@ export function ObraDashboard({
     }
   };
 
-  const isProfit = summary.statusResultado === 'lucro';
-  const isLoss = summary.statusResultado === 'prejuizo';
+  const hasImportedCash = importedRows.length > 0;
+  const displayedSpend = hasImportedCash ? cashflowBreakdown.totalPago : summary.totalRealizado;
+  const displayedBudgetBalance = summary.totalPrevisto - displayedSpend;
+  const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
+  const displayedResult = obra.contractValue - displayedSpend;
+  const displayedMargin = obra.contractValue > 0 ? displayedResult / obra.contractValue * 100 : summary.margemRealizadaPercent;
+  const isProfit = hasImportedCash ? displayedResult > 0.005 : summary.statusResultado === 'lucro';
+  const isLoss = hasImportedCash ? displayedResult < -0.005 : summary.statusResultado === 'prejuizo';
 
   return (
     <div className="space-y-8">
@@ -537,7 +547,7 @@ export function ObraDashboard({
             className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>Valor Gasto</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>Valor Gasto{hasImportedCash ? ' · pagamentos' : ''}</span></span>
               {obra.costCenters[0] && (
                 <button
                   type="button"
@@ -549,30 +559,30 @@ export function ObraDashboard({
               )}
             </div>
             <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
-              {formatCurrency(summary.totalRealizado)}
+              {formatCurrency(displayedSpend)}
             </p>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
                 <span className="text-slate-500">Saldo (Prev. − Gasto)</span>
                 <span
                   className={`font-mono font-semibold whitespace-nowrap ${
-                    summary.desvioOrcamentario >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    displayedBudgetBalance >= 0 ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
-                  {formatSignedCurrency(summary.desvioOrcamentario)}
+                  {formatSignedCurrency(displayedBudgetBalance)}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    summary.percentualOrcamentoConsumido > 100
+                    displayedExecution > 100
                       ? 'bg-rose-600'
-                      : summary.percentualOrcamentoConsumido >= 90
+                      : displayedExecution >= 90
                       ? 'bg-amber-600'
                       : 'bg-emerald-600'
                   }`}
                   style={{
-                    width: `${Math.min(100, summary.percentualOrcamentoConsumido)}%`,
+                    width: `${Math.min(100, displayedExecution)}%`,
                   }}
                 />
               </div>
@@ -604,12 +614,12 @@ export function ObraDashboard({
                 {isProfit ? (
                   <>
                     <Smile className="h-4 w-4 text-emerald-600" />
-                    Lucro
+                    {hasImportedCash ? 'Saldo positivo' : 'Lucro'}
                   </>
                 ) : isLoss ? (
                   <>
                     <Frown className="h-4 w-4 text-rose-600" />
-                    Prejuízo
+                    {hasImportedCash ? 'Saldo negativo' : 'Prejuízo'}
                   </>
                 ) : (
                   <>
@@ -629,18 +639,18 @@ export function ObraDashboard({
                   : 'text-slate-950'
               }`}
             >
-              {formatSignedCurrency(summary.resultadoRealizado)}
+              {formatSignedCurrency(displayedResult)}
             </p>
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
               <span>
-                Margem real{' '}
+                {hasImportedCash ? 'Saldo sobre contrato' : 'Margem real'}{' '}
                 <strong className="font-mono text-slate-900">
-                  {formatPercent(summary.margemRealizadaPercent)}
+                  {formatPercent(displayedMargin)}
                 </strong>
               </span>
               <span className="font-mono">
-                {formatPercent(summary.percentualOrcamentoConsumido)} exec.
+                {formatPercent(displayedExecution)} exec.
               </span>
             </div>
           </div>
