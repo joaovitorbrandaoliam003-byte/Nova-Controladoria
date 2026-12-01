@@ -51,15 +51,24 @@ export async function readBudget(file: File): Promise<BudgetItem[]> {
     image.close();
     await worker.setParameters({tessedit_pageseg_mode: '6' as import('tesseract.js').PSM});
     const {data} = await worker.recognize(canvas);
-    return data.text.split('\n').flatMap(line => {
-      const row = line.trim().replace(/^[\[|_\s]+/, '').match(/^\d+\s*[|_\[\]]*\s*(.+?)[\s|_]+(?:V[B8E]|UN|M[²³23]?|KG|H|MES|MÊS|CJ|GL)\b.*?(-?\d[\d.,]*[,.]\d{2})\s*[|_\[\]]*\s*$/iu);
-      if (!row) return [];
-      const category = row[1].replace(/^[|_\[\]\s]+|[|_\[\]\s]+$/g, '').trim();
-      const cents = row[2].slice(-2);
-      const integer = row[2].slice(0,-3).replace(/[.,]/g,'');
-      const amount = integer + ',' + cents;
-      if (!category || skip(category) || !(budgetAmount(amount)>0)) return [];
-      return [{category, amount}];
-    });
+    return parseBudgetPhoto(data.text);
   } finally { await worker.terminate(); }
+}
+
+export function parseBudgetPhoto(text: string): BudgetItem[] {
+  return text.split('\n').flatMap(raw => {
+    const line = raw.trim().replace(/^[\[|_\s]+/, '');
+    const match = line.match(/^(?:[A-Z]*\d+|[A-Z]{1,3}(?=[\s_|]+\|))[\s_|[\]'“"()-]+(.+)$/iu);
+    if (!match) return [];
+    const body = match[1];
+    const boundary = body.match(/[\s|_(']+(?:V[B8E]|WB|UN|M[²³23]?|KG|H|MES|MÊS|CJ|GL)\b/iu);
+    const end = boundary?.index ?? body.search(/\s*[|_]{1,}\s*\d/);
+    const category = (end >= 0 ? body.slice(0,end) : body)
+      .replace(/[|_[\]]+/g, ' ').trim();
+    if (!/[\p{L}]{3}/u.test(category) || skip(category)) return [];
+    const lastField = (end >= 0 ? body.slice(end) : '').replace(/[|_\[\]\s]+$/g, '').split(/[|_\[\]]/).pop() ?? '';
+    const value = lastField.trim().match(/(?:^|\s)(\d[\d.,]*[,.]\d{2})$/);
+    const amount = value ? value[1].slice(0,-3).replace(/[.,]/g,'') + ',' + value[1].slice(-2) : '';
+    return [{category, amount}];
+  });
 }
