@@ -47,6 +47,9 @@ import {
 import { BudgetControl } from './BudgetControl';
 import { ManagementView } from './ManagementView';
 import { FinancialMovements } from './FinancialMovements';
+import { ImportedFinancialSummary } from './ImportedFinancialSummary';
+import { planningClient } from './ManagementView';
+import type { FinancialRow } from '../utils/financialImport';
 import { ObraTimelineRechartsCard } from './ObraTimelineRechartsCard';
 import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
 import { exportObraReportToPdf } from '../utils/pdfReport';
@@ -88,6 +91,10 @@ export function ObraDashboard({
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
+  const [importedRows,setImportedRows] = useState<FinancialRow[]>([]);
+  const [importedError,setImportedError] = useState('');
+  const [importedVersion,setImportedVersion] = useState(0);
+  useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active)setImportedRows(all);})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
   const [financialFile, setFinancialFile] = useState<File | null>(null);
   const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'ledger' | 'measurements' | 'dre' | 'cash' | 'forecast' | 'abc' | 'alerts'>('summary');
   const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
@@ -141,13 +148,14 @@ export function ObraDashboard({
         else totalPendente += l.amount;
       }
     }
+    if(importedRows.length){receitaRecebida=importedRows.reduce((a,r)=>a+Math.round(Number(r.credito)*100),0)/100;totalPago=importedRows.reduce((a,r)=>a+Math.round(Number(r.debito)*100),0)/100;}
     return {
       receitaRecebida: Math.round(receitaRecebida * 100) / 100,
       receitaAReceber: Math.round(receitaAReceber * 100) / 100,
       totalPago: Math.round(totalPago * 100) / 100,
       totalPendente: Math.round(totalPendente * 100) / 100,
     };
-  }, [obra.lancamentos]);
+  }, [obra.lancamentos,importedRows]);
 
   const customCategories = useMemo(() => {
     const merged = new Set([
@@ -429,7 +437,9 @@ export function ObraDashboard({
         {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Lançamentos'],['measurements','Medições'],['dre','DRE gerencial'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>setObraTab(id)} className="project-tab">{label}</button>)}
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
-      {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} selectedFile={financialFile} onFileConsumed={()=>setFinancialFile(null)} />}
+      {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} selectedFile={financialFile} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
+      {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
+      {['summary','cash','dre','abc','measurements'].includes(obraTab)&&<ImportedFinancialSummary rows={importedRows} mode={obraTab} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView key={obra.id+'-'+obraTab} obras={[obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab==='measurements'&&<section className="surface-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200"><div><h2 className="text-lg font-bold">Medições da obra</h2><p className="text-sm text-slate-500">Consulte e altere as medições já cadastradas.</p></div><button type="button" onClick={()=>onAddEntry(null,'receita')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 text-white px-4 py-2 text-sm font-semibold"><Plus className="h-4 w-4"/>Nova medição</button></div>
@@ -666,10 +676,10 @@ export function ObraDashboard({
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
-                    summary.saldoCaixa >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    (cashflowBreakdown.receitaRecebida-cashflowBreakdown.totalPago) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
-                  {formatSignedCurrency(summary.saldoCaixa)}
+                  {formatSignedCurrency((cashflowBreakdown.receitaRecebida-cashflowBreakdown.totalPago))}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
                   Medido: {formatSignedCurrency(summary.receitaMedida - summary.totalRealizado)}
