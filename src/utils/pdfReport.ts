@@ -1397,15 +1397,14 @@ export async function exportObraReportToPdf(params: {
   y=drawSectionHeading(doc,y,'Cronograma físico-financeiro','Etapas previstas de todo o contrato. Medições realizadas são apuradas por competência na tabela seguinte.');
   table(['Execução / atividade','Data prevista','Medição prevista','Custo previsto','Avanço (%)'],planned.length?planned.map(t=>[t.description,formatDateBR(t.date),formatCurrency(t.revenue),formatCurrency(t.cost),formatPercent(t.physical)]):[['Nenhuma etapa cadastrada','—','—','—','—']], [['Total','',formatCurrency(total(planned.map(t=>t.revenue))),formatCurrency(total(planned.map(t=>t.cost))),formatPercent(total(planned.map(t=>t.physical)))]]);
   const months=[...new Set([...planned.map(t=>t.date.slice(0,7)),...full.lancamentos.filter(e=>e.type!=='custo_previsto').map(e=>e.date.slice(0,7))])].sort();
-  y=drawSectionHeading(doc,y,'Medições e gastos por competência','Previsto no cronograma versus lançamentos realizados, sem duplicar medições.');
-  table(['Mês','Medição prev.','Medição real.','Desvio medição','Custo prev.','Gasto real.'],months.length ? months.map(m=>{const p=planned.filter(t=>t.date.startsWith(m));const e=full.lancamentos.filter(t=>t.date.startsWith(m));const rev=total(p.map(t=>t.revenue)),actual=total(e.filter(t=>t.type==='receita').map(t=>t.amount));return [m,p.length?formatCurrency(rev):'—',formatCurrency(actual),p.length?formatSignedCurrency(actual-rev):'—',p.length?formatCurrency(total(p.map(t=>t.cost))):'—',formatCurrency(total(e.filter(t=>t.type==='custo_realizado').map(t=>t.amount)))];}) : [['Sem registros por competência','—','—','—','—','—']]);
+  y=drawSectionHeading(doc,y,'Medições e recebimentos da obra','Boletins por competência e recebimentos por nota fiscal.');
+  table(['Mês','Medição prev.','Medição real.','Desvio medição','Custo prev.','Gasto real.'],months.length ? months.map(m=>{const p=planned.filter(t=>t.date.startsWith(m));const e=full.lancamentos.filter(t=>t.date.startsWith(m));const rev=total(p.map(t=>t.revenue)),actual=total(e.filter(t=>t.type==='receita').map(t=>t.amount));return [m,p.length?formatCurrency(rev):'—',formatCurrency(actual),p.length?formatSignedCurrency(actual-rev):'—',p.length?formatCurrency(total(p.map(t=>t.cost))):'—',formatCurrency(total(e.filter(t=>t.type==='custo_realizado').map(t=>t.amount)))];}) : [['Sem medições cadastradas','—','—','—','—','—']]);
   if (cashBasis) {
     const receipts = imported.filter(row => Number(row.credito) !== 0)
       .sort((first, second) => first.data_baixa.localeCompare(second.data_baixa));
     if (receipts.length) {
-      doc.addPage(); y=20;
-      y=drawSectionHeading(doc,y,'Recebimentos importados da obra','Baixas financeiras da planilha, com data, contraparte e documento de origem.');
-      table(['Data de baixa','Contraparte','Documento','Valor recebido'], receipts.map(row => [
+      y=drawSectionHeading(doc,y,'Recebimentos por nota fiscal','Pagamentos recebidos por data de baixa. A competência da medição depende do boletim aprovado.');
+      table(['Data de baixa','Contraparte','Nota fiscal / documento','Valor recebido'], receipts.map(row => [
         formatDateBR(row.data_baixa), row.contraparte || '—', row.documento || '—', formatCurrency(Number(row.credito)),
       ]), [['Total recebido na importação','','',formatCurrency(receipts.reduce((sum,row)=>sum+Math.round(Number(row.credito)*100),0)/100)]]);
     }
