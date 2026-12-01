@@ -245,7 +245,8 @@ export function buildObraPdfReportModel(
   obra: Obra,
   customCategories: string[] = [],
   emittedAt: Date = new Date(),
-  cashBasis = false
+  cashBasis = false,
+  pendingSource: Obra = obra
 ): ObraPdfReportModel {
   const summary = computeObraSummary(obra);
   const categoriesSummary: CategoryCostSummary[] = computeCategoryBreakdown(
@@ -262,13 +263,18 @@ export function buildObraPdfReportModel(
   for (const l of obra.lancamentos) {
     if (l.type === 'receita') {
       if (l.status === 'Pago') receitaRecebida += l.amount;
-      else receitaAReceber += l.amount;
+
     } else if (l.type === 'custo_realizado') {
       if (l.status === 'Pago') totalPago += l.amount;
-      else totalPendente += l.amount;
+
     }
   }
 
+  for (const entry of pendingSource.lancamentos) {
+    if (entry.status !== 'Pendente') continue;
+    if (entry.type === 'receita') receitaAReceber += entry.amount;
+    if (entry.type === 'custo_realizado') totalPendente += entry.amount;
+  }
   receitaRecebida = Math.round(receitaRecebida * 100) / 100;
   receitaAReceber = Math.round(receitaAReceber * 100) / 100;
   totalPago = Math.round(totalPago * 100) / 100;
@@ -1105,7 +1111,7 @@ export async function exportObraReportToPdf(params: {
   }
   const cashBasis = imported.length > 0;
   const reportObra = cashBasis ? obraFromCash(full, imported) : obra;
-  const model = buildObraPdfReportModel(reportObra, customCategories, new Date(), cashBasis);
+  const model = buildObraPdfReportModel(reportObra, customCategories, new Date(), cashBasis, cashBasis ? full : obra);
   const charts = cashBasis ? [] : await captureChartImages(chartTargets);
 
   const doc = new jsPDF({
