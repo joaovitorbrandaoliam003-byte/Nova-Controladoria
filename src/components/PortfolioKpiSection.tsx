@@ -180,10 +180,10 @@ export function PortfolioKpiSection({
                 className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                   metrics.receitaTrend === 'up' ? 'text-emerald-700' : 'text-slate-500'
                 }`}
-                title="Percentual medido sobre o valor global contratado"
+                title={cashMode ? "Percentual recebido sobre o valor do contrato" : "Percentual medido sobre o valor global contratado"}
               >
                 <TrendIcon direction={metrics.receitaTrend} />
-                {formatPercent(metrics.percentualMedido)} med.
+                {cashMode ? formatPercent(recebidoShareInContract) + ' do contrato recebido' : formatPercent(metrics.percentualMedido) + ' med.'}
               </span>
             </div>
 
@@ -193,10 +193,7 @@ export function PortfolioKpiSection({
 
             <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
               {metrics.totalObras}{' '}
-              {metrics.totalObras === 1 ? 'obra ativa' : 'obras ativas'} · A medir:{' '}
-              <span className="font-mono font-medium text-slate-700 whitespace-nowrap">
-                {formatCompactCurrency(metrics.receitaAMedir)}
-              </span>
+              {metrics.totalObras === 1 ? 'obra ativa' : 'obras ativas'}{!cashMode && <> · A medir: <span className="font-mono font-medium text-slate-700">{formatCompactCurrency(metrics.receitaAMedir)}</span></>}
             </p>
           </div>
 
@@ -205,11 +202,11 @@ export function PortfolioKpiSection({
               <span className="text-slate-600 truncate">
                 {cashMode?'Recebido:':'Medido:'}{' '}
                 <strong className="font-mono text-slate-900">
-                  {formatCompactCurrency(metrics.receitaMedida)}
+                  {formatCompactCurrency(cashMode ? metrics.receitaRecebida : metrics.receitaMedida)}
                 </strong>
               </span>
               <span className="font-mono font-semibold text-emerald-700 whitespace-nowrap shrink-0">
-                {formatPercent(metrics.percentualRecebidoSobreMedido)} rec.
+                {cashMode ? 'Em aberto: ' + formatCompactCurrency(metrics.receitaAReceber) : formatPercent(metrics.percentualRecebidoSobreMedido) + ' rec.'}
               </span>
             </div>
             <div
@@ -473,7 +470,7 @@ export function PortfolioKpiSection({
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-500">Receita Recebida</span>
               <span className="font-mono font-medium text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
-                {formatPercent(metrics.percentualRecebidoSobreMedido)} medido
+                {cashMode ? formatPercent(recebidoShareInContract) + ' do contrato' : formatPercent(metrics.percentualRecebidoSobreMedido) + ' medido'}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
