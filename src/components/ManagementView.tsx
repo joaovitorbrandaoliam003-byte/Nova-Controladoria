@@ -119,16 +119,17 @@ export function ManagementView({obras, initialObraId, embedded = false, section 
  const totalCost=sum(costs.map(c=>c.actual)),totalPlanned=sum(costs.map(c=>c.planned));
  const abc=Object.entries(entries.filter(e=>e.type==='custo_realizado').reduce<Record<string,number>>((acc,e)=>{acc[e.category]=(acc[e.category]||0)+e.amount;return acc},{})).sort((a,b)=>b[1]-a[1]);const abcTotal=sum(abc.map(x=>x[1]));
  const projections = selected.map(o => {
+   const summary = computeObraSummary(o);
    const realized = forecastPaid !== undefined && o.id === initialObraId
      ? forecastPaid
-     : computeObraSummary(o).totalRealizado;
+     : summary.totalRealizado;
    const future = plans.filter(p => p.obra_id === o.id && p.month.slice(0,7) >= monthNow());
    const remaining = sum(future.map(p => p.cost));
-   return {o, realized, remaining, hasPlan: future.length > 0, final: realized + remaining};
+   return {o, summary, realized, remaining, hasPlan: future.length > 0, final: realized + remaining};
  });
  const cash=new Map<string,{in:number;out:number}>();for(const t of stages.filter(t=>scope==='all'||t.obra_id===scope)){for(const [days,key,v] of [[t.receipt_days,'in',t.planned_revenue],[t.payment_days,'out',t.planned_cost]] as const){const d=new Date(t.planned_date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);const m=d.toISOString().slice(0,7);const row=cash.get(m)||{in:0,out:0};row[key]+=v;cash.set(m,row)}}for(const p of scopedPlans.filter(p=>!stageMonths.has(p.obra_id+'|'+p.month))){for(const [m,key,v] of [[shiftMonth(p.month.slice(0,7),p.receipt_days),'in',p.revenue],[shiftMonth(p.month.slice(0,7),p.payment_days),'out',p.cost]] as const){const row=cash.get(m)||{in:0,out:0};row[key]+=v;cash.set(m,row)}}
  let balance=0;const cashRows=[...cash.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([m,v])=>({...v,m,balance:balance+=v.in-v.out}));
- const alerts=projections.flatMap(({o,summary,hasPlan,final})=>[...(summary.totalPrevisto>0&&summary.totalRealizado>=summary.totalPrevisto*.8?[{obra:o.name,msg:summary.totalRealizado>summary.totalPrevisto?'Orçamento excedido':'Consumo de orçamento acima de 80%'}]:[]),...(hasPlan&&final>o.contractValue?[{obra:o.name,msg:'Margem projetada negativa'}]:[]),...(o.status!=='Concluída'&&o.endDate<new Date().toISOString().slice(0,10)?[{obra:o.name,msg:'Prazo contratual ultrapassado'}]:[])]);
+ const alerts=projections.flatMap(({o,summary,realized,hasPlan,final})=>[...(summary.totalPrevisto>0&&realized>=summary.totalPrevisto*.8?[{obra:o.name,msg:realized>summary.totalPrevisto?'Orçamento excedido':'Consumo de orçamento acima de 80%'}]:[]),...(hasPlan&&final>o.contractValue?[{obra:o.name,msg:'Margem projetada negativa'}]:[]),...(o.status!=='Concluída'&&o.endDate<new Date().toISOString().slice(0,10)?[{obra:o.name,msg:'Prazo contratual ultrapassado'}]:[])]);
  return <div className="space-y-5">
  {!embedded&&<section className="rounded-xl bg-[#101b31] p-6 text-white"><p className="text-xs uppercase tracking-widest text-blue-300">Controladoria · Inteligência gerencial</p><h1 className="mt-2 text-2xl font-bold">Planejamento e resultados</h1><p className="mt-1 text-sm text-slate-300">DRE, planejamento, projeções e riscos a partir das obras cadastradas.</p></section>}
  {!embedded&&<div className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="text-sm font-semibold">Obra <select className={field+' ml-2'} value={scope} onChange={e=>{setScope(e.target.value);setEditingStage(null)}}><option value="all">Todas as obras</option>{obras.map(o=><option key={o.id} value={o.id}>{o.code} — {o.name}</option>)}</select></label><button className="text-blue-700 text-sm" onClick={()=>void refresh()}>Atualizar cronograma</button></div>}
