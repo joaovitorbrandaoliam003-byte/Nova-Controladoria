@@ -451,7 +451,7 @@ export function ObraDashboard({
       </nav>
       {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} selectedFile={financialFile} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
-      {['summary','cash','dre','abc','measurements'].includes(obraTab)&&obraTab!=='dre'&&<ImportedFinancialSummary rows={importedRows} mode={obraTab} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
+      {['cash','abc','measurements'].includes(obraTab)&&<ImportedFinancialSummary rows={importedRows} mode={obraTab} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={dreCash?'cash':'competencia'} onChange={e=>setDreCash(e.target.value==='cash')}><option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab==='measurements'&&<section className="surface-card overflow-hidden">
@@ -721,6 +721,7 @@ export function ObraDashboard({
           </div>
         </div>
       </section>
+      {obraTab === 'summary' && <ImportedFinancialSummary rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
       <BudgetControl obra={obra} customCategories={customCategories} />
 
 
