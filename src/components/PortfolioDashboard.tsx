@@ -729,7 +729,7 @@ export function PortfolioDashboard({
                         {formatSignedCurrency(alert.desvio)}
                       </p>
                       <p className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                        {formatPercent(alert.percentualExecutado)} exec.
+                        {formatPercent(alert.percentualExecutado)} {cashMode ? 'do orçamento já pago' : 'do orçamento consumido'}
                       </p>
                     </div>
                   </button>
@@ -941,7 +941,7 @@ export function PortfolioDashboard({
                               {formatCurrency(summary.totalRealizado)}
                             </div>
                             <div className="font-mono text-[10px] tabular-nums text-slate-500">
-                              {formatPercent(summary.percentualOrcamentoConsumido)} exec.
+                              <span title={cashMode ? 'Pagamentos ÷ orçamento de custos' : 'Custos realizados ÷ orçamento de custos'}>{formatPercent(summary.percentualOrcamentoConsumido)} {cashMode ? 'do orçamento já pago' : 'do orçamento consumido'}</span>
                             </div>
                           </td>
                           <td
