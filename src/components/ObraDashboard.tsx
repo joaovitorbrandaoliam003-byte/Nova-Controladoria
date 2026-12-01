@@ -714,7 +714,7 @@ export function ObraDashboard({
                 </strong>
               </span>
               <span className="font-mono">
-                {formatPercent(displayedExecution)} exec.
+                <span title={hasImportedCash ? 'Pagamentos ÷ orçamento de custos' : 'Gastos realizados ÷ orçamento de custos'}>{formatPercent(displayedExecution)} {hasImportedCash ? 'do orçamento já pago' : 'do orçamento realizado'}</span>
               </span>
             </div>
           </div>
@@ -765,7 +765,8 @@ export function ObraDashboard({
             </div>
 
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">Diferença entre o previsto e o pago</p>
+              <p className="text-xs text-slate-500">{hasImportedCash ? "Diferença entre o previsto e o pago" : "Diferença entre o previsto e o realizado"}</p>
+              <p className="text-xs text-slate-500">Orçamento de custos − {hasImportedCash ? "pagamentos" : "gastos realizados"}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
