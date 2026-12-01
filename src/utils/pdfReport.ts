@@ -1400,14 +1400,39 @@ export async function exportObraReportToPdf(params: {
   y=drawSectionHeading(doc,y,'Medições e gastos por competência','Previsto no cronograma versus lançamentos realizados, sem duplicar medições.');
   table(['Mês','Medição prev.','Medição real.','Desvio medição','Custo prev.','Gasto real.'],months.map(m=>{const p=planned.filter(t=>t.date.startsWith(m));const e=full.lancamentos.filter(t=>t.date.startsWith(m));const rev=total(p.map(t=>t.revenue)),actual=total(e.filter(t=>t.type==='receita').map(t=>t.amount));return [m,p.length?formatCurrency(rev):'—',formatCurrency(actual),p.length?formatSignedCurrency(actual-rev):'—',p.length?formatCurrency(total(p.map(t=>t.cost))):'—',formatCurrency(total(e.filter(t=>t.type==='custo_realizado').map(t=>t.amount)))];}));
   doc.addPage(); y=20;
-  y=drawSectionHeading(doc,y,'DRE gerencial acumulada da obra','Receitas medidas e custos incorridos; agrupamento automático por natureza de custo.');
-  const entries=full.lancamentos.map(e=>({...e,category:e.costCategory||full.costCenters.find(c=>c.id===e.costCenterId)?.category||'Geral'}));
-  const actualRevenue=total(entries.filter(e=>e.type==='receita').map(e=>e.amount));
-  const plannedRevenue=planned.length?total(planned.map(t=>t.revenue)):full.contractValue;
-  const costRows=dreCostGroups.map(g=>({name:'(-) '+g,p:-total([...entries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount),...full.costCenters.filter(c=>classifyDreCost(c.category)===g).map(c=>c.plannedBudget)]),a:-total(entries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category)===g).map(e=>e.amount))}));
-  const resultP=plannedRevenue+total(costRows.map(r=>r.p)),resultA=actualRevenue+total(costRows.map(r=>r.a));
-  const dreRows=[{name:'Receita bruta',p:plannedRevenue,a:actualRevenue},...costRows,{name:'Total dos custos',p:total(costRows.map(r=>r.p)),a:total(costRows.map(r=>r.a))},{name:'Resultado gerencial',p:resultP,a:resultA}];
-  table(['Demonstrativo','Previsto','Realizado','Desvio favorável'],dreRows.map(r=>[r.name,formatCurrency(r.p),formatCurrency(r.a),formatSignedCurrency(r.a-r.p)]),[['Margem gerencial',plannedRevenue>0?formatPercent(resultP/plannedRevenue*100):'—',actualRevenue>0?formatPercent(resultA/actualRevenue*100):'—','']]);
+  y=drawSectionHeading(
+    doc, y,
+    cashBasis ? 'DRE gerencial acumulada — regime de caixa' : 'DRE gerencial acumulada da obra',
+    cashBasis ? 'Receitas recebidas e despesas pagas por data de baixa, classificadas por natureza.' : 'Receitas medidas e custos incorridos, agrupados por natureza de custo.'
+  );
+  const actualObra = cashBasis ? reportObra : full;
+  const entries = actualObra.lancamentos.map(entry => ({
+    ...entry,
+    category: entry.costCategory || actualObra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral',
+  }));
+  const actualRevenue = total(entries.filter(entry => entry.type === 'receita').map(entry => entry.amount));
+  const plannedRevenue = planned.length ? total(planned.map(item => item.revenue)) : full.contractValue;
+  const budgetByCategory = computeCategoryBreakdown([full], customCategories);
+  const costRows = dreCostGroups.map(group => ({
+    name: '(-) ' + group,
+    p: -total(budgetByCategory.filter(item => classifyDreCost(item.category) === group).map(item => item.previsto)),
+    a: -total(entries.filter(entry => entry.type === 'custo_realizado' && classifyDreCost(entry.category) === group).map(entry => entry.amount)),
+  }));
+  const plannedCost = total(costRows.map(row => row.p));
+  const actualCost = total(costRows.map(row => row.a));
+  const resultP = plannedRevenue + plannedCost;
+  const resultA = actualRevenue + actualCost;
+  const dreRows = [
+    {name: cashBasis ? 'Receita recebida' : 'Receita bruta', p: plannedRevenue, a: actualRevenue},
+    ...costRows,
+    {name: cashBasis ? 'Total dos pagamentos' : 'Total dos custos', p: plannedCost, a: actualCost},
+    {name: cashBasis ? 'Resultado em caixa' : 'Resultado gerencial', p: resultP, a: resultA},
+  ];
+  table(
+    ['Demonstrativo','Previsto','Realizado','Desvio favorável'],
+    dreRows.map(row => [row.name, formatCurrency(row.p), formatCurrency(row.a), formatSignedCurrency(row.a - row.p)]),
+    [[cashBasis ? 'Margem de caixa' : 'Margem gerencial', plannedRevenue > 0 ? formatPercent(resultP/plannedRevenue*100) : '—', actualRevenue > 0 ? formatPercent(resultA/actualRevenue*100) : '—','']]
+  );
 
   applyPageFooters(
     doc,
