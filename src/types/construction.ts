@@ -171,6 +171,7 @@ export interface Lancamento {
   supplierOrClient: string;
   documentNumber: string;
   amount: number;
+  receivedAmount?: number;
   status: LancamentoPaymentStatus;
 }
 

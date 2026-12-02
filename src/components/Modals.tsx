@@ -954,6 +954,7 @@ export function EntryModal({
   const [unitPrice, setUnitPrice] = useState('');
   const [supplierOrClient, setSupplierOrClient] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
+  const [received, setReceived] = useState('');
   const [amount, setAmount] = useState('');
   const [status, setStatus] = useState<LancamentoPaymentStatus>('Pago');
   const [error, setError] = useState('');
@@ -1070,6 +1071,7 @@ export function EntryModal({
       setSupplierOrClient(initialEntry.supplierOrClient);
       setDocumentNumber(initialEntry.documentNumber);
       setAmount(String(initialEntry.amount));
+      setReceived(String(initialEntry.receivedAmount ?? (initialEntry.status === 'Pago' ? initialEntry.amount : 0)));
       setStatus(initialEntry.status);
     } else {
       const initialCcId = defaultCostCenterId || pool[0]?.id || '';
@@ -1085,6 +1087,7 @@ export function EntryModal({
       setSupplierOrClient('');
       setDocumentNumber('');
       setAmount('');
+      setReceived('');
       setStatus(defaultType === 'custo_previsto' ? 'Previsto' : 'Pago');
     }
   }, [isOpen, initialEntry, defaultCostCenterId, defaultType, defaultObraId, obras, costCenters, knownCategories]);
@@ -1188,6 +1191,7 @@ export function EntryModal({
           supplierOrClient: supplierOrClient.trim() || 'Não informado',
           documentNumber: documentNumber.trim() || 'S/N',
           amount: Math.round(parsedAmount * 100) / 100,
+          ...(type === 'receita' ? {receivedAmount: Number(received || 0)} : {}),
           status,
         },
         initialEntry?.id,
@@ -1673,7 +1677,7 @@ export function EntryModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="entry-amount" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Valor (R$)
+                  {type === 'receita' ? 'VALOR DA MEDIÇÃO' : 'Valor (R$)'}
                 </label>
                 <input
                   id="entry-amount"
@@ -1686,6 +1690,10 @@ export function EntryModal({
                   className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono tabular-nums text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                 />
               </div>
+              {type === 'receita' && <label className="block text-xs font-medium text-slate-700">
+                VALOR RECEBIDO
+                <input type="number" min="0" step="0.01" value={received} onChange={event => setReceived(event.target.value)} placeholder="0,00" className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"/>
+              </label>}
               <div>
                 <label htmlFor="entry-date" className="block text-xs font-medium text-slate-700 mb-1.5">
                   Data
@@ -1728,7 +1736,7 @@ export function EntryModal({
                 className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
-            <div className="sm:col-span-1">
+            <div className={type === 'receita' ? 'hidden' : 'sm:col-span-1'}>
               <label htmlFor="entry-status" className="block text-xs font-medium text-slate-700 mb-1.5">
                 {type === 'receita'
                   ? 'Status do Recebimento'

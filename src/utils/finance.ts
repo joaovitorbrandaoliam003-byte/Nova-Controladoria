@@ -1090,11 +1090,9 @@ export function computeMonthlyBillingSeries(obras: Obra[]): MonthlyBillingPoint[
         count: 0,
       };
       bucket.total += l.amount;
-      if (l.status === 'Pago') {
-        bucket.pago += l.amount;
-      } else {
-        bucket.pendente += l.amount;
-      }
+      const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
+      bucket.pago += recebido;
+      bucket.pendente += Math.max(0, l.amount - recebido);
       bucket.count += 1;
       revenueByMonth.set(mk, bucket);
     }
@@ -1227,9 +1225,7 @@ export function computeExpenseReport(
       const mk = toMonthKey(l.date);
       if (hasMonthRange && !inMonthRange(mk)) continue;
       obraReceitaMedida += l.amount;
-      if (l.status === 'Pago') {
-        obraReceitaRecebida += l.amount;
-      }
+      obraReceitaRecebida += l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
       if (mk) {
         receitaByMonth.set(mk, (receitaByMonth.get(mk) ?? 0) + l.amount);
       }

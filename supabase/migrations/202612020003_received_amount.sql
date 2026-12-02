@@ -1,0 +1,1 @@
+alter table public.lancamentos add column received_amount numeric(15,2) check (received_amount is null or (type = 'receita' and received_amount >= 0));

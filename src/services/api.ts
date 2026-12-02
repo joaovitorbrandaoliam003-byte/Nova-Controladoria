@@ -250,6 +250,7 @@ export interface CreateEntryPayload {
   supplierOrClient: string;
   documentNumber: string;
   amount: number;
+  receivedAmount?: number;
   status: LancamentoPaymentStatus;
 }
 

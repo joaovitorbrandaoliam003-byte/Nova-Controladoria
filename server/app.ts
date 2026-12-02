@@ -478,6 +478,7 @@ interface DbLancamentoRow {
   quantity?: number | string | null;
   unit_price?: number | string | null;
   amount: number | string;
+  received_amount?: number | string | null;
   status: LancamentoPaymentStatus;
   created_at?: string;
 }
@@ -609,6 +610,7 @@ function mapDbLancamento(row: DbLancamentoRow): Lancamento {
     supplierOrClient: row.supplier_or_client,
     documentNumber: row.document_number,
     amount: Number(row.amount) || 0,
+    ...(row.received_amount == null ? {} : {receivedAmount: Number(row.received_amount)}),
     status: row.status,
   };
 }
@@ -663,7 +665,7 @@ async function fetchAllObrasFromSupabase(sb: SupabaseClient): Promise<Obra[]> {
     sb
       .from('lancamentos')
       .select(
-        'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, status, created_at'
+        'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, received_amount, status, created_at'
       )
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false }),
@@ -1594,7 +1596,7 @@ export function createApiApp(): express.Express {
         return;
       }
       const amount = parsePositiveNumber(body.amount);
-      const status: LancamentoPaymentStatus = VALID_ENTRY_STATUSES.includes(body.status)
+      let status: LancamentoPaymentStatus = VALID_ENTRY_STATUSES.includes(body.status)
         ? body.status
         : type === 'custo_previsto'
         ? 'Previsto'
@@ -1607,6 +1609,9 @@ export function createApiApp(): express.Express {
         return;
       }
 
+      const receivedAmount = type === 'receita' && body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount) : undefined;
+      if (receivedAmount === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
+      if (receivedAmount !== undefined) status = receivedAmount >= amount ? 'Pago' : 'Pendente';
       let unit: string | undefined;
       let quantity: number | undefined;
       let unitPrice: number | undefined;
@@ -1694,6 +1699,7 @@ export function createApiApp(): express.Express {
           supplierOrClient,
           documentNumber,
           amount,
+          ...(receivedAmount === undefined ? {} : {receivedAmount}),
           status,
         };
 
@@ -1709,6 +1715,7 @@ export function createApiApp(): express.Express {
           supplier_or_client: entry.supplierOrClient,
           document_number: entry.documentNumber,
           amount: entry.amount,
+          ...(receivedAmount === undefined ? {} : {received_amount: receivedAmount}),
           status: entry.status,
         };
         if (entry.unit !== undefined) insertPayload.unit = entry.unit;
@@ -1762,6 +1769,7 @@ export function createApiApp(): express.Express {
         supplierOrClient,
         documentNumber,
         amount,
+          ...(receivedAmount === undefined ? {} : {receivedAmount}),
         status,
       };
 
@@ -1933,6 +1941,16 @@ export function createApiApp(): express.Express {
           }
         }
 
+        if (type !== 'receita' && existing.received_amount != null) updates.received_amount = null;
+        if (type === 'receita' && (body.receivedAmount !== undefined || existing.received_amount != null)) {
+          const measured = Number(updates.amount ?? existing.amount);
+          const received = body.receivedAmount !== undefined
+            ? parseNonNegativeNumber(body.receivedAmount)
+            : body.status === 'Pago' ? measured : body.status === 'Pendente' ? 0 : Number(existing.received_amount);
+          if (received === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
+          updates.received_amount = received;
+          updates.status = received >= measured ? 'Pago' : 'Pendente';
+        }
         const { data: updatedRow, error: updErr } = await sb
           .from('lancamentos')
           .update(updates)
@@ -2001,6 +2019,15 @@ export function createApiApp(): express.Express {
         entry.status = body.status;
       }
 
+      if (type === 'receita' && (body.receivedAmount !== undefined || entry.receivedAmount !== undefined)) {
+        const received = body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount)
+          : body.status === 'Pago' ? entry.amount : body.status === 'Pendente' ? 0 : entry.receivedAmount ?? 0;
+        if (received === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
+        entry.receivedAmount = received;
+        entry.status = received >= entry.amount ? 'Pago' : 'Pendente';
+      } else if (type !== 'receita') {
+        delete entry.receivedAmount;
+      }
       entry.type = type;
       if (type === 'receita') {
         entry.costCenterId = null;

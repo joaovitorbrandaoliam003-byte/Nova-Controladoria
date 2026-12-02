@@ -520,7 +520,7 @@ export function ObraDashboard({
         const settledIds = new Set(settledEntries?.map(entry => entry.id) ?? []);
         const imported = (settledEntries ?? []).filter(entry => entry.type === 'receita' && entry.id.startsWith('imported-cash:'));
         const measurements = [
-          ...manual.filter(entry => !settledEntries || entry.status !== 'Pago' || settledIds.has(entry.id)),
+          ...manual.filter(entry => !settledEntries || (entry.status !== 'Pago' && !entry.receivedAmount) || settledIds.has(entry.id)),
           ...imported,
         ].sort((first, second) => second.date.localeCompare(first.date));
         const paid = measurements.filter(entry => entry.status === 'Pago');
@@ -564,9 +564,9 @@ export function ObraDashboard({
                 <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
-                <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista'}</td>
+                <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? (entry.receivedAmount ? 'Parcialmente recebida' : 'Em aberto') : 'Prevista'}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{entry.id.startsWith('imported-cash:') ? (importedMeasurements.get(entry.id) == null ? '—' : formatCurrency(Number(importedMeasurements.get(entry.id)))) : formatCurrency(entry.amount)}</td>
-                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.status === 'Pago' ? entry.amount : 0)}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.receivedAmount ?? (entry.status === 'Pago' ? entry.amount : 0))}</td>
                 <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
                   <span className="text-slate-500">Recebimento importado</span>
                   {entry.amount > 0 && <button type="button" disabled={savingReceipt} className="text-left font-semibold text-blue-700" onClick={() => {
