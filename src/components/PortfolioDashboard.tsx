@@ -875,7 +875,7 @@ export function PortfolioDashboard({
                       <th className="w-[150px] py-3 px-3 text-right">Previsto</th>
                       <th className="w-[145px] py-3 px-3 text-right">Valor Gasto</th>
                       <th className="w-[160px] py-3 px-3 text-right">Saldo</th>
-                      <th className="w-[180px] py-3 px-3 text-right">{cashMode ? 'Resultado em caixa' : 'Apuração'}</th>
+                      <th className="w-[180px] py-3 px-3 text-right">{cashMode ? 'Lucro' : 'Apuração'}</th>
                       <th className="w-[155px] py-3 pl-2 pr-4 text-right">Ações</th>
                     </tr>
                   </thead>

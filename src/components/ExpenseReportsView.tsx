@@ -805,7 +805,7 @@ export function ExpenseReportsView({
           </div>
 
           <div className="px-6 py-4">
-            <p className="text-xs text-slate-500">Caixa Real (Recebido − Pago)</p>
+            <p className="text-xs text-slate-500">Lucro</p>
             <p
               className={`mt-1 font-mono text-sm font-bold tabular-nums ${
                 report.saldoCaixaReal >= 0 ? 'text-emerald-700' : 'text-rose-700'

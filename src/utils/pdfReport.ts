@@ -309,7 +309,7 @@ export function buildObraPdfReportModel(
       tone: gastoOverBudget ? 'rose' : 'neutral',
     },
     {
-      label: cashBasis ? 'Resultado em caixa (Recebido - Pago)' : `Apuração (Contrato - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
+      label: cashBasis ? 'Lucro' : `Apuração (Contrato - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
       value: formatSignedCurrency(cashBasis ? saldoCaixaReal : summary.resultadoRealizado),
       detail: cashBasis
         ? `Margem de caixa: ${receitaRecebida > 0 ? formatPercent(saldoCaixaReal / receitaRecebida * 100) : '—'}`
@@ -1442,7 +1442,7 @@ export async function exportObraReportToPdf(params: {
     {name: cashBasis ? 'Receita recebida' : 'Receita bruta', p: plannedRevenue, a: actualRevenue},
     ...costRows,
     {name: cashBasis ? 'Total dos pagamentos' : 'Total dos custos', p: plannedCost, a: actualCost},
-    {name: cashBasis ? 'Resultado em caixa' : 'Resultado gerencial', p: resultP, a: resultA},
+    {name: cashBasis ? 'Lucro' : 'Resultado gerencial', p: resultP, a: resultA},
   ];
   table(
     ['Demonstrativo','Previsto','Realizado','Desvio favorável'],

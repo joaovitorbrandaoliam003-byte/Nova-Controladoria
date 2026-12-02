@@ -133,7 +133,7 @@ export function PortfolioKpiSection({
             </p>
 
             <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
-              {cashMode ? 'Resultado em caixa:' : 'Apuração:'}{' '}
+              {cashMode ? 'Lucro:' : 'Apuração:'}{' '}
               <strong className="font-mono text-slate-900 whitespace-nowrap">
                 {formatSignedCurrency(result)}
               </strong>
@@ -484,7 +484,7 @@ export function PortfolioKpiSection({
           </div>
 
           <div className="px-5 py-3.5 min-w-0">
-            <p className="text-xs text-slate-500">Caixa Real (Recebido − Pago)</p>
+            <p className="text-xs text-slate-500">Lucro</p>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
               <p
                 className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${
