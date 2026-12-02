@@ -1,20 +1,67 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type {FinancialRow} from '../utils/financialImport';
 import {formatCurrency} from '../utils/finance';
-export function ImportedFinancialSummary({rows,mode,budget}:{rows:FinancialRow[];mode:string;contract:number;budget:number}){
+export function ImportedFinancialSummary({rows,mode,budget,onViewNature}:{rows:FinancialRow[];mode:string;contract:number;budget:number;onViewNature?:(nature:string)=>void}){
+ const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
+ const [filter,setFilter]=useState('Todos');
  if(!rows.length)return null;
  const sum=(k:'credito'|'debito')=>rows.reduce((a,r)=>a+Math.round(Number(r[k])*100),0)/100;
  const credit=sum('credito'),debit=sum('debito');
  const by=(key:(r:FinancialRow)=>string)=>{const m=new Map<string,{credit:number;debit:number}>();for(const r of rows){const k=key(r)||'Não classificado';const x=m.get(k)||{credit:0,debit:0};x.credit+=Math.round(Number(r.credito)*100);x.debit+=Math.round(Number(r.debito)*100);m.set(k,x);}return [...m].map(([k,v])=>({k,credit:v.credit/100,debit:v.debit/100}));};
  const monthly=by(r=>r.data_baixa.slice(0,7)).sort((a,b)=>a.k.localeCompare(b.k));
- const cats=by(r=>r.categoria_controladoria||r.plano_financeiro).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
+ const cats=by(r=>(r.categoria_controladoria||r.plano_financeiro||'Geral').trim()).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
  const suppliers=by(r=>r.contraparte).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
  const money=formatCurrency;
  const table=(title:string,items:{k:string;credit:number;debit:number}[],abc=false)=>{let running=0;return <div className="overflow-auto"><h3 className="font-semibold mb-2">{title}</h3><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Item</th>{!abc&&<th className="text-right">Recebimentos</th>}<th className="text-right">Pagamentos</th><th className="text-right">{abc?'Classe / participação':'Saldo'}</th></tr></thead><tbody>{items.map(x=>{const before=running;const share=debit?x.debit/debit*100:0;running+=share;return <tr key={x.k} className="border-t"><td className="p-2">{x.k}</td>{!abc&&<td className="text-right">{money(x.credit)}</td>}<td className="text-right">{money(x.debit)}</td><td className="text-right">{abc?(before<80?'A':before<95?'B':'C')+' · '+share.toFixed(2)+'%':money(x.credit-x.debit)}</td></tr>})}</tbody></table></div>};
+ if(mode==='abc'){
+   let accumulated=0;
+   const items=(dimension==='nature'?cats:suppliers).map((item,index)=>{
+     const previous=accumulated;
+     accumulated+=Math.round(item.debit*100);
+     const base=Math.round(debit*100);
+     const share=base>0?Math.round(item.debit*100)/base*100:null;
+     const cumulative=base>0?accumulated/base*100:null;
+     const group=base<=0?'—':previous*100<base*80?'A':previous*100<base*95?'B':'C';
+     return {...item,index,share,cumulative,group};
+   });
+   const percent=(value:number|null)=>value===null?'—':value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+   const colors:Record<string,string>={A:'bg-blue-100 text-blue-800',B:'bg-amber-100 text-amber-900',C:'bg-slate-100 text-slate-700'};
+   return <section className="surface-card space-y-5 rounded-xl p-5">
+     <header><h2 className="text-xl font-bold">Curva ABC de pagamentos</h2><p className="mt-1 text-sm text-slate-500">Pagamentos importados por data de baixa · Total: <strong>{money(debit)}</strong></p></header>
+     <div className="flex flex-wrap gap-2" aria-label="Agrupar pagamentos">
+       {(['nature','supplier'] as const).map(key=><button key={key} type="button" aria-pressed={dimension===key} onClick={()=>{setDimension(key);setFilter('Todos');}} className={'rounded-lg border px-4 py-2 text-sm font-semibold '+(dimension===key?'border-blue-600 bg-blue-50 text-blue-800':'border-slate-200')}>{key==='nature'?'Por natureza':'Por fornecedor'}</button>)}
+     </div>
+     {debit>0 && <div className="grid gap-2 sm:grid-cols-3" aria-label="Filtrar por classe">
+       {['A','B','C'].map(group=>{
+         const records=items.filter(item=>item.group===group);
+         return <button type="button" key={group} aria-pressed={filter===group} onClick={()=>setFilter(filter===group?'Todos':group)} className={'rounded-xl border p-3 text-left '+(filter===group?'border-blue-600':'border-transparent')+' '+colors[group]}>
+           <span className="block text-sm font-semibold">Classe {group} · {records.length} {records.length===1?'item':'itens'}</span>
+           <strong className="block text-lg">{money(records.reduce((sum,item)=>sum+Math.round(item.debit*100),0)/100)}</strong>
+           <span className="text-xs">{percent(records.reduce((sum,item)=>sum+(item.share??0),0))} dos pagamentos</span>
+         </button>;
+       })}
+     </div>}
+     <p className="text-sm text-slate-600">{filter==='Todos'?'Classes A e B incluem o item que cruza os limites de 80% e 95% acumulados, respectivamente.': 'Exibindo classe '+filter+' · Clique na classe selecionada para mostrar todas.'}</p>
+     <div className="overflow-x-auto rounded-xl border border-slate-200">
+       <table className="w-full min-w-[740px] text-sm">
+         <thead><tr>{['Posição',dimension==='nature'?'Natureza':'Fornecedor','Pagamentos','Participação','Acumulado','Classe'].map((label,index)=><th key={label} scope="col" className={'p-3 '+(index>1?'text-right':'text-left')}>{label}</th>)}</tr></thead>
+         <tbody>{items.filter(item=>filter==='Todos'||item.group===filter).map(item=><tr key={item.k} className="border-t border-slate-100">
+           <td className="p-3 tabular-nums">{item.index+1}</td>
+           <td className="p-3 font-medium">{dimension==='nature'&&onViewNature?<button type="button" className="text-left text-blue-800 underline underline-offset-2" onClick={()=>onViewNature(item.k)}>{item.k}</button>:item.k}</td>
+           <td className="p-3 text-right font-semibold tabular-nums">{money(item.debit)}</td>
+           <td className="p-3 text-right tabular-nums">{percent(item.share)}<div aria-hidden="true" className="ml-auto mt-1 h-1.5 w-24 rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{width:Math.max(0,Math.min(100,item.share??0))+'%'}}/></div></td>
+           <td className="p-3 text-right tabular-nums">{percent(item.cumulative)}</td>
+           <td className="p-3 text-right"><span className={'rounded-md px-2 py-1 font-semibold '+(colors[item.group]??'')}>{item.group}</span></td>
+         </tr>)}
+         {!items.some(item=>filter==='Todos'||item.group===filter)&&<tr><td colSpan={6} className="p-6 text-center text-slate-500">Nenhum pagamento nesta seleção.</td></tr>}</tbody>
+       </table>
+     </div>
+   </section>;
+ }
  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — planilha importada'}</h2><p className="text-sm text-slate-500">Fonte: {rows.length} movimentações por data de baixa. Não somadas novamente aos lançamentos manuais por competência. Saldo financeiro não representa lucro contábil.</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Receitas recebidas',credit],['Despesas pagas',debit],['Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
  {(mode==='cash'||mode==='dre')&&table('Fechamento mensal realizado',monthly)}
- {(mode==='dre'||mode==='abc'||mode==='summary')&&table('Pagamentos classificados por natureza',cats,mode==='abc')}
- {mode==='abc'&&table('Pagamentos por fornecedor',suppliers,true)}
+ {(mode==='dre'||mode==='summary')&&table('Pagamentos classificados por natureza',cats)}
+
  </section>;
 }
