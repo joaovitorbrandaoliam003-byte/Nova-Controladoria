@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-export type FinancialRow = {credito_original?:number|null;categoria_controladoria?:string;data_baixa:string; vencimento:string|null; contraparte:string; titulo_parcela:string; documento:string; codigo_plano:string; plano_financeiro:string; credito:number; debito:number; saldo_origem:number|null; pagina_pdf:number|null; linha_origem:number};
+export type FinancialRow = {valor_medicao?:number|null;credito_original?:number|null;categoria_controladoria?:string;data_baixa:string; vencimento:string|null; contraparte:string; titulo_parcela:string; documento:string; codigo_plano:string; plano_financeiro:string; credito:number; debito:number; saldo_origem:number|null; pagina_pdf:number|null; linha_origem:number};
 export const fields=['data_baixa','vencimento','contraparte','titulo_parcela','documento','codigo_plano','plano_financeiro','credito','debito','saldo_origem','pagina_pdf'] as const;
 export const headers=['Data de baixa','Vencimento','Fornecedor / cliente / contraparte','Título / parcela','Documento','Código','Plano financeiro','Crédito (R$)','Débito (R$)','Saldo da origem (R$)','Página PDF'];
 const norm=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();

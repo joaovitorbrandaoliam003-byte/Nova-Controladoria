@@ -99,6 +99,7 @@ export function ObraDashboard({
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
   const [editingReceipt, setEditingReceipt] = useState<CashRow | null>(null);
+  const [measurementAmount, setMeasurementAmount] = useState('');
   const [receiptAmount, setReceiptAmount] = useState('');
   const [receiptError, setReceiptError] = useState('');
   const [savingReceipt, setSavingReceipt] = useState(false);
@@ -111,13 +112,19 @@ export function ObraDashboard({
       setReceiptError('Informe um valor positivo em reais, com até duas casas decimais.');
       return;
     }
+    const measured = measurementAmount.trim().replace(',', '.');
+    if (measured && (!/^\d{1,13}(\.\d{1,2})?$/.test(measured) || Number(measured) <= 0)) {
+      setReceiptError('Informe um valor da medição positivo, com até duas casas decimais.');
+      return;
+    }
     setSavingReceipt(true);
     setReceiptError('');
     try {
       const db = await planningClient();
       const result = await db.from('obra_movimentacoes_financeiras')
-        .update({credito: Number(value)})
+        .update({credito: Number(value), valor_medicao: measured ? Number(measured) : null})
         .eq('obra_id', obra.id).eq('id', editingReceipt.id).eq('credito', editingReceipt.credito)
+        .filter('valor_medicao', editingReceipt.valor_medicao == null ? 'is' : 'eq', editingReceipt.valor_medicao ?? null)
         .select('*').maybeSingle();
       if (result.error) throw result.error;
       if (!result.data) throw new Error('O recebimento foi alterado ou a edição não está disponível. Atualize a página e confira o valor.');
@@ -523,6 +530,7 @@ export function ObraDashboard({
           {id:'paid' as const, label:'Já pagas', entries:paid},
           {id:'open' as const, label:'Em aberto', entries:open},
         ];
+        const importedMeasurements = new Map(importedRows.map(row => ['imported-cash:' + row.id + ':credito', row.valor_medicao]));
         const visible = groups.find(group => group.id === measurementFilter)?.entries ?? [];
         return <section className="surface-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200">
@@ -536,9 +544,14 @@ export function ObraDashboard({
             </button>)}
           </div>
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+            <p className="w-full text-sm font-semibold">{editingReceipt.documento || formatDateBR(editingReceipt.data_baixa)}</p>
             <label className="grid gap-1 text-sm font-semibold">
-              Valor recebido (R$) · {editingReceipt.documento || formatDateBR(editingReceipt.data_baixa)}
-              <input autoFocus required inputMode="decimal" value={receiptAmount} onChange={event => setReceiptAmount(event.target.value)} className="rounded border border-slate-300 bg-white px-3 py-2" />
+              VALOR DA MEDIÇÃO
+              <input autoFocus inputMode="decimal" value={measurementAmount} onChange={event => setMeasurementAmount(event.target.value)} className="rounded border border-slate-300 bg-white px-3 py-2" />
+            </label>
+            <label className="grid gap-1 text-sm font-semibold">
+              VALOR RECEBIDO
+              <input required inputMode="decimal" value={receiptAmount} onChange={event => setReceiptAmount(event.target.value)} className="rounded border border-slate-300 bg-white px-3 py-2" />
             </label>
             <button type="submit" disabled={savingReceipt} className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingReceipt ? 'Salvando…' : 'Salvar valor'}</button>
             <button type="button" disabled={savingReceipt} onClick={() => setEditingReceipt(null)} className="px-3 py-2 text-sm font-semibold">Cancelar</button>
@@ -552,7 +565,7 @@ export function ObraDashboard({
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista'}</td>
-                <td className="p-3 font-semibold whitespace-nowrap">{entry.id.startsWith('imported-cash:') ? '—' : formatCurrency(entry.amount)}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{entry.id.startsWith('imported-cash:') ? (importedMeasurements.get(entry.id) == null ? '—' : formatCurrency(Number(importedMeasurements.get(entry.id)))) : formatCurrency(entry.amount)}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.status === 'Pago' ? entry.amount : 0)}</td>
                 <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
                   <span className="text-slate-500">Recebimento importado</span>
@@ -560,9 +573,10 @@ export function ObraDashboard({
                     const row = importedRows.find(item => entry.id === 'imported-cash:' + item.id + ':credito');
                     if (!row) return;
                     setEditingReceipt(row);
+                    setMeasurementAmount(row.valor_medicao == null ? '' : Number(row.valor_medicao).toFixed(2).replace('.', ','));
                     setReceiptAmount(Number(row.credito).toFixed(2).replace('.', ','));
                     setReceiptError('');
-                  }}>Editar valor</button>}
+                  }}>Editar medição</button>}
                 </div> : <div className="flex flex-wrap gap-3">
                   {onToggleEntryStatus && entry.status === 'Pendente' && <button type="button" onClick={() => void onToggleEntryStatus(entry)} className="font-semibold text-emerald-700">Marcar como paga</button>}
                   <button type="button" onClick={() => onEditEntry(entry)} className="font-semibold text-blue-700">Editar</button>
