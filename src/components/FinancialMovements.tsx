@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {planningClient} from './ManagementView';
 import {parseFinancial,exportFinancial,totals,rowKey,type FinancialRow} from '../utils/financialImport';
 import {COST_CATEGORIES,type Obra} from '../types/construction';
-import {formatCurrency} from '../utils/finance';
+import {formatCurrency,formatDateBR} from '../utils/finance';
 function suggestCategory(plan:string,categories:string[]):string {
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const s=norm(plan);const exact=categories.find(c=>norm(c)===s);if(exact)return exact;
@@ -50,8 +50,56 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Recebimentos',formatCurrency(t.credito/100)],['Pagamentos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl bg-slate-50 p-3"><p className="text-sm text-slate-500">{k}</p><p className="font-bold text-lg">{v}</p></div>)}</div>
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
  {!preview&&<div className="flex flex-wrap gap-2"><input className={button} placeholder="Fornecedor, documento, plano ou categoria" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select></div>}
- <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{['Data','Contraparte','Documento','Plano financeiro','Categoria Controladoria','Crédito','Débito','Linha'].map(h=><th className="text-left p-2" key={h}>{h}</th>)}</tr></thead><tbody>{tableRows.map((r,i)=><tr className="border-t" key={i}><td className="p-2 whitespace-nowrap">{r.data_baixa}</td><td className="p-2">{r.contraparte}</td><td className="p-2">{r.documento}</td><td className="p-2">{r.plano_financeiro}</td><td className="p-2">{preview?mapping[r.plano_financeiro]:(()=>{const id=(r as FinancialRow & {id?:string}).id;if(id&&editing?.id===id)return <div className="flex flex-wrap gap-2"><select aria-label="Nova natureza do lançamento" className={button} value={editing.category} onChange={e=>setEditing({id,category:e.target.value})}><option value="">Selecione</option>{categories.map(c=><option key={c}>{c}</option>)}</select><button type="button" className={button} disabled={busy||!editing.category} onClick={saveCategory}>Salvar</button><button type="button" disabled={busy} className={button} onClick={()=>setEditing(null)}>Cancelar</button></div>;return <>{r.categoria_controladoria||'A classificar'}{id&&r.debito!==0&&<button type="button" className="ml-2 text-blue-700 underline" disabled={busy} onClick={()=>setEditing({id,category:categories.includes(r.categoria_controladoria??'')?r.categoria_controladoria!:''})}>Editar natureza</button>}</>;})()}</td><td className="p-2 whitespace-nowrap">{formatCurrency(r.credito)}</td><td className="p-2 whitespace-nowrap">{formatCurrency(r.debito)}</td><td>{r.linha_origem}</td></tr>)}</tbody></table></div>
- <div className="flex gap-3 items-center"><button className={button} disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page+1} de {Math.max(1,Math.ceil(active.length/30))}</span><button className={button} disabled={(page+1)*30>=active.length} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>
+ <div className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+   <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabela de movimentações financeiras" tabIndex={0}>
+     <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-sm">
+       <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-700">
+         <tr>
+           {['Data','Contraparte','Documento','Plano financeiro','Natureza','Crédito','Débito','Linha'].map((label,index)=>
+             <th key={label} scope="col" className={'border-b border-slate-200 px-4 py-3 font-semibold whitespace-nowrap '+(index>=5?'text-right':'text-left')}>{label}</th>
+           )}
+         </tr>
+       </thead>
+       <tbody>
+         {tableRows.length===0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-600">{loaded ? 'Nenhuma movimentação encontrada.' : 'Carregando movimentações…'}</td></tr>}
+         {tableRows.map((r,index)=>{
+           const id=(r as FinancialRow & {id?:string}).id;
+           const category=preview ? mapping[r.plano_financeiro] : r.categoria_controladoria;
+           return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3">
+             <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
+             <td className="min-w-44 font-semibold text-slate-900">{r.contraparte || '—'}</td>
+             <td className="whitespace-nowrap text-xs font-medium text-slate-600">{r.documento || '—'}</td>
+             <td className="min-w-40 text-slate-700">{r.plano_financeiro || '—'}</td>
+             <td className="min-w-48">
+               {!preview && id && editing?.id===id ? <div className="flex flex-wrap gap-2">
+                 <select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({id,category:e.target.value})}>
+                   <option value="">Selecione</option>
+                   {categories.map(c=><option key={c}>{c}</option>)}
+                 </select>
+                 <button type="button" className={button} disabled={busy||!editing.category} onClick={saveCategory}>Salvar</button>
+                 <button type="button" className={button} disabled={busy} onClick={()=>setEditing(null)}>Cancelar</button>
+               </div> : <div className="flex flex-wrap items-center gap-2">
+                 <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{category || 'A classificar'}</span>
+                 {!preview && id && r.debito!==0 && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:categories.includes(category??'')?category!:''})}>Editar natureza</button>}
+               </div>}
+             </td>
+             <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
+             <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
+             <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
+           </tr>;
+         })}
+       </tbody>
+     </table>
+   </div>
+   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3">
+     <span className="text-xs text-slate-600">{active.length ? page*30+1 : 0}–{Math.min((page+1)*30,active.length)} de {active.length} lançamentos</span>
+     <nav aria-label="Paginação de movimentações" className="flex items-center gap-2">
+       <button type="button" className={button} disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button>
+       <span className="whitespace-nowrap text-xs tabular-nums text-slate-600">{page+1} / {Math.max(1,Math.ceil(active.length/30))}</span>
+       <button type="button" className={button} disabled={(page+1)*30>=active.length} onClick={()=>setPage(p=>p+1)}>Próxima</button>
+     </nav>
+   </div>
+ </div>
  <details><summary className="font-semibold">Histórico de importações ({batches.length})</summary>{batches.map(b=><div key={b.id} className="flex justify-between gap-2 border-t p-2"><span>{b.nome_arquivo} — {b.quantidade_lancamentos} registros — {new Date(b.created_at).toLocaleString('pt-BR')}</span><button disabled={busy} className={button} onClick={()=>undo(b.id)}>Desfazer lote</button></div>)}</details>
  </section>;
 }
