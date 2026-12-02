@@ -1,4 +1,4 @@
-import {obraFromCash} from '../utils/cashProjection';
+import {obraFromCash, type CashRow} from '../utils/cashProjection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -50,7 +50,6 @@ import { ManagementView } from './ManagementView';
 import { FinancialMovements } from './FinancialMovements';
 import { ImportedFinancialSummary } from './ImportedFinancialSummary';
 import { planningClient } from './ManagementView';
-import type { FinancialRow } from '../utils/financialImport';
 import { ObraTimelineRechartsCard } from './ObraTimelineRechartsCard';
 import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
 import { exportObraReportToPdf } from '../utils/pdfReport';
@@ -92,13 +91,45 @@ export function ObraDashboard({
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
-  const [importedRows,setImportedRows] = useState<FinancialRow[]>([]);
+  const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
-  useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active)setImportedRows(all);})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
+  useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active)setImportedRows(all);})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
   const [dreCash,setDreCash]=useState(true);
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
+  const [editingReceipt, setEditingReceipt] = useState<CashRow | null>(null);
+  const [receiptAmount, setReceiptAmount] = useState('');
+  const [receiptError, setReceiptError] = useState('');
+  const [savingReceipt, setSavingReceipt] = useState(false);
+
+  async function saveReceipt(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingReceipt || savingReceipt) return;
+    const value = receiptAmount.trim().replace(',', '.');
+    if (!/^\d{1,13}(\.\d{1,2})?$/.test(value) || Number(value) <= 0) {
+      setReceiptError('Informe um valor positivo em reais, com até duas casas decimais.');
+      return;
+    }
+    setSavingReceipt(true);
+    setReceiptError('');
+    try {
+      const db = await planningClient();
+      const result = await db.from('obra_movimentacoes_financeiras')
+        .update({credito: Number(value)})
+        .eq('obra_id', obra.id).eq('id', editingReceipt.id).eq('credito', editingReceipt.credito)
+        .select('*').maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) throw new Error('O recebimento foi alterado ou a edição não está disponível. Atualize a página e confira o valor.');
+      setImportedRows(rows => rows.map(row => row.id === editingReceipt.id ? result.data as CashRow : row));
+      setEditingReceipt(null);
+    } catch (error) {
+      setReceiptError((error as {message?: string})?.message || 'Não foi possível salvar o recebimento.');
+    } finally {
+      setSavingReceipt(false);
+    }
+  }
+
   const [financialFile, setFinancialFile] = useState<File | null>(null);
   const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'ledger' | 'measurements' | 'dre' | 'cash' | 'forecast' | 'abc' | 'alerts'>('summary');
   const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
@@ -504,6 +535,15 @@ export function ObraDashboard({
               <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100)}</strong>
             </button>)}
           </div>
+          {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
+            <label className="grid gap-1 text-sm font-semibold">
+              Valor recebido (R$) · {editingReceipt.documento || formatDateBR(editingReceipt.data_baixa)}
+              <input autoFocus required inputMode="decimal" value={receiptAmount} onChange={event => setReceiptAmount(event.target.value)} className="rounded border border-slate-300 bg-white px-3 py-2" />
+            </label>
+            <button type="submit" disabled={savingReceipt} className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{savingReceipt ? 'Salvando…' : 'Salvar valor'}</button>
+            <button type="button" disabled={savingReceipt} onClick={() => setEditingReceipt(null)} className="px-3 py-2 text-sm font-semibold">Cancelar</button>
+            {receiptError && <p role="alert" className="w-full text-sm text-rose-700">{receiptError}</p>}
+          </form>}
           {visible.length ? <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead><tr>{['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','Valor','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
@@ -513,7 +553,16 @@ export function ObraDashboard({
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista'}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.amount)}</td>
-                <td className="p-3">{entry.id.startsWith('imported-cash:') ? <span className="text-slate-500">Recebimento importado</span> : <div className="flex flex-wrap gap-3">
+                <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
+                  <span className="text-slate-500">Recebimento importado</span>
+                  {entry.amount > 0 && <button type="button" disabled={savingReceipt} className="text-left font-semibold text-blue-700" onClick={() => {
+                    const row = importedRows.find(item => entry.id === 'imported-cash:' + item.id + ':credito');
+                    if (!row) return;
+                    setEditingReceipt(row);
+                    setReceiptAmount(Number(row.credito).toFixed(2).replace('.', ','));
+                    setReceiptError('');
+                  }}>Editar valor</button>}
+                </div> : <div className="flex flex-wrap gap-3">
                   {onToggleEntryStatus && entry.status === 'Pendente' && <button type="button" onClick={() => void onToggleEntryStatus(entry)} className="font-semibold text-emerald-700">Marcar como paga</button>}
                   <button type="button" onClick={() => onEditEntry(entry)} className="font-semibold text-blue-700">Editar</button>
                   <button type="button" onClick={() => onDeleteEntry(entry.id,entry.description)} className="font-semibold text-rose-700">Excluir</button>

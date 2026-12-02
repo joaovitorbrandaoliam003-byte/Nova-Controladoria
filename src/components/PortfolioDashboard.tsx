@@ -78,7 +78,7 @@ export function PortfolioDashboard({
   const [cashError,setCashError]=useState('');
   const [basis,setBasis]=useState<'cash'|'competencia'>('cash');
   useEffect(()=>{let active=true;setCashRows([]);setCashError('');if(!obras.length)return;
-    (async()=>{const db=await planningClient();const result:CashRow[]=[];const ids=obras.map(o=>o.id);for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('id,obra_id,data_baixa,vencimento,contraparte,titulo_parcela,documento,codigo_plano,plano_financeiro,categoria_controladoria,credito,debito,saldo_origem,pagina_pdf,linha_origem').in('obra_id',ids).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active)setCashRows(result);})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};
+    (async()=>{const db=await planningClient();const result:CashRow[]=[];const ids=obras.map(o=>o.id);for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('id,obra_id,data_baixa,vencimento,contraparte,titulo_parcela,documento,codigo_plano,plano_financeiro,categoria_controladoria,credito,credito_original,debito,saldo_origem,pagina_pdf,linha_origem').in('obra_id',ids).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active)setCashRows(result);})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};
   },[obras]);
   const [scopeObraId, setScopeObraId] = useState<string>('todas');
   const [scopeStatus, setScopeStatus] = useState<'todos' | ObraStatus>('todos');

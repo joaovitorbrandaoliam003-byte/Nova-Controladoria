@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-export type FinancialRow = {categoria_controladoria?:string;data_baixa:string; vencimento:string|null; contraparte:string; titulo_parcela:string; documento:string; codigo_plano:string; plano_financeiro:string; credito:number; debito:number; saldo_origem:number|null; pagina_pdf:number|null; linha_origem:number};
+export type FinancialRow = {credito_original?:number|null;categoria_controladoria?:string;data_baixa:string; vencimento:string|null; contraparte:string; titulo_parcela:string; documento:string; codigo_plano:string; plano_financeiro:string; credito:number; debito:number; saldo_origem:number|null; pagina_pdf:number|null; linha_origem:number};
 export const fields=['data_baixa','vencimento','contraparte','titulo_parcela','documento','codigo_plano','plano_financeiro','credito','debito','saldo_origem','pagina_pdf'] as const;
 export const headers=['Data de baixa','Vencimento','Fornecedor / cliente / contraparte','Título / parcela','Documento','Código','Plano financeiro','Crédito (R$)','Débito (R$)','Saldo da origem (R$)','Página PDF'];
 const norm=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -22,5 +22,5 @@ export async function parseFinancial(buffer:ArrayBuffer){
  });if(!header)throw new Error('Cabeçalho não encontrado: Data de baixa, Crédito (R$), Débito (R$).');return {rows,warnings};
 }
 export const totals=(rows:FinancialRow[])=>rows.reduce((a,r)=>({credito:a.credito+Math.round(r.credito*100),debito:a.debito+Math.round(r.debito*100)}),{credito:0,debito:0});
-export const rowKey=(r:FinancialRow)=>JSON.stringify(fields.map(k=>r[k]));
+export const rowKey=(r:FinancialRow)=>JSON.stringify(fields.map(k=>k==='credito'?(r.credito_original??r.credito):r[k]));
 export async function exportFinancial(rows:FinancialRow[]){const wb=new ExcelJS.Workbook();const s=wb.addWorksheet('Movimentações');s.addRow(headers);rows.forEach(r=>s.addRow(fields.map(k=>r[k])));const buffer=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buffer as ArrayBuffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download='movimentacoes-financeiras.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}

@@ -4,14 +4,14 @@ export type CashRow=FinancialRow & {id:string;obra_id:string};
 export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
  const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0).map((k):Lancamento=>({
- id:'imported-cash:'+i+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===r.categoria_controladoria)?.id??obra.costCenters[0]?.id??null):null,
+ id:'imported-cash:'+((r as Partial<CashRow>).id??i)+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===r.categoria_controladoria)?.id??obra.costCenters[0]?.id??null):null,
  costCategory:r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'
  })));
  // The imported ledger is the source of settled cash for an obra with an import.
  // Never write this reporting projection to the manual ledger.
  const normalize=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const references=new Set<string>(); const settlements=new Set<string>();
- for(const e of entries){const base=e.type+'|'+cents(e.amount)+'|';const doc=normalize(e.documentNumber), name=normalize(e.supplierOrClient);if(doc)references.add(base+doc);if(name)settlements.add(base+e.date+'|'+name);}
+ for(const e of [...entries,...rows.filter(r=>r.credito_original!=null).map(r=>({type:'receita',amount:Number(r.credito_original),documentNumber:r.documento,date:r.data_baixa,supplierOrClient:r.contraparte}))]){const base=e.type+'|'+cents(e.amount)+'|';const doc=normalize(e.documentNumber), name=normalize(e.supplierOrClient);if(doc)references.add(base+doc);if(name)settlements.add(base+e.date+'|'+name);}
  const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;if(l.status!=='Pago')return false;const base=l.type+'|'+cents(l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+l.date+'|'+name));});
  return {...obra,lancamentos:[...manual,...entries]};
 }
