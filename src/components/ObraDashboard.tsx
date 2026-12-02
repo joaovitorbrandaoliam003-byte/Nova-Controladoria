@@ -546,13 +546,14 @@ export function ObraDashboard({
           </form>}
           {visible.length ? <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
-              <thead><tr>{['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','Valor','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
+              <thead><tr>{['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR DA MEDIÇÃO','VALOR RECEBIDO','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
               <tbody>{visible.map(entry => <tr key={entry.id} className="border-t border-slate-100">
                 <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista'}</td>
-                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.amount)}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{entry.id.startsWith('imported-cash:') ? '—' : formatCurrency(entry.amount)}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.status === 'Pago' ? entry.amount : 0)}</td>
                 <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
                   <span className="text-slate-500">Recebimento importado</span>
                   {entry.amount > 0 && <button type="button" disabled={savingReceipt} className="text-left font-semibold text-blue-700" onClick={() => {
