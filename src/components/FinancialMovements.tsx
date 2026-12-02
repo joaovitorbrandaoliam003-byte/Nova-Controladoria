@@ -55,13 +55,13 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
      <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-sm">
        <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-700">
          <tr>
-           {['Data','Contraparte','Documento','Plano financeiro','Natureza','Crédito','Débito','Linha'].map((label,index)=>
-             <th key={label} scope="col" className={'border-b border-slate-200 px-4 py-3 font-semibold whitespace-nowrap '+(index>=5?'text-right':'text-left')}>{label}</th>
+           {['Data','Contraparte','Documento','Plano financeiro','Natureza','Crédito','Débito','Linha',...(!preview ? ['Editar natureza'] : [])].map((label,index)=>
+             <th key={label} scope="col" className={'border-b border-slate-200 px-4 py-3 font-semibold whitespace-nowrap '+(index>=5&&index<=7?'text-right':'text-left')}>{label}</th>
            )}
          </tr>
        </thead>
        <tbody>
-         {tableRows.length===0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-600">{loaded ? 'Nenhuma movimentação encontrada.' : 'Carregando movimentações…'}</td></tr>}
+         {tableRows.length===0 && <tr><td colSpan={preview ? 8 : 9} className="px-4 py-10 text-center text-slate-600">{loaded ? 'Nenhuma movimentação encontrada.' : 'Carregando movimentações…'}</td></tr>}
          {tableRows.map((r,index)=>{
            const id=(r as FinancialRow & {id?:string}).id;
            const category=preview ? mapping[r.plano_financeiro] : r.categoria_controladoria;
@@ -70,22 +70,18 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="min-w-44 font-semibold text-slate-900">{r.contraparte || '—'}</td>
              <td className="whitespace-nowrap text-xs font-medium text-slate-600">{r.documento || '—'}</td>
              <td className="min-w-40 text-slate-700">{r.plano_financeiro || '—'}</td>
-             <td className="min-w-48">
-               {!preview && id && editing?.id===id ? <div className="flex flex-wrap gap-2">
+             <td className="min-w-48"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{category || 'A classificar'}</span></td>
+             <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
+             <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
+             <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
+             {!preview && <td className="min-w-36">{id && r.debito!==0 && (editing?.id===id ? <div className="flex flex-wrap gap-2">
                  <select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({id,category:e.target.value})}>
                    <option value="">Selecione</option>
                    {categories.map(c=><option key={c}>{c}</option>)}
                  </select>
                  <button type="button" className={button} disabled={busy||!editing.category} onClick={saveCategory}>Salvar</button>
                  <button type="button" className={button} disabled={busy} onClick={()=>setEditing(null)}>Cancelar</button>
-               </div> : <div className="flex flex-wrap items-center gap-2">
-                 <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{category || 'A classificar'}</span>
-                 {!preview && id && r.debito!==0 && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:categories.includes(category??'')?category!:''})}>Editar natureza</button>}
-               </div>}
-             </td>
-             <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
-             <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
-             <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
+               </div> : <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:categories.includes(category??'')?category!:''})}>Editar natureza</button>)}</td>}
            </tr>;
          })}
        </tbody>
