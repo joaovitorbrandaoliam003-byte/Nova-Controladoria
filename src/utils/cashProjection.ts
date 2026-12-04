@@ -5,11 +5,11 @@ const pr2024273CostNatures = new Map([
  ['Materiais de Construção', 'Fornecimento de Materiais'],
 ]);
 
-export function resolveCashCostNature(obra: Obra, nature: string): string {
+export function resolveCashCostNature(obra: Obra, nature: string, sourcePlanCode?: string): string {
  const category = nature.trim();
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
  if (/^(ferramentas|ferramental)$/i.test(category)) return 'Ferramentas';
- if (/^insumos?$/i.test(category)) return 'Insumo';
+ if (sourcePlanCode?.trim() === '2.01.04.48' || /^insumos?$/i.test(category)) return 'Insumo';
  const target = /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
   ? 'Terceiros'
   : pr2024273CostNatures.get(category);
@@ -23,7 +23,7 @@ export function resolveCashCostNature(obra: Obra, nature: string): string {
 
 export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
- const natureOf = (row: FinancialRow) => resolveCashCostNature(obra, row.categoria_controladoria || row.plano_financeiro || 'Geral');
+ const natureOf = (row: FinancialRow) => resolveCashCostNature(obra, row.categoria_controladoria || row.plano_financeiro || 'Geral', row.codigo_plano);
  const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0).map((k):Lancamento=>({
  id:'imported-cash:'+((r as Partial<CashRow>).id??i)+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===natureOf(r))?.id??obra.costCenters[0]?.id??null):null,
  costCategory:k==='debito'?natureOf(r):r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'
