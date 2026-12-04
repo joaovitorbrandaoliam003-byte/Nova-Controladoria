@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import {resolveCashCostNature} from '../utils/cashProjection';
 import {planningClient} from './ManagementView';
 import {parseFinancial,exportFinancial,totals,rowKey,type FinancialRow} from '../utils/financialImport';
 import {COST_CATEGORIES,type Obra} from '../types/construction';
@@ -14,15 +15,19 @@ type Batch={id:string;nome_arquivo:string;hash_arquivo:string;quantidade_lancame
 const button='rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-sm disabled:opacity-50';
 export function FinancialMovements({obra,customCategories=[],selectedFile,onFileConsumed,onChanged,natureFilter,onClearNature}:{obra:Obra;customCategories?:string[];selectedFile?:File|null;onFileConsumed?:()=>void;onChanged?:()=>void;natureFilter?:string;onClearNature?:()=>void}){
  const obraId=obra.id;
+ const natureOf = (row: FinancialRow) => {
+  const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
+  return Number(row.debito) !== 0 ? resolveCashCostNature(obra.code, nature) : nature.trim();
+ };
  const [editing,setEditing]=useState<{id:string;category:string}|null>(null);
  const [mapping,setMapping]=useState<Record<string,string>>({});
- const categories=Array.from(new Set<string>([...COST_CATEGORIES,...customCategories,...Object.keys(obra.approvedBudget??{}),...obra.costCenters.map(c=>c.category),...obra.lancamentos.map(l=>l.costCategory||'').filter(Boolean),'Recebimento contratual']));
+ const categories=Array.from(new Set<string>([...COST_CATEGORIES,...COST_CATEGORIES.map(category => resolveCashCostNature(obra.code, category)),...customCategories,...Object.keys(obra.approvedBudget??{}),...obra.costCenters.map(c=>c.category),...obra.lancamentos.map(l=>l.costCategory||'').filter(Boolean),'Recebimento contratual']));
  const [rows,setRows]=useState<FinancialRow[]>([]),[batches,setBatches]=useState<Batch[]>([]),[preview,setPreview]=useState<{rows:FinancialRow[];warnings:string[];hash:string;name:string}|null>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[page,setPage]=useState(0);
  const refresh=async()=>{setLoaded(false);const db=await planningClient();const b=await db.from('obra_importacoes_financeiras').select('*').eq('obra_id',obraId).order('created_at',{ascending:false});if(b.error)throw b.error;const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}setRows(all);setBatches(b.data);setLoaded(true);};
  const fail=(e:unknown)=>setError((e as {message?:string})?.message||String(e));
  useEffect(()=>{setPreview(null);setError('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]);
- const choose=async(file:File)=>{setBusy(true);setError('');setPreview(null);try{if(file.size>20*1024*1024)throw new Error('Arquivo acima de 20 MB');const buffer=await file.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');if(batches.some(b=>b.hash_arquivo===hash))throw new Error('Este arquivo já foi importado nesta obra.');const p=await parseFinancial(buffer);setMapping(Object.fromEntries([...new Set(p.rows.map(r=>r.plano_financeiro))].map(plan=>[plan, suggestCategory(plan,categories)])));setPreview({...p,hash,name:file.name});}catch(e){fail(e);}finally{setBusy(false);}};
+ const choose=async(file:File)=>{setBusy(true);setError('');setPreview(null);try{if(file.size>20*1024*1024)throw new Error('Arquivo acima de 20 MB');const buffer=await file.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');if(batches.some(b=>b.hash_arquivo===hash))throw new Error('Este arquivo já foi importado nesta obra.');const p=await parseFinancial(buffer);setMapping(Object.fromEntries([...new Set(p.rows.map(r=>r.plano_financeiro))].map(plan=>[plan, resolveCashCostNature(obra.code,suggestCategory(plan,categories))])));setPreview({...p,hash,name:file.name});}catch(e){fail(e);}finally{setBusy(false);}};
  useEffect(()=>{if(selectedFile&&loaded&&!busy){onFileConsumed?.();void choose(selectedFile);}},[selectedFile,loaded,busy]);
  const duplicates=useMemo(()=>{const keys=new Set(rows.map(rowKey));return preview?.rows.filter(r=>keys.has(rowKey(r))).length??0;},[rows,preview]);
  const manualMatches=useMemo(()=>preview?.rows.filter(r=>obra.lancamentos.some(l=>l.type!=='custo_previsto' && Math.round(l.amount*100)===Math.round(Math.abs(r.credito||r.debito)*100) && ((r.credito!==0)===(l.type==='receita')) && ((r.documento&&l.documentNumber===r.documento)||(l.date===r.data_baixa&&l.supplierOrClient.trim().toLowerCase()===r.contraparte.trim().toLowerCase())))).length??0,[preview,obra.lancamentos]);
@@ -30,7 +35,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
  const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
  const searchText = normalizeSearch(search);
- const filtered=rows.filter(r=>(!natureFilter || (r.categoria_controladoria||r.plano_financeiro||'Geral').trim()===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria].join(' ')).includes(searchText));
+ const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, natureOf(r)].join(' ')).includes(searchText));
  const active=preview?.rows??filtered;const t=totals(active);const tableRows=active.slice(page*30,page*30+30);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,rows,natureFilter]);
  async function saveCategory(){
   if(!editing||!categories.includes(editing.category))return;
@@ -64,7 +69,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
          {tableRows.length===0 && <tr><td colSpan={preview ? 8 : 9} className="px-4 py-10 text-center text-slate-600">{loaded ? 'Nenhuma movimentação encontrada.' : 'Carregando movimentações…'}</td></tr>}
          {tableRows.map((r,index)=>{
            const id=(r as FinancialRow & {id?:string}).id;
-           const category=preview ? mapping[r.plano_financeiro] : r.categoria_controladoria;
+           const category=preview ? mapping[r.plano_financeiro] : natureOf(r);
            return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3">
              <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
              <td className="min-w-44 font-semibold text-slate-900">{r.contraparte || '—'}</td>
