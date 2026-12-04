@@ -503,7 +503,7 @@ export function ObraDashboard({
         const measurements = [
           ...manual.filter(entry => !settledEntries || (entry.status !== 'Pago' && !entry.receivedAmount) || settledIds.has(entry.id)),
           ...imported,
-        ].sort((first, second) => second.date.localeCompare(first.date));
+        ].sort((first, second) => first.date.localeCompare(second.date));
         const paid = measurements.filter(entry => entry.status === 'Pago');
         const open = measurements.filter(entry => entry.status === 'Pendente');
         const groups = [
