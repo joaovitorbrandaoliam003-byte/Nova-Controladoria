@@ -9,7 +9,9 @@ const pr2024273CostNatures = new Map([
 export function resolveCashCostNature(obra: Obra, nature: string): string {
  const category = nature.trim();
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
- const target = pr2024273CostNatures.get(category);
+ const target = /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
+  ? 'Terceiros'
+  : pr2024273CostNatures.get(category);
  if (!target) return category;
  const matches = (name: string) => name.trim().toLocaleLowerCase('pt-BR') === target.toLocaleLowerCase('pt-BR');
  return Object.keys(obra.approvedBudget ?? {}).find(matches)
