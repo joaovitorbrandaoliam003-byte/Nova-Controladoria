@@ -1,15 +1,22 @@
 import React, { useState } from 'react';
 import type {FinancialRow} from '../utils/financialImport';
+import type {Obra} from '../types/construction';
+import {resolveCashCostNature} from '../utils/cashProjection';
 import {formatCurrency} from '../utils/finance';
-export function ImportedFinancialSummary({rows,mode,budget,onViewNature}:{rows:FinancialRow[];mode:string;contract:number;budget:number;onViewNature?:(nature:string)=>void}){
+export function ImportedFinancialSummary({rows,mode,budget,onViewNature,obra}:{rows:FinancialRow[];mode:string;contract:number;budget:number;obra:Obra;onViewNature?:(nature:string)=>void}){
  const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
  const [filter,setFilter]=useState('Todos');
  if(!rows.length)return null;
  const sum=(k:'credito'|'debito')=>rows.reduce((a,r)=>a+Math.round(Number(r[k])*100),0)/100;
  const credit=sum('credito'),debit=sum('debito');
- const by=(key:(r:FinancialRow)=>string)=>{const m=new Map<string,{credit:number;debit:number}>();for(const r of rows){const k=key(r)||'Não classificado';const x=m.get(k)||{credit:0,debit:0};x.credit+=Math.round(Number(r.credito)*100);x.debit+=Math.round(Number(r.debito)*100);m.set(k,x);}return [...m].map(([k,v])=>({k,credit:v.credit/100,debit:v.debit/100}));};
+ const by=(key:(r:FinancialRow)=>string, source = rows)=>{const m=new Map<string,{credit:number;debit:number}>();for(const r of source){const k=key(r)||'Não classificado';const x=m.get(k)||{credit:0,debit:0};x.credit+=Math.round(Number(r.credito)*100);x.debit+=Math.round(Number(r.debito)*100);m.set(k,x);}return [...m].map(([k,v])=>({k,credit:v.credit/100,debit:v.debit/100}));};
  const monthly=by(r=>r.data_baixa.slice(0,7)).sort((a,b)=>a.k.localeCompare(b.k));
- const cats=by(r=>(r.categoria_controladoria||r.plano_financeiro||'Geral').trim()).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
+ const paymentRows = rows.filter(row => Number(row.debito) !== 0);
+ const natureOf = (row: FinancialRow) =>
+   resolveCashCostNature(obra, row.categoria_controladoria || row.plano_financeiro || 'Geral', row.codigo_plano);
+ const cats = by(natureOf, paymentRows).sort((a, b) => b.debit - a.debit);
+ const plans = by(row => [row.codigo_plano?.trim(), row.plano_financeiro?.trim()].filter(Boolean).join(' — '))
+   .sort((a, b) => a.k.localeCompare(b.k, 'pt-BR', { numeric: true }));
  const suppliers=by(r=>r.contraparte).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
  const money=formatCurrency;
  const table=(items:{k:string;credit:number;debit:number}[],abc=false)=>{let running=0;return <div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Item</th>{!abc&&<th className="text-right">Recebimentos</th>}<th className="text-right">Pagamentos</th><th className="text-right">{abc?'Classe / participação':'Saldo'}</th></tr></thead><tbody>{items.map(x=>{const before=running;const share=debit?x.debit/debit*100:0;running+=share;return <tr key={x.k} className="border-t"><td className="p-2">{x.k}</td>{!abc&&<td className="text-right">{money(x.credit)}</td>}<td className="text-right">{money(x.debit)}</td><td className="text-right">{abc?(before<80?'A':before<95?'B':'C')+' · '+share.toFixed(2)+'%':money(x.credit-x.debit)}</td></tr>})}</tbody></table></div>};
@@ -72,6 +79,7 @@ export function ImportedFinancialSummary({rows,mode,budget,onViewNature}:{rows:F
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
  {(mode === 'cash' || mode === 'dre') && collapsible('Fechamento mensal realizado', monthly)}
  {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', cats)}
+ {(mode === 'dre' || mode === 'summary') && collapsible('Movimentações por plano financeiro', plans)}
 
 
  </section>;
