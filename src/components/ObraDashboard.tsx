@@ -1,5 +1,5 @@
 import {obraFromCash, type CashRow} from '../utils/cashProjection';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -53,7 +53,7 @@ import { ImportedFinancialSummary } from './ImportedFinancialSummary';
 import { planningClient } from './ManagementView';
 import { ObraTimelineRechartsCard } from './ObraTimelineRechartsCard';
 import { CategoryBreakdownChart, MonthlyBillingChart } from './InteractiveCharts';
-import { exportObraReportToPdf } from '../utils/pdfReport';
+import { exportObraReportToExcel, exportObraReportToPdf } from '../utils/pdfReport';
 
 interface ObraDashboardProps {
   obra: Obra;
@@ -146,12 +146,8 @@ export function ObraDashboard({
   const [entrySearch, setEntrySearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null);
   const [pdfError, setPdfError] = useState('');
-
-  const timelineChartRef = useRef<HTMLDivElement>(null);
-  const categoryChartRef = useRef<HTMLDivElement>(null);
-  const billingChartRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setCcFilter('todos');
@@ -312,46 +308,18 @@ export function ObraDashboard({
     URL.revokeObjectURL(url);
   };
 
-  const handleExportPdf = async () => {
-    if (exportingPdf) return;
+  const handleExportReport = async (format: 'pdf' | 'excel') => {
+    if (exporting) return;
     setPdfError('');
-    setExportingPdf(true);
+    setExporting(format);
     try {
-      if (obraTab !== 'summary') {
-        setObraTab('summary');
-        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      }
-      await exportObraReportToPdf({
-        obra: chartObra,
-        fullObra: obra,
-        expectedImportedCount: importedRows.length,
-        customCategories,
-        chartTargets: [
-          {
-            element: timelineChartRef.current,
-            title: 'Evolução Mensal: Valor Previsto vs. Valor Gasto',
-            subtitle: 'Curva S comparando Valor Previsto e Valor Gasto da obra.',
-          },
-          {
-            element: categoryChartRef.current,
-            title: 'Custos por Natureza: Valor Previsto vs. Valor Gasto',
-            subtitle: 'Distribuição dos custos previstos e realizados entre as naturezas lançadas.',
-          },
-          {
-            element: billingChartRef.current,
-            title: 'Gráfico de Receita vs. Custo Mensal',
-            subtitle: 'Medições de receita comparadas aos custos realizados por mês.',
-          },
-        ],
-      });
-    } catch (err) {
-      setPdfError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível gerar o arquivo PDF da obra.'
-      );
+      const options = { obra, dateFrom, dateTo, customCategories, expectedImportedCount: importedRows.length };
+      if (format === 'pdf') await exportObraReportToPdf(options);
+      else await exportObraReportToExcel(options);
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'Não foi possível gerar o relatório da obra.');
     } finally {
-      setExportingPdf(false);
+      setExporting(null);
     }
   };
 
@@ -454,17 +422,27 @@ export function ObraDashboard({
             <button
               type="button"
               data-testid="obra-export-pdf-btn"
-              onClick={handleExportPdf}
-              disabled={exportingPdf}
+              onClick={() => void handleExportReport('pdf')}
+              disabled={exporting !== null}
               aria-label={`Exportar relatório da obra ${obra.name} em PDF`}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60 disabled:cursor-wait whitespace-nowrap shrink-0 transition-colors"
             >
-              {exportingPdf ? (
+              {exporting === 'pdf' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <FileText className="h-3.5 w-3.5" />
               )}
-              {exportingPdf ? 'Gerando PDF...' : 'Exportar PDF'}
+              {exporting === 'pdf' ? 'Gerando PDF...' : 'Baixar PDF executivo'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleExportReport('excel')}
+              disabled={exporting !== null}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting === 'excel' ? 'Gerando Excel...' : 'Baixar Excel completo'}
             </button>
 
             <label className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 cursor-pointer whitespace-nowrap shrink-0">
@@ -948,12 +926,12 @@ export function ObraDashboard({
       </div>
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
-      <div ref={timelineChartRef} data-pdf-chart="obra-timeline">
+      <div data-pdf-chart="obra-timeline">
         <ObraTimelineRechartsCard obra={chartObra} />
       </div>
 
       {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
-      <div ref={categoryChartRef} data-pdf-chart="obra-category-breakdown">
+      <div data-pdf-chart="obra-category-breakdown">
         <CategoryBreakdownChart
           items={categoryBreakdown}
           totalGlobalBudget={chartSummary.totalPrevisto}
@@ -967,7 +945,7 @@ export function ObraDashboard({
       </div>
 
       {/* 3. Gráfico de Receita vs. Custo Mensal */}
-      <div ref={billingChartRef} data-pdf-chart="obra-monthly-billing">
+      <div data-pdf-chart="obra-monthly-billing">
         <MonthlyBillingChart
           series={billingSeries}
           onAddMeasurement={() => onAddEntry(null, 'receita')}

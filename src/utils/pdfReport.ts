@@ -1,7 +1,7 @@
 import { obraFromCash, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { classifyDreCost, dreCostGroups, planningClient } from '../components/ManagementView';
+import { planningClient } from '../components/ManagementView';
 import type {
   CategoryCostSummary,
   CentroCustoSituacao,
@@ -12,6 +12,8 @@ import type {
   ResultadoStatus,
 } from '../types/construction';
 import {
+  buildDateFilteredObra,
+  normalizeDateRange,
   computeCategoryBreakdown,
   computeExpenseReport,
   computeObraCostTimeline,
@@ -1077,22 +1079,22 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
  * Generates and downloads a polished A4 executive PDF report for an Obra dashboard,
  * embedding rendered Recharts and interactive chart images alongside KPIs and tables.
  */
-export async function exportObraReportToPdf(params: {
+interface ObraReportOptions {
   obra: Obra;
-  fullObra?: Obra;
   expectedImportedCount?: number;
   customCategories?: string[];
-  chartTargets?: PdfChartTarget[];
-}): Promise<string> {
-  const { obra, customCategories = [], chartTargets = [] } = params;
-  const full = params.fullObra ?? obra;
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+async function loadObraReport({ obra: full, ...params }: ObraReportOptions) {
   const db = await planningClient();
   const imported: CashRow[] = [];
   let expectedRows: number | null = null;
   for (let offset = 0; ; offset += 500) {
     const result = await db.from('obra_movimentacoes_financeiras').select('*', { count: offset === 0 ? 'exact' : undefined })
       .eq('obra_id', full.id).order('id').range(offset, offset + 499);
-    if (result.error) throw new Error('Não foi possível carregar os lançamentos financeiros para o PDF: ' + result.error.message);
+    if (result.error) throw new Error('Não foi possível carregar os lançamentos financeiros para o relatório: ' + result.error.message);
     if (offset === 0) expectedRows = result.count;
     imported.push(...result.data);
     if (result.data.length < 500) break;
@@ -1109,354 +1111,219 @@ export async function exportObraReportToPdf(params: {
       throw new Error('Esta sessão não conseguiu confirmar acesso aos movimentos financeiros da obra. Use a conta proprietária para exportar o relatório completo.');
     }
   }
-  const cashBasis = imported.length > 0;
-  const reportObra = cashBasis ? obraFromCash(full, imported) : obra;
-  const model = buildObraPdfReportModel(reportObra, customCategories, new Date(), cashBasis, cashBasis ? full : obra);
-  const charts = cashBasis ? [] : await captureChartImages(chartTargets);
+  return prepareObraReport(full, imported, params.customCategories, params.dateFrom, params.dateTo);
+}
 
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-    compress: true,
-  }) as JsPdfWithAutoTable;
-
-  let y = drawExecutiveHeaderBanner(doc, {
-    eyebrow: 'Controladoria Projetele · Relatório Executivo da Obra',
-    title: `${model.obraCode} - ${model.obraName}`,
-    subtitle: `Cliente: ${model.client} · Local: ${model.location} · Gestor: ${model.manager}`,
-    badge: `Situação: ${model.status}`,
-    emittedAtLabel: model.emittedAtLabel,
-  });
-
-  // Obra metadata box
-  doc.setFillColor(...PALETTE.slate50);
-  doc.setDrawColor(...PALETTE.slate200);
-  doc.setLineWidth(0.3);
-  const scopeLines = model.scope
-    ? doc.splitTextToSize(normalizePdfText(`Escopo: ${model.scope}`), CONTENT_W - 7)
-    : [];
-  const metaH = scopeLines.length > 0 ? 13 + scopeLines.length * 3.6 : 12;
-  doc.roundedRect(MARGIN_X, y, CONTENT_W, metaH, 1.8, 1.8, 'FD');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.8);
-  doc.setTextColor(...PALETTE.slate700);
-  doc.text(normalizePdfText(`Prazo: ${model.scheduleLabel}`), MARGIN_X + 3.5, y + 5.2);
-  doc.text(
-    normalizePdfText(`Centro de Custo Único: ${model.primaryCcLabel}`),
-    MARGIN_X + 3.5,
-    y + 9.4
-  );
-
-  if (scopeLines.length > 0) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.4);
-    doc.setTextColor(...PALETTE.slate500);
-    doc.text(scopeLines, MARGIN_X + 3.5, y + 13.6);
-  }
-
-  y += metaH + 5;
-
-  // Executive KPIs + Cashflow Strip
-  y = drawSectionHeading(
-    doc,
-    y,
-    'Resumo Financeiro e Apuração da Obra',
-    cashBasis ? /*count*/ `${imported.length} movimentos importados. Recebimentos e pagamentos por data de baixa.` : 'Valor Global do Contrato inalterado por custos; comparação direta entre Valor Previsto e Valor Gasto.'
-  );
-  y = drawKpiGrid(doc, y, model.kpis);
-  y = drawCashflowStrip(doc, y, model.cashflowStrip);
-
-  // Embedded Recharts & Interactive Charts
-  y = drawChartCards(
-    doc,
-    y,
-    charts,
-    'Gráficos de Evolução, Natureza e Faturamento',
-    'Visualizações extraídas diretamente do painel gerencial da obra.'
-  );
-
-  // Cost Centers Table
-  if (model.costCenters.length > 0) {
-    y = drawSectionHeading(
-      doc,
-      y + 2,
-      'Centro de Custo Único da Obra',
-      'Consolidado de Valor Previsto, Valor Gasto, Saldo e percentual executado.'
-    );
-    autoTable(doc, {
-      startY: y,
-      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 18 },
-      head: [
-        [
-          'Código',
-          'Centro de Custo / Categoria',
-          'Valor Previsto',
-          'Valor Gasto',
-          'Saldo',
-          '% Exec.',
-          'Situação',
-        ],
-      ],
-      body: model.costCenters.map((cc) => [
-        normalizePdfText(cc.code),
-        normalizePdfText(`${cc.name}\n${cc.category}`),
-        normalizePdfText(cc.previstoFormatted),
-        normalizePdfText(cc.realizadoFormatted),
-        normalizePdfText(cc.desvioFormatted),
-        normalizePdfText(cc.percentualFormatted),
-        normalizePdfText(cc.situacaoLabel),
-      ]),
-      theme: 'grid',
-      styles: {
-        font: 'helvetica',
-        fontSize: 7.8,
-        cellPadding: 2.3,
-        textColor: PALETTE.navy,
-        lineColor: PALETTE.slate200,
-        lineWidth: 0.2,
-      },
-      headStyles: {
-        fillColor: PALETTE.navy,
-        textColor: PALETTE.white,
-        fontStyle: 'bold',
-        fontSize: 7.6,
-      },
-      columnStyles: {
-        0: { cellWidth: 24 },
-        2: { halign: 'right' },
-        3: { halign: 'right' },
-        4: { halign: 'right' },
-        5: { halign: 'right', cellWidth: 16 },
-        6: { cellWidth: 22 },
-      },
-    });
-    y = getFinalY(doc, y + 20) + 6;
-  }
-
-  // Category Breakdown Table
-  if (model.categories.length > 0) {
-    y = drawSectionHeading(
-      doc,
-      y,
-      'Composição de Custos por Natureza',
-      'Distribuição do Valor Previsto e do Valor Gasto entre as naturezas de custo.'
-    );
-    autoTable(doc, {
-      startY: y,
-      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 18 },
-      head: [
-        [
-          'Natureza / Categoria',
-          'Valor Previsto',
-          'Valor Gasto',
-          'Saldo (Prev. - Gasto)',
-          'Part. (%)',
-        ],
-      ],
-      body: model.categories.map((c) => [
-        normalizePdfText(c.category),
-        normalizePdfText(c.previstoFormatted),
-        normalizePdfText(c.realizadoFormatted),
-        normalizePdfText(c.desvioFormatted),
-        normalizePdfText(c.participacaoFormatted),
-      ]),
-      theme: 'striped',
-      styles: {
-        font: 'helvetica',
-        fontSize: 7.8,
-        cellPadding: 2.2,
-        textColor: PALETTE.navy,
-        lineColor: PALETTE.slate200,
-        lineWidth: 0.15,
-      },
-      headStyles: {
-        fillColor: PALETTE.navy,
-        textColor: PALETTE.white,
-        fontStyle: 'bold',
-        fontSize: 7.6,
-      },
-      alternateRowStyles: { fillColor: PALETTE.slate50 },
-      columnStyles: {
-        1: { halign: 'right' },
-        2: { halign: 'right' },
-        3: { halign: 'right' },
-        4: { halign: 'right', cellWidth: 18 },
-      },
-    });
-    y = getFinalY(doc, y + 20) + 6;
-  }
-
-  // Ledger Entries Table
-  if (model.ledgerRows.length > 0) {
-    y = drawSectionHeading(
-      doc,
-      y,
-      `Extrato de Lançamentos (${model.ledgerRows.length} registros)`,
-      'Histórico cronológico de Valor Previsto, Valor Gasto e Receitas / Medições.'
-    );
-    autoTable(doc, {
-      startY: y,
-      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 18 },
-      head: [
-        [
-          'Data',
-          'Tipo',
-          'Natureza',
-          'Discriminação / Fornecedor',
-          'Qtd.',
-          'Status',
-          'Previsto',
-          'Gasto / Rec.',
-        ],
-      ],
-      body: model.ledgerRows.map((row) => [
-        normalizePdfText(row.dateBR),
-        normalizePdfText(row.tipoLabel),
-        normalizePdfText(row.ccAndCategory),
-        normalizePdfText(`${row.description}\n${row.supplierAndDoc}`),
-        normalizePdfText(row.quantityLabel),
-        normalizePdfText(row.status),
-        normalizePdfText(row.previstoFormatted),
-        normalizePdfText(row.realizadoOrReceitaFormatted),
-      ]),
-      foot: [
-        [
-          'Total',
-          '',
-          '',
-          normalizePdfText(
-            `Receitas: ${model.totals.receitaTotalFormatted} (${model.ledgerRows.length} itens)`
-          ),
-          '',
-          '',
-          normalizePdfText(model.totals.previstoTotalFormatted),
-          normalizePdfText(model.totals.realizadoTotalFormatted),
-        ],
-      ],
-      theme: 'striped',
-      styles: {
-        font: 'helvetica',
-        fontSize: 7.1,
-        cellPadding: 2,
-        textColor: PALETTE.navy,
-        lineColor: PALETTE.slate200,
-        lineWidth: 0.15,
-        overflow: 'linebreak',
-      },
-      headStyles: {
-        fillColor: PALETTE.navy,
-        textColor: PALETTE.white,
-        fontStyle: 'bold',
-        fontSize: 7.2,
-      },
-      footStyles: {
-        fillColor: [241, 245, 249],
-        textColor: PALETTE.navy,
-        fontStyle: 'bold',
-        fontSize: 7.3,
-      },
-      alternateRowStyles: { fillColor: PALETTE.slate50 },
-      columnStyles: {
-        0: { cellWidth: 18 },
-        1: { cellWidth: 20 },
-        2: { cellWidth: 25 },
-        4: { halign: 'right', cellWidth: 15 },
-        5: { cellWidth: 15 },
-        6: { halign: 'right', cellWidth: 22 },
-        7: { halign: 'right', cellWidth: 23 },
-      },
-    });
-  }
-
-  // Full-contract planning and DRE, independent of the selected chart period.
-  const [stagesResult, monthlyResult] = await Promise.all([
-    db.from('obra_cronograma_etapas').select('*').eq('obra_id',full.id).order('planned_date'),
-    db.from('obra_cronograma_mensal').select('*').eq('obra_id',full.id).order('month'),
-  ]);
-  if (stagesResult.error || monthlyResult.error) throw new Error('Não foi possível incluir o cronograma no PDF. Verifique as migrações do Supabase.');
-  const stages = stagesResult.data ?? [];
-  const stageMonths = new Set(stages.map(t=>String(t.planned_date).slice(0,7)));
-  const legacy = (monthlyResult.data ?? []).filter(t=>!stageMonths.has(String(t.month).slice(0,7)));
-  const planned = [...stages.map(t=>({description:String(t.activity),date:String(t.planned_date),revenue:Number(t.planned_revenue),cost:Number(t.planned_cost),physical:Number(t.physical_percent)})),...legacy.map(t=>({description:'Planejamento mensal',date:String(t.month),revenue:Number(t.revenue),cost:Number(t.cost),physical:Number(t.physical)}))].sort((a,b)=>a.date.localeCompare(b.date));
-  const total = (values:number[])=>values.reduce((a,b)=>a+b,0);
-  const table = (head:string[],body:string[][],foot?:string[][]) => {
-    autoTable(doc,{startY:y,margin:{left:MARGIN_X,right:MARGIN_X,bottom:18},head:[head],body:body.map(row=>row.map(normalizePdfText)),foot,theme:'striped',styles:{font:'helvetica',fontSize:8,cellPadding:2.2},headStyles:{fillColor:PALETTE.navy,textColor:PALETTE.white},footStyles:{fillColor:PALETTE.slate50,textColor:PALETTE.navy,fontStyle:'bold'}});
-    y=getFinalY(doc,y+20)+6;
+export function prepareObraReport(
+  obra: Obra,
+  imported: CashRow[],
+  customCategories: string[] = [],
+  dateFrom = '',
+  dateTo = ''
+) {
+  const range = normalizeDateRange(dateFrom, dateTo);
+  const inPeriod = (date: string) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
+  const projected = obraFromCash(obra, imported);
+  const filtered = buildDateFilteredObra(projected, dateFrom, dateTo);
+  const cashObra = {
+    ...filtered,
+    lancamentos: [
+      ...projected.lancamentos.filter(entry => entry.type === 'custo_previsto'),
+      ...filtered.lancamentos.filter(entry => entry.type !== 'custo_previsto'),
+    ],
   };
-  if (cashBasis) {
-    doc.addPage(); y=20;
-    y=drawSectionHeading(doc,y,'Fechamento mensal de caixa','Recebimentos, pagamentos e saldo por mês de baixa.');
-    const byMonth = new Map<string, { credit:number; debit:number }>();
-    for (const entry of reportObra.lancamentos) {
-      if (entry.type === 'custo_previsto') continue;
-      const month = entry.date.slice(0,7);
-      const amounts = byMonth.get(month) ?? {credit:0,debit:0};
-      if (entry.type === 'receita') amounts.credit += Math.round(entry.amount * 100);
-      else amounts.debit += Math.round(entry.amount * 100);
-      byMonth.set(month, amounts);
-    }
-    table(['Mês','Recebimentos','Pagamentos','Saldo'], [...byMonth].sort(([a],[b])=>a.localeCompare(b)).map(([month,a])=>[month,formatCurrency(a.credit/100),formatCurrency(a.debit/100),formatSignedCurrency((a.credit-a.debit)/100)]));
-  }
-  doc.addPage(); y=20;
-  y=drawSectionHeading(doc,y,'Cronograma físico-financeiro','Etapas previstas de todo o contrato. Medições realizadas são apuradas por competência na tabela seguinte.');
-  table(['Execução / atividade','Data prevista','Medição prevista','Custo previsto','Avanço (%)'],planned.length?planned.map(t=>[t.description,formatDateBR(t.date),formatCurrency(t.revenue),formatCurrency(t.cost),formatPercent(t.physical)]):[['Nenhuma etapa cadastrada','—','—','—','—']], [['Total','',formatCurrency(total(planned.map(t=>t.revenue))),formatCurrency(total(planned.map(t=>t.cost))),formatPercent(total(planned.map(t=>t.physical)))]]);
-  const months=[...new Set([...planned.map(t=>t.date.slice(0,7)),...full.lancamentos.filter(e=>e.type!=='custo_previsto').map(e=>e.date.slice(0,7))])].sort();
-  y=drawSectionHeading(doc,y,'Medições e recebimentos da obra','Boletins por competência e recebimentos por nota fiscal.');
-  table(['Mês','Medição prev.','Medição real.','Desvio medição','Custo prev.','Gasto real.'],months.length ? months.map(m=>{const p=planned.filter(t=>t.date.startsWith(m));const e=full.lancamentos.filter(t=>t.date.startsWith(m));const rev=total(p.map(t=>t.revenue)),actual=total(e.filter(t=>t.type==='receita').map(t=>t.amount));return [m,p.length?formatCurrency(rev):'—',formatCurrency(actual),p.length?formatSignedCurrency(actual-rev):'—',p.length?formatCurrency(total(p.map(t=>t.cost))):'—',formatCurrency(total(e.filter(t=>t.type==='custo_realizado').map(t=>t.amount)))];}) : [['Sem medições cadastradas','—','—','—','—','—']]);
-  if (cashBasis) {
-    const receipts = imported.filter(row => Number(row.credito) !== 0)
-      .sort((first, second) => first.data_baixa.localeCompare(second.data_baixa));
-    if (receipts.length) {
-      y=drawSectionHeading(doc,y,'Recebimentos por nota fiscal','Pagamentos recebidos por data de baixa. A competência da medição depende do boletim aprovado.');
-      table(['Data de baixa','Contraparte','Nota fiscal / documento','Valor recebido'], receipts.map(row => [
-        formatDateBR(row.data_baixa), row.contraparte || '—', row.documento || '—', formatCurrency(Number(row.credito)),
-      ]), [['Total recebido na importação','','',formatCurrency(receipts.reduce((sum,row)=>sum+Math.round(Number(row.credito)*100),0)/100)]]);
-    }
-  }
-  doc.addPage(); y=20;
-  y=drawSectionHeading(
-    doc, y,
-    cashBasis ? 'DRE gerencial acumulada — regime de caixa' : 'DRE gerencial acumulada da obra',
-    cashBasis ? 'Receitas recebidas e despesas pagas por data de baixa, classificadas por natureza.' : 'Receitas medidas e custos incorridos, agrupados por natureza de custo.'
-  );
-  const actualObra = cashBasis ? reportObra : full;
-  const entries = actualObra.lancamentos.map(entry => ({
-    ...entry,
-    category: entry.costCategory || actualObra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral',
+  const totals = computeObraSummary(cashObra);
+  const categories = computeCategoryBreakdown([cashObra], customCategories)
+    .filter(row => row.previsto !== 0 || row.realizado !== 0);
+  const settledIds = new Set(projected.lancamentos.map(entry => entry.id));
+  const measurements = obra.lancamentos.filter(entry => entry.type === 'receita' && inPeriod(entry.date)
+    && (entry.status !== 'Pago' || settledIds.has(entry.id))).map(entry => ({
+    date: entry.date,
+    description: entry.description,
+    document: entry.documentNumber,
+    status: entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista',
+    measured: entry.amount as number | null,
+    received: entry.receivedAmount ?? (entry.status === 'Pago' ? entry.amount : 0),
+    due: null as string | null,
   }));
-  const actualRevenue = total(entries.filter(entry => entry.type === 'receita').map(entry => entry.amount));
-  const plannedRevenue = planned.length ? total(planned.map(item => item.revenue)) : full.contractValue;
-  const budgetByCategory = computeCategoryBreakdown([full], customCategories);
-  const costRows = dreCostGroups.map(group => ({
-    name: '(-) ' + group,
-    p: -total(budgetByCategory.filter(item => classifyDreCost(item.category) === group).map(item => item.previsto)),
-    a: -total(entries.filter(entry => entry.type === 'custo_realizado' && classifyDreCost(entry.category) === group).map(entry => entry.amount)),
-  }));
-  const plannedCost = total(costRows.map(row => row.p));
-  const actualCost = total(costRows.map(row => row.a));
-  const resultP = plannedRevenue + plannedCost;
-  const resultA = actualRevenue + actualCost;
-  const dreRows = [
-    {name: cashBasis ? 'Receita recebida' : 'Receita bruta', p: plannedRevenue, a: actualRevenue},
-    ...costRows,
-    {name: cashBasis ? 'Total dos pagamentos' : 'Total dos custos', p: plannedCost, a: actualCost},
-    {name: cashBasis ? 'Lucro' : 'Resultado gerencial', p: resultP, a: resultA},
+  const periodRows = imported.filter(row => inPeriod(row.data_baixa));
+  for (const row of periodRows) {
+    const received = Number(row.credito);
+    if (!received && row.valor_medicao == null) continue;
+    const measured = row.valor_medicao == null ? null : Number(row.valor_medicao);
+    measurements.push({
+      date: row.data_baixa,
+      description: row.plano_financeiro,
+      document: row.documento,
+      status: measured !== null && Math.round((measured - received) * 100) > 0 ? 'Em aberto' : 'Já paga',
+      measured,
+      received,
+      due: row.vencimento,
+    });
+  }
+  const cashTotal = (type: 'receita' | 'custo_realizado') => cashObra.lancamentos.reduce((sum, entry) =>
+    sum + (entry.type === type ? Math.round(entry.amount * 100) : 0), 0) / 100;
+  return {
+    obra, categories, measurements, settledIds,
+    received: cashTotal('receita'),
+    budget: totals.totalPrevisto,
+    paid: cashTotal('custo_realizado'),
+    period: range.isActive
+      ? `${range.from ? formatDateBR(range.from) : 'Início'} a ${range.to ? formatDateBR(range.to) : 'último lançamento'}`
+      : 'Todo o período da obra',
+    imported: periodRows.sort((a, b) => a.data_baixa.localeCompare(b.data_baixa) || a.linha_origem - b.linha_origem),
+    manual: obra.lancamentos.filter(entry => inPeriod(entry.date) || entry.type === 'custo_previsto'),
+  };
+}
+
+type ObraReport = ReturnType<typeof prepareObraReport>;
+
+function measurementBalance(row: ObraReport['measurements'][number]): number | null {
+  return row.measured === null ? null : Math.max(0, Math.round((row.measured - row.received) * 100) / 100);
+}
+
+export function buildExecutiveObraPdf(report: ObraReport) {
+  const { obra, budget, paid, received, categories, measurements, period } = report;
+  const profit = (Math.round(received * 100) - Math.round(paid * 100)) / 100;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) as JsPdfWithAutoTable;
+  const header = (title: string) => drawExecutiveHeaderBanner(doc, {
+    eyebrow: `Controladoria Projetele · ${title}`,
+    title: `${obra.code} - ${obra.name}`,
+    subtitle: `Responsável: ${obra.manager || 'Não informado'}`,
+    badge: obra.status,
+    emittedAtLabel: formatEmittedAtBR(),
+  });
+  const table = (y: number, head: string[], body: string[][], firstColumnWidth = 70) => {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 18 },
+      head: [head],
+      body: body.map(row => row.map(normalizePdfText)),
+      theme: 'striped',
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.4, overflow: 'ellipsize' },
+      headStyles: { fillColor: PALETTE.navy, fontSize: 8 },
+      columnStyles: { 0: { cellWidth: firstColumnWidth } },
+    });
+    return getFinalY(doc, y) + 8;
+  };
+
+  let y = header('Relatório executivo');
+  y = drawSectionHeading(doc, y, 'Resultado da obra', `${period} · Contrato: ${formatCurrency(obra.contractValue)}`);
+  y = drawKpiGrid(doc, y, [
+    { label: 'Orçado', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
+    { label: 'Gasto', value: formatCurrency(paid), detail: 'Pagamentos no período', tone: 'neutral' },
+    { label: 'Diferença entre o previsto e o pago', value: formatSignedCurrency(budget - paid), detail: 'Orçado menos gasto', tone: budget < paid ? 'rose' : 'neutral' },
+    { label: '% do orçamento utilizado', value: budget > 0 ? formatPercent(paid / budget * 100) : '—', detail: 'Gasto no período sobre o orçamento total', tone: 'neutral' },
+  ]);
+  y = drawSectionHeading(doc, y + 4, 'Resultado em caixa', 'Lucro em caixa = recebido − pago');
+  y = table(y, ['Recebido', 'Pago', 'Lucro em caixa', 'Margem de caixa'], [[
+    formatCurrency(received), formatCurrency(paid), formatSignedCurrency(profit),
+    received > 0 ? formatPercent(profit / received * 100) : '—',
+  ]], 45);
+  y = drawSectionHeading(doc, y, 'Orçamento por natureza', 'Maiores diferenças. Consulte o Excel para a relação completa.');
+  const topCategories = [...categories].sort((a, b) => {
+    const unbudgeted = (row: typeof a) => Number(row.previsto === 0 && row.realizado > 0);
+    return unbudgeted(b) - unbudgeted(a)
+      || Math.abs(b.previsto - b.realizado) - Math.abs(a.previsto - a.realizado);
+  }).slice(0, 7);
+  table(y, ['Natureza', 'Orçado', 'Gasto', 'Diferença'], topCategories.length
+    ? topCategories.map(row => [
+      row.category + (row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : ''),
+      formatCurrency(row.previsto), formatCurrency(row.realizado), formatSignedCurrency(row.previsto - row.realizado),
+    ])
+    : [['Sem lançamentos no período', '—', '—', '—']]);
+
+  doc.addPage();
+  y = header('Medições e recebimentos');
+  y = drawSectionHeading(doc, y, 'Resumo das medições', 'Valor medido conforme cadastro. Datas de baixa constam no Excel.');
+  const groups: [string, ObraReport['measurements']][] = [
+    ['Lançadas', measurements],
+    ['Já pagas', measurements.filter(row => row.status === 'Já paga')],
+    ['Em aberto', measurements.filter(row => row.status === 'Em aberto')],
   ];
-  table(
-    ['Demonstrativo','Previsto','Realizado','Desvio favorável'],
-    dreRows.map(row => [row.name, formatCurrency(row.p), formatCurrency(row.a), formatSignedCurrency(row.a - row.p)]),
-    [[cashBasis ? 'Margem de caixa' : 'Margem gerencial', plannedRevenue > 0 ? formatPercent(resultP/plannedRevenue*100) : '—', actualRevenue > 0 ? formatPercent(resultA/actualRevenue*100) : '—','']]
-  );
+  y = table(y, ['Situação', 'Registros', 'Valor medido', 'Valor recebido', 'A receber'], groups.map(([label, rows]) => {
+    const sum = (amount: (row: typeof rows[number]) => number) =>
+      formatCurrency(rows.reduce((total, row) => total + Math.round(amount(row) * 100), 0) / 100);
+    return [label, String(rows.length), rows.some(row => row.measured !== null) ? sum(row => row.measured ?? 0) : '—',
+      sum(row => row.received), sum(row => row.status === 'Em aberto' ? measurementBalance(row) ?? 0 : 0)];
+  }), 48);
+  const open = measurements.filter(row => row.status === 'Em aberto' && (measurementBalance(row) ?? 0) > 0)
+    .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.date.localeCompare(b.date));
+  y = drawSectionHeading(doc, y, 'Recebimentos em aberto', 'Até oito registros. Consulte o Excel para todos os detalhes.');
+  table(y, ['Medição / documento', 'Data do registro', 'Vencimento', 'A receber'], open.length
+    ? open.slice(0, 8).map(row => [row.document || row.description, formatDateBR(row.date),
+      row.due ? formatDateBR(row.due) : '—', formatCurrency(measurementBalance(row) ?? 0)])
+    : [['Sem recebimentos em aberto no período', '—', '—', '—']]);
+  applyPageFooters(doc, `Controladoria Projetele · ${obra.code}`);
+  return doc;
+}
 
-  applyPageFooters(
-    doc,
-    `Controladoria Projetele · Relatório Executivo — ${model.obraCode} (${model.obraName})`
-  );
+export async function exportObraReportToPdf(params: ObraReportOptions): Promise<string> {
+  const report = await loadObraReport(params);
+  const filename = sanitizePdfFilename(`${report.obra.code}-relatorio-executivo`);
+  buildExecutiveObraPdf(report).save(filename);
+  return filename;
+}
 
-  doc.save(model.filename);
-  return model.filename;
+export async function buildObraReportWorkbook(report: ObraReport) {
+  const { default: ExcelJS } = await import('exceljs');
+  const { categories, measurements, imported, manual, settledIds } = report;
+  const workbook = new ExcelJS.Workbook();
+  const addSheet = (name: string, headers: string[], rows: (string | number | null)[][], currencyColumns: number[]) => {
+    const sheet = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
+    sheet.addRow(headers);
+    sheet.addRows(rows);
+    sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, sheet.rowCount), column: headers.length } };
+    sheet.getRow(1).font = { bold: true };
+    headers.forEach((label, index) => {
+      sheet.getColumn(index + 1).width = Math.max(18, label.length + 2);
+    });
+    currencyColumns.forEach(column => {
+      sheet.getColumn(column).numFmt = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
+    });
+  };
+  addSheet('Lançamentos', [
+    'Data de baixa', 'Fornecedor', 'Cliente', 'Plano financeiro', 'Crédito (R$)', 'Débito (R$)',
+    'Documento', 'Vencimento', 'Natureza', 'Origem', 'Situação', 'Data do registro', 'Valor cadastrado (R$)',
+  ], [
+    ...imported.map(row => [
+      formatDateBR(row.data_baixa), Number(row.debito) ? row.contraparte : '', Number(row.credito) ? row.contraparte : '',
+      [row.codigo_plano, row.plano_financeiro].filter(Boolean).join(' - '), Number(row.credito), Number(row.debito),
+      row.documento, row.vencimento ? formatDateBR(row.vencimento) : '', row.categoria_controladoria ?? '',
+      'Importação financeira', 'Pago', '', null,
+    ]),
+    ...manual.map(row => {
+      const cash = settledIds.has(row.id) && row.type !== 'custo_previsto';
+      return [
+        '', row.type === 'receita' ? '' : row.supplierOrClient,
+        row.type === 'receita' ? row.supplierOrClient : '', row.description,
+        row.type === 'receita' && cash ? row.receivedAmount ?? row.amount : null,
+        row.type === 'custo_realizado' && cash ? row.amount : null,
+        row.documentNumber, '', row.costCategory ?? '', 'Cadastro manual', row.status, formatDateBR(row.date), row.amount,
+      ];
+    }),
+  ], [5, 6, 13]);
+  addSheet('Medições', ['Data do registro ou baixa', 'Descrição', 'Documento', 'Situação', 'Valor medido (R$)', 'Valor recebido (R$)', 'A receber (R$)', 'Vencimento'],
+    measurements.map(row => [formatDateBR(row.date), row.description, row.document, row.status,
+      row.measured, row.received, row.status === 'Em aberto' ? measurementBalance(row) : null,
+      row.due ? formatDateBR(row.due) : '']), [5, 6, 7]);
+  addSheet('Orçamento por natureza', ['Natureza', 'Orçado (R$)', 'Gasto (R$)', 'Diferença (R$)'],
+    categories.map(row => [row.category, row.previsto, row.realizado, row.previsto - row.realizado]), [2, 3, 4]);
+  return workbook;
+}
+
+export async function exportObraReportToExcel(params: ObraReportOptions): Promise<void> {
+  const report = await loadObraReport(params);
+  const workbook = await buildObraReportWorkbook(report);
+  const buffer = await workbook.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buffer as ArrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = sanitizePdfFilename(`${report.obra.code}-relatorio-completo`).replace(/\.pdf$/, '.xlsx');
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

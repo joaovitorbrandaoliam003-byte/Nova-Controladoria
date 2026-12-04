@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import type { Obra } from '../types/construction';
 import {
   buildConsolidatedPdfReportModel,
+  buildExecutiveObraPdf,
+  buildObraReportWorkbook,
+  prepareObraReport,
   buildObraPdfReportModel,
   computeFittedImageBox,
   normalizePdfText,
@@ -247,4 +250,32 @@ test('buildConsolidatedPdfReportModel aggregates multi-obra KPIs and supplier AB
   // EletroPower Ltda (600k) > Siderúrgica Centro (512k) > Equipe Própria (240k)
   assert.equal(consolidated.supplierRows[0].supplier, 'EletroPower Ltda');
   assert.equal(consolidated.supplierRows[1].supplier, 'Siderúrgica Centro');
+});
+
+test('executive PDF stays at two pages and counts every signed cash movement in the selected period', async () => {
+  const payment = {
+    id: 'base', obra_id: sampleObra.id, data_baixa: '2026-04-02', vencimento: null,
+    contraparte: 'Fornecedor', titulo_parcela: '', documento: '', codigo_plano: '01',
+    plano_financeiro: 'Equipamentos', credito: 0, debito: 100, saldo_origem: null,
+    pagina_pdf: null, linha_origem: 1,
+  };
+  const obra = { ...sampleObra, lancamentos: sampleObra.lancamentos.filter(row => row.type === 'custo_previsto') };
+  const report = prepareObraReport(obra, [
+    ...Array.from({ length: 100 }, (_, index) => ({ ...payment, id: String(index), linha_origem: index })),
+    { ...payment, id: 'reversal', debito: -50 },
+    { ...payment, id: 'receipt', credito: 500, debito: 0 },
+    { ...payment, id: 'outside', data_baixa: '2026-05-01' },
+  ], [], '2026-04-01', '2026-04-30');
+  assert.equal(report.imported.length, 102);
+  assert.equal(report.budget, 2247047.64);
+  assert.equal(report.paid, 9950);
+  assert.equal(report.received, 500);
+  assert.equal(report.measurements[0]?.measured, null);
+  assert.equal(buildExecutiveObraPdf(report).getNumberOfPages(), 2);
+  const workbook = await buildObraReportWorkbook(report);
+  const ledger = workbook.getWorksheet('Lançamentos')!;
+  assert.equal(ledger.rowCount, report.imported.length + report.manual.length + 1);
+  assert.ok(ledger.getColumn(6).values.includes(-50));
+  assert.deepEqual(workbook.worksheets.map(sheet => sheet.name), ['Lançamentos', 'Medições', 'Orçamento por natureza']);
+  assert.ok((await workbook.xlsx.writeBuffer()).byteLength > 0);
 });
