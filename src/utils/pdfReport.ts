@@ -902,12 +902,13 @@ function drawExecutiveHeaderBanner(
 }
 
 function drawKpiGrid(doc: jsPDF, startY: number, kpis: ObraPdfKpiBlock[]): number {
-  const y = ensureSpace(doc, startY, 44);
   const gap = 4;
   const cardW = (CONTENT_W - gap) / 2;
   const cardH = 19.5;
+  const height = Math.ceil(kpis.length / 2) * (cardH + gap);
+  const y = ensureSpace(doc, startY, height);
 
-  kpis.slice(0, 4).forEach((kpi, idx) => {
+  kpis.forEach((kpi, idx) => {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const x = MARGIN_X + col * (cardW + gap);
@@ -958,7 +959,7 @@ function drawKpiGrid(doc: jsPDF, startY: number, kpis: ObraPdfKpiBlock[]): numbe
     doc.text(detailLines[0] || '', x + 3.5, cardY + 16.6);
   });
 
-  return y + cardH * 2 + gap + 4;
+  return y + height;
 }
 
 function drawCashflowStrip(
@@ -1127,14 +1128,26 @@ export function prepareObraReport(
   const filtered = buildDateFilteredObra(projected, dateFrom, dateTo);
   const cashObra = {
     ...filtered,
+    approvedBudget: obra.approvedBudget,
     lancamentos: [
       ...projected.lancamentos.filter(entry => entry.type === 'custo_previsto'),
       ...filtered.lancamentos.filter(entry => entry.type !== 'custo_previsto'),
     ],
   };
   const totals = computeObraSummary(cashObra);
-  const categories = computeCategoryBreakdown([cashObra], customCategories)
-    .filter(row => row.previsto !== 0 || row.realizado !== 0);
+  const byNature = new Map<string, { category: string; previsto: number; realizado: number }>();
+  for (const row of computeCategoryBreakdown([cashObra], customCategories)) {
+    const category = ['Mão de Obra Direta', 'Mão de Obra Indireta'].includes(row.category)
+      ? 'Mão de Obra Direta e Indireta'
+      : row.category;
+    const totals = byNature.get(category) ?? { category, previsto: 0, realizado: 0 };
+    totals.previsto += Math.round(row.previsto * 100);
+    totals.realizado += Math.round(row.realizado * 100);
+    byNature.set(category, totals);
+  }
+  const categories = [...byNature.values()]
+    .filter(row => row.previsto !== 0 || row.realizado !== 0)
+    .map(row => ({ ...row, previsto: row.previsto / 100, realizado: row.realizado / 100 }));
   const settledIds = new Set(projected.lancamentos.map(entry => entry.id));
   const measurements = obra.lancamentos.filter(entry => entry.type === 'receita' && inPeriod(entry.date)
     && (entry.status !== 'Pago' || settledIds.has(entry.id))).map(entry => ({
@@ -1214,18 +1227,16 @@ export function buildExecutiveObraPdf(report: ObraReport) {
     { label: 'Gasto', value: formatCurrency(paid), detail: 'Pagamentos no período', tone: 'neutral' },
     { label: 'Diferença entre o previsto e o pago', value: formatSignedCurrency(budget - paid), detail: 'Orçado menos gasto', tone: budget < paid ? 'rose' : 'neutral' },
     { label: '% do orçamento utilizado', value: budget > 0 ? formatPercent(paid / budget * 100) : '—', detail: 'Gasto no período sobre o orçamento total', tone: 'neutral' },
+    { label: 'Lucro líquido em caixa', value: formatSignedCurrency(profit), detail: 'Recebido menos pago', tone: profit < 0 ? 'rose' : 'emerald' },
+    { label: 'Recebido', value: formatCurrency(received), detail: received > 0 ? `Margem de caixa: ${formatPercent(profit / received * 100)}` : 'Margem de caixa indisponível', tone: 'neutral' },
   ]);
-  y = drawSectionHeading(doc, y + 4, 'Resultado em caixa', 'Lucro em caixa = recebido − pago');
-  y = table(y, ['Recebido', 'Pago', 'Lucro em caixa', 'Margem de caixa'], [[
-    formatCurrency(received), formatCurrency(paid), formatSignedCurrency(profit),
-    received > 0 ? formatPercent(profit / received * 100) : '—',
-  ]], 45);
-  y = drawSectionHeading(doc, y, 'Orçamento por natureza', 'Maiores diferenças. Consulte o Excel para a relação completa.');
-  const topCategories = [...categories].sort((a, b) => {
-    const unbudgeted = (row: typeof a) => Number(row.previsto === 0 && row.realizado > 0);
-    return unbudgeted(b) - unbudgeted(a)
-      || Math.abs(b.previsto - b.realizado) - Math.abs(a.previsto - a.realizado);
-  }).slice(0, 7);
+  y = drawSectionHeading(doc, y + 6, 'Orçamento por natureza', 'Principais naturezas orçadas e gastos sem orçamento. Detalhamento no Excel.');
+  const byDifference = (a: typeof categories[number], b: typeof categories[number]) =>
+    Math.abs(b.previsto - b.realizado) - Math.abs(a.previsto - a.realizado);
+  const budgeted = categories.filter(row => row.previsto !== 0).sort(byDifference);
+  const unbudgeted = categories.filter(row => row.previsto === 0).sort(byDifference);
+  const topCategories = budgeted.slice(0, 7 - Math.min(2, unbudgeted.length));
+  topCategories.push(...unbudgeted.slice(0, 7 - topCategories.length));
   table(y, ['Natureza', 'Orçado', 'Gasto', 'Diferença'], topCategories.length
     ? topCategories.map(row => [
       row.category + (row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : ''),
