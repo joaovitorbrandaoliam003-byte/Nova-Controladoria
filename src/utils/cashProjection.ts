@@ -10,12 +10,14 @@ export function resolveCashCostNature(obra: Obra, nature: string, sourcePlanCode
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
  if (/^(ferramentas|ferramental)$/i.test(category)) return 'Ferramentas';
  if (sourcePlanCode?.trim() === '2.01.04.48' || /^insumos?$/i.test(category)) return 'Insumo';
- if (sourcePlanCode?.trim() === '2.05.01' || /^ve[ií]culos?$/i.test(category)) return 'Veículos Utilitários';
- const target = /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
+ const isVehicle = sourcePlanCode?.trim() === '2.05.01' || /^ve[ií]culos?( utilit[aá]rios?)?$/i.test(category);
+ const target = isVehicle ? 'Veiculo' : /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
   ? 'Terceiros'
   : pr2024273CostNatures.get(category);
  if (!target) return category;
- const matches = (name: string) => name.trim().toLocaleLowerCase('pt-BR') === target.toLocaleLowerCase('pt-BR');
+ const matches = (name: string) => isVehicle
+  ? /^ve[ií]culos?( utilit[aá]rios?)?$/i.test(name.trim())
+  : name.trim().toLocaleLowerCase('pt-BR') === target.toLocaleLowerCase('pt-BR');
  return Object.keys(obra.approvedBudget ?? {}).find(matches)
   ?? obra.lancamentos.find(entry => entry.type === 'custo_previsto' && entry.costCategory && matches(entry.costCategory))?.costCategory?.trim()
   ?? obra.costCenters.find(center => matches(center.category))?.category.trim()
