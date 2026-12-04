@@ -9,6 +9,7 @@ export function resolveCashCostNature(obra: Obra, nature: string): string {
  const category = nature.trim();
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
  if (/^(ferramentas|ferramental)$/i.test(category)) return 'Ferramentas';
+ if (/^(insumos?|consum[ií]veis de obra|almoxarifado\s*[-–]\s*insumos?\s*\/\s*consumo)$/i.test(category)) return 'Insumo';
  const target = /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
   ? 'Terceiros'
   : pr2024273CostNatures.get(category);
