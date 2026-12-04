@@ -8,17 +8,7 @@ const pr2024273CostNatures = new Map([
 export function resolveCashCostNature(obra: Obra, nature: string): string {
  const category = nature.trim();
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
- const isTooling = (name: string) => /^(ferramentas|ferramental)$/i.test(name.trim());
- if (isTooling(category)) {
-  const approved = Object.entries(obra.approvedBudget ?? {});
-  const planned = obra.lancamentos.find(entry => entry.type === 'custo_previsto'
-   && entry.amount > 0
-   && isTooling(entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || ''));
-  return approved.find(([name, amount]) => amount > 0 && isTooling(name))?.[0]
-   ?? (planned?.costCategory || obra.costCenters.find(center => center.id === planned?.costCenterId)?.category)?.trim()
-   ?? approved.find(([name]) => isTooling(name))?.[0]
-   ?? 'Ferramentas';
- }
+ if (/^(ferramentas|ferramental)$/i.test(category)) return 'Ferramentas';
  const target = /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
   ? 'Terceiros'
   : pr2024273CostNatures.get(category);
