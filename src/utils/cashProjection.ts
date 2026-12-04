@@ -10,6 +10,7 @@ export function resolveCashCostNature(obra: Obra, nature: string, sourcePlanCode
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
  if (/^(ferramentas|ferramental)$/i.test(category)) return 'Ferramentas';
  if (sourcePlanCode?.trim() === '2.01.04.48' || /^insumos?$/i.test(category)) return 'Insumo';
+ if (sourcePlanCode?.trim() === '2.05.01' || /^ve[ií]culos?$/i.test(category)) return 'Veículos Utilitários';
  const target = /^servi[cç]os?\s*\/\s*terceiros?$/i.test(category)
   ? 'Terceiros'
   : pr2024273CostNatures.get(category);
