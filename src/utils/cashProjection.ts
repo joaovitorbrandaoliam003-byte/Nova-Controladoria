@@ -1,16 +1,26 @@
 import type {Lancamento,Obra} from '../types/construction';
 import type {FinancialRow} from './financialImport';
 export type CashRow=FinancialRow & {id:string;obra_id:string};
-export function resolveCashCostNature(obraCode: string, nature: string): string {
+const pr2024273CostNatures = new Map([
+ ['Materiais de Construção', 'Fornecimento de Materiais'],
+ ['Ferramentas', 'Ferramental'],
+]);
+
+export function resolveCashCostNature(obra: Obra, nature: string): string {
  const category = nature.trim();
- return /^PR[\s-]*2024[\s-]*273$/i.test(obraCode.trim()) && category === 'Materiais de Construção'
-  ? 'Fornecimento de Materiais'
-  : category;
+ if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
+ const target = pr2024273CostNatures.get(category);
+ if (!target) return category;
+ const matches = (name: string) => name.trim().toLocaleLowerCase('pt-BR') === target.toLocaleLowerCase('pt-BR');
+ return Object.keys(obra.approvedBudget ?? {}).find(matches)
+  ?? obra.lancamentos.find(entry => entry.type === 'custo_previsto' && entry.costCategory && matches(entry.costCategory))?.costCategory?.trim()
+  ?? obra.costCenters.find(center => matches(center.category))?.category.trim()
+  ?? target;
 }
 
 export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
- const natureOf = (row: FinancialRow) => resolveCashCostNature(obra.code, row.categoria_controladoria || row.plano_financeiro || 'Geral');
+ const natureOf = (row: FinancialRow) => resolveCashCostNature(obra, row.categoria_controladoria || row.plano_financeiro || 'Geral');
  const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0).map((k):Lancamento=>({
  id:'imported-cash:'+((r as Partial<CashRow>).id??i)+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===natureOf(r))?.id??obra.costCenters[0]?.id??null):null,
  costCategory:k==='debito'?natureOf(r):r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'

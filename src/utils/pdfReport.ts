@@ -1,4 +1,4 @@
-import { obraFromCash, type CashRow } from './cashProjection';
+import { obraFromCash, resolveCashCostNature, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { planningClient } from '../components/ManagementView';
@@ -1235,8 +1235,18 @@ export function buildExecutiveObraPdf(report: ObraReport) {
     Math.abs(b.previsto - b.realizado) - Math.abs(a.previsto - a.realizado);
   const budgeted = categories.filter(row => row.previsto !== 0).sort(byDifference);
   const unbudgeted = categories.filter(row => row.previsto === 0).sort(byDifference);
-  const topCategories = budgeted.slice(0, 7 - Math.min(2, unbudgeted.length));
-  topCategories.push(...unbudgeted.slice(0, 7 - topCategories.length));
+  const detailLimit = categories.length > 7 ? 6 : 7;
+  const budgetedShown = budgeted.slice(0, detailLimit - Math.min(2, unbudgeted.length));
+  const unbudgetedShown = unbudgeted.slice(0, detailLimit - budgetedShown.length);
+  const topCategories = [...budgetedShown, ...unbudgetedShown];
+  const remaining = [...budgeted.slice(budgetedShown.length), ...unbudgeted.slice(unbudgetedShown.length)];
+  if (remaining.length) {
+    topCategories.push({
+      category: `Demais naturezas (${remaining.length})`,
+      previsto: remaining.reduce((cents, row) => cents + Math.round(row.previsto * 100), 0) / 100,
+      realizado: remaining.reduce((cents, row) => cents + Math.round(row.realizado * 100), 0) / 100,
+    });
+  }
   table(y, ['Natureza', 'Orçado', 'Gasto', 'Diferença'], topCategories.length
     ? topCategories.map(row => [
       row.category + (row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : ''),
@@ -1300,7 +1310,8 @@ export async function buildObraReportWorkbook(report: ObraReport) {
     ...imported.map(row => [
       formatDateBR(row.data_baixa), Number(row.debito) ? row.contraparte : '', Number(row.credito) ? row.contraparte : '',
       [row.codigo_plano, row.plano_financeiro].filter(Boolean).join(' - '), Number(row.credito), Number(row.debito),
-      row.documento, row.vencimento ? formatDateBR(row.vencimento) : '', row.categoria_controladoria ?? '',
+      row.documento, row.vencimento ? formatDateBR(row.vencimento) : '',
+      Number(row.debito) ? resolveCashCostNature(report.obra, row.categoria_controladoria || row.plano_financeiro || 'Geral') : row.categoria_controladoria ?? '',
       'Importação financeira', 'Pago', '', null,
     ]),
     ...manual.map(row => {
