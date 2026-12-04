@@ -1311,7 +1311,7 @@ export async function buildObraReportWorkbook(report: ObraReport) {
       formatDateBR(row.data_baixa), Number(row.debito) ? row.contraparte : '', Number(row.credito) ? row.contraparte : '',
       [row.codigo_plano, row.plano_financeiro].filter(Boolean).join(' - '), Number(row.credito), Number(row.debito),
       row.documento, row.vencimento ? formatDateBR(row.vencimento) : '',
-      Number(row.debito) ? resolveCashCostNature(report.obra, row.categoria_controladoria || row.plano_financeiro || 'Geral') : row.categoria_controladoria ?? '',
+      Number(row.debito) ? resolveCashCostNature(report.obra, row.categoria_controladoria || row.plano_financeiro || 'Geral', row.codigo_plano) : row.categoria_controladoria ?? '',
       'Importação financeira', 'Pago', '', null,
     ]),
     ...manual.map(row => {
