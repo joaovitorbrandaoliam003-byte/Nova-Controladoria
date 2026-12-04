@@ -1,11 +1,9 @@
-import React, { useId, useState } from 'react';
+import React, { useState } from 'react';
 import type {FinancialRow} from '../utils/financialImport';
 import {formatCurrency} from '../utils/finance';
 export function ImportedFinancialSummary({rows,mode,budget,onViewNature}:{rows:FinancialRow[];mode:string;contract:number;budget:number;onViewNature?:(nature:string)=>void}){
  const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
  const [filter,setFilter]=useState('Todos');
- const [natureExpanded, setNatureExpanded] = useState(true);
- const natureTableId = useId();
  if(!rows.length)return null;
  const sum=(k:'credito'|'debito')=>rows.reduce((a,r)=>a+Math.round(Number(r[k])*100),0)/100;
  const credit=sum('credito'),debit=sum('debito');
@@ -14,7 +12,17 @@ export function ImportedFinancialSummary({rows,mode,budget,onViewNature}:{rows:F
  const cats=by(r=>(r.categoria_controladoria||r.plano_financeiro||'Geral').trim()).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
  const suppliers=by(r=>r.contraparte).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
  const money=formatCurrency;
- const table=(title:string,items:{k:string;credit:number;debit:number}[],abc=false)=>{let running=0;return <div className="overflow-auto">{title && <h3 className="font-semibold mb-2">{title}</h3>}<table className="w-full text-sm"><thead><tr><th className="text-left p-2">Item</th>{!abc&&<th className="text-right">Recebimentos</th>}<th className="text-right">Pagamentos</th><th className="text-right">{abc?'Classe / participação':'Saldo'}</th></tr></thead><tbody>{items.map(x=>{const before=running;const share=debit?x.debit/debit*100:0;running+=share;return <tr key={x.k} className="border-t"><td className="p-2">{x.k}</td>{!abc&&<td className="text-right">{money(x.credit)}</td>}<td className="text-right">{money(x.debit)}</td><td className="text-right">{abc?(before<80?'A':before<95?'B':'C')+' · '+share.toFixed(2)+'%':money(x.credit-x.debit)}</td></tr>})}</tbody></table></div>};
+ const table=(items:{k:string;credit:number;debit:number}[],abc=false)=>{let running=0;return <div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Item</th>{!abc&&<th className="text-right">Recebimentos</th>}<th className="text-right">Pagamentos</th><th className="text-right">{abc?'Classe / participação':'Saldo'}</th></tr></thead><tbody>{items.map(x=>{const before=running;const share=debit?x.debit/debit*100:0;running+=share;return <tr key={x.k} className="border-t"><td className="p-2">{x.k}</td>{!abc&&<td className="text-right">{money(x.credit)}</td>}<td className="text-right">{money(x.debit)}</td><td className="text-right">{abc?(before<80?'A':before<95?'B':'C')+' · '+share.toFixed(2)+'%':money(x.credit-x.debit)}</td></tr>})}</tbody></table></div>};
+ const collapsible = (title: string, items: { k: string; credit: number; debit: number }[]) => (
+   <details className="group rounded-lg border border-slate-200">
+     <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+       <span>{title}</span>
+       <span className="rounded-md border border-blue-300 bg-white px-3 py-1 text-sm text-blue-800 group-open:hidden">Expandir tabela</span>
+       <span className="hidden rounded-md border border-blue-300 bg-white px-3 py-1 text-sm text-blue-800 group-open:inline-block">Recolher tabela</span>
+     </summary>
+     {table(items)}
+   </details>
+ );
  if(mode==='abc'){
    let accumulated=0;
    const items=(dimension==='nature'?cats:suppliers).map((item,index)=>{
@@ -62,24 +70,9 @@ export function ImportedFinancialSummary({rows,mode,budget,onViewNature}:{rows:F
  }
  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — planilha importada'}</h2><p className="text-sm text-slate-500">Fonte: {rows.length} movimentações por data de baixa. Não somadas novamente aos lançamentos manuais por competência. Saldo financeiro não representa lucro contábil.</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Receitas recebidas',credit],['Despesas pagas',debit],['Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
- {(mode==='cash'||mode==='dre')&&table('Fechamento mensal realizado',monthly)}
- {(mode === 'dre' || mode === 'summary') && (
-   <div>
-     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-       <h3 className="font-semibold">Pagamentos classificados por natureza</h3>
-       <button
-         type="button"
-         aria-expanded={natureExpanded}
-         aria-controls={natureTableId}
-         onClick={() => setNatureExpanded(expanded => !expanded)}
-         className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-       >
-         {natureExpanded ? 'Recolher tabela' : 'Expandir tabela'}
-       </button>
-     </div>
-     <div id={natureTableId} hidden={!natureExpanded}>{table('', cats)}</div>
-   </div>
- )}
+ {(mode === 'cash' || mode === 'dre') && collapsible('Fechamento mensal realizado', monthly)}
+ {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', cats)}
+
 
  </section>;
 }
