@@ -1361,7 +1361,7 @@ export function ObraDashboard({
                     <th className="py-3 px-2">Discriminação e Documento</th>
                     <th className="hidden xl:table-cell w-[84px] py-3 px-2 text-right">Qtd. / Un.</th>
                     <th className="w-[100px] py-3 px-2 text-right">Previsto</th>
-                    <th className="w-[106px] py-3 px-2 text-right">Gasto / Rec.</th>
+                    <th className="w-[122px] bg-slate-100 px-2 py-3 text-right text-xs font-bold text-slate-900">Gasto / Rec.</th>
                     <th className="w-[66px] py-3 pl-2 pr-4 text-right">Ação</th>
                   </tr>
                 </thead>
@@ -1495,9 +1495,9 @@ export function ObraDashboard({
                           className={`py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
                             entry.type === 'receita'
                               ? 'text-emerald-700'
-                              : entry.type === 'custo_realizado'
-                              ? 'text-slate-900'
-                              : 'text-slate-300 font-normal'
+                              : entry.type === 'custo_realizado' || gastoPorPrevisto.has(entry.id)
+                              ? 'text-slate-950 font-bold'
+                              : 'text-slate-500 font-normal'
                           }`}
                         >
                           {entry.type === 'custo_previsto'
@@ -1584,7 +1584,7 @@ export function ObraDashboard({
                           : formatCurrency(-entry.amount)}
                       </span>
                     </div>
-                    {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-semibold text-slate-700">Gasto {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
+                    {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-bold text-slate-950">Gasto {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="truncate">
                         {entry.supplierOrClient} · {entry.documentNumber}
