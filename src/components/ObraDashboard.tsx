@@ -538,7 +538,9 @@ export function ObraDashboard({
           <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
             {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
               <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
-              <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100)}</strong>
+              <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(Number(entry.id.startsWith('imported-cash:')
+                  ? importedMeasurements.get(entry.id) ?? 0
+                  : entry.amount) * 100), 0) / 100)}</strong>
             </button>)}
           </div>
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
