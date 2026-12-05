@@ -24,9 +24,20 @@ export function resolveCashCostNature(obra: Obra, nature: string, sourcePlanCode
   ?? target;
 }
 
+export function resolveImportedCostNature(obra: Obra, row: FinancialRow): string {
+ const linkedItem = row.item_orcamento?.trim();
+ if (linkedItem) return linkedItem;
+ const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
+ if (/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim()) && row.codigo_plano?.trim() === '2.01.05.07'
+     && (!row.categoria_controladoria || /^consum[ií]veis de obra$/i.test(row.categoria_controladoria.trim()))) {
+  return 'A classificar';
+ }
+ return resolveCashCostNature(obra, nature, row.codigo_plano);
+}
+
 export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
- const natureOf = (row: FinancialRow) => resolveCashCostNature(obra, row.categoria_controladoria || row.plano_financeiro || 'Geral', row.codigo_plano);
+ const natureOf = (row: FinancialRow) => resolveImportedCostNature(obra, row);
  const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0).map((k):Lancamento=>({
  id:'imported-cash:'+((r as Partial<CashRow>).id??i)+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===natureOf(r))?.id??obra.costCenters[0]?.id??null):null,
  costCategory:k==='debito'?natureOf(r):r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'

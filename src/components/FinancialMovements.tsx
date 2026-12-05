@@ -1,9 +1,9 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {resolveCashCostNature} from '../utils/cashProjection';
+import {resolveCashCostNature,resolveImportedCostNature} from '../utils/cashProjection';
 import {planningClient} from './ManagementView';
 import {parseFinancial,exportFinancial,totals,rowKey,type FinancialRow} from '../utils/financialImport';
 import {COST_CATEGORIES,type Obra} from '../types/construction';
-import {formatCurrency,formatDateBR} from '../utils/finance';
+import {computeCategoryBreakdown,formatCurrency,formatDateBR} from '../utils/finance';
 function suggestCategory(plan:string,categories:string[]):string {
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const s=norm(plan);const exact=categories.find(c=>norm(c)===s);if(exact)return exact;
@@ -17,11 +17,14 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const obraId=obra.id;
  const natureOf = (row: FinancialRow) => {
   const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
-  return Number(row.debito) !== 0 ? resolveCashCostNature(obra, nature, row.codigo_plano) : nature.trim();
+  return Number(row.debito) !== 0 ? resolveImportedCostNature(obra, row) : nature.trim();
  };
- const [editing,setEditing]=useState<{id:string;category:string}|null>(null);
+ const [editing,setEditing]=useState<{id:string;category:string;originalCategory:string;description:string;budgetItem:string}|null>(null);
  const [mapping,setMapping]=useState<Record<string,string>>({});
  const categories=Array.from(new Set<string>([...COST_CATEGORIES,...COST_CATEGORIES.map(category => resolveCashCostNature(obra, category)),...customCategories,...Object.keys(obra.approvedBudget??{}),...obra.costCenters.map(c=>c.category),...obra.lancamentos.map(l=>l.costCategory||'').filter(Boolean),'Recebimento contratual','Multa','Indenização']));
+ const budgetItems = [...new Set([...Object.keys(obra.approvedBudget ?? {}),
+  ...computeCategoryBreakdown([obra]).filter(row => row.previsto !== 0).map(row => row.category)])]
+  .sort((a,b) => a.localeCompare(b,'pt-BR'));
  const [rows,setRows]=useState<FinancialRow[]>([]),[batches,setBatches]=useState<Batch[]>([]),[preview,setPreview]=useState<{rows:FinancialRow[];warnings:string[];hash:string;name:string}|null>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[page,setPage]=useState(0);
  const refresh=async()=>{setLoaded(false);const db=await planningClient();const b=await db.from('obra_importacoes_financeiras').select('*').eq('obra_id',obraId).order('created_at',{ascending:false});if(b.error)throw b.error;const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}setRows(all);setBatches(b.data);setLoaded(true);};
@@ -35,14 +38,18 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
  const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
  const searchText = normalizeSearch(search);
- const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, natureOf(r)].join(' ')).includes(searchText));
+ const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
  const active=preview?.rows??filtered;const t=totals(active);const tableRows=active.slice(page*30,page*30+30);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,rows,natureFilter]);
  async function saveCategory(){
-  if(!editing||!categories.includes(editing.category))return;
+  if(!editing || (editing.category !== editing.originalCategory && !categories.includes(editing.category)))return;
   setBusy(true);setError('');
   try{
    const db=await planningClient();
-   const result=await db.from('obra_movimentacoes_financeiras').update({categoria_controladoria:editing.category}).eq('obra_id',obraId).eq('id',editing.id).select('id').maybeSingle();
+   const result=await db.from('obra_movimentacoes_financeiras').update({
+     ...(editing.category !== editing.originalCategory && {categoria_controladoria:editing.category}),
+     descricao_controladoria:editing.description.trim() || null,
+     item_orcamento:editing.budgetItem || null,
+   }).eq('obra_id',obraId).eq('id',editing.id).select('id').maybeSingle();
    if(result.error)throw result.error;
    if(!result.data)throw new Error('Sem permissão para editar a classificação deste lançamento.');
    setEditing(null);onChanged?.();await refresh();
@@ -72,21 +79,32 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
            const category=preview ? mapping[r.plano_financeiro] : natureOf(r);
            return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3">
              <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
-             <td className="min-w-44 font-semibold text-slate-900">{r.contraparte || '—'}</td>
+             <td className="min-w-44 font-semibold text-slate-900">{r.descricao_controladoria || r.contraparte || '—'}{r.descricao_controladoria && <span className="block text-xs font-normal text-slate-600">Sienge: {r.contraparte || '—'}</span>}</td>
              <td className="whitespace-nowrap text-xs font-medium text-slate-600">{r.documento || '—'}</td>
              <td className="min-w-40 text-slate-700">{r.plano_financeiro || '—'}</td>
-             <td className="min-w-48"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{category || 'A classificar'}</span></td>
+             <td className="min-w-48"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span>{!preview && (r.item_orcamento || category === 'A classificar') && <span className="block text-xs text-slate-600">Item do orçamento: {r.item_orcamento || 'A classificar'}</span>}</td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
              <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
              {!preview && <td className="min-w-36">{id && r.debito!==0 && (editing?.id===id ? <div className="flex flex-wrap gap-2">
-                 <select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({id,category:e.target.value})}>
+                 <select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({...editing,category:e.target.value})}>
                    <option value="">Selecione</option>
-                   {categories.map(c=><option key={c}>{c}</option>)}
+                   {[...new Set([...categories,editing.originalCategory].filter(Boolean))].map(c=><option key={c}>{c}</option>)}
                  </select>
-                 <button type="button" className={button} disabled={busy||!editing.category} onClick={saveCategory}>Salvar</button>
+                 <label className="w-full text-xs font-semibold">
+                   Descrição na Controladoria
+                   <input className={button+' w-full'} value={editing.description} onChange={e=>setEditing({...editing,description:e.target.value})} placeholder={r.contraparte} />
+                 </label>
+                 <label className="w-full text-xs font-semibold">
+                   Item do orçamento
+                   <select className={button+' w-full'} value={editing.budgetItem} onChange={e=>setEditing({...editing,budgetItem:e.target.value})}>
+                     <option value="">Sem vínculo manual</option>
+                     {[...new Set([...budgetItems,r.item_orcamento].filter(Boolean))].map(item=><option key={item}>{item}</option>)}
+                   </select>
+                 </label>
+                 <button type="button" className={button} disabled={busy} onClick={saveCategory}>Salvar</button>
                  <button type="button" className={button} disabled={busy} onClick={()=>setEditing(null)}>Cancelar</button>
-               </div> : <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:categories.includes(category??'')?category!:''})}>Editar natureza</button>)}</td>}
+               </div> : <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''})}>Editar natureza</button>)}</td>}
            </tr>;
          })}
        </tbody>

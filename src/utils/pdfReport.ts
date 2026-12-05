@@ -1,4 +1,4 @@
-import { obraFromCash, resolveCashCostNature, type CashRow } from './cashProjection';
+import { obraFromCash, resolveImportedCostNature, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { planningClient } from '../components/ManagementView';
@@ -1249,7 +1249,7 @@ export function buildExecutiveObraPdf(report: ObraReport) {
   }
   table(y, ['Natureza', 'Orçado', 'Gasto', 'Diferença'], topCategories.length
     ? topCategories.map(row => [
-      row.category + (row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : ''),
+      row.category + (row.category !== 'A classificar' && row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : ''),
       formatCurrency(row.previsto), formatCurrency(row.realizado), formatSignedCurrency(row.previsto - row.realizado),
     ])
     : [['Sem lançamentos no período', '—', '—', '—']]);
@@ -1311,7 +1311,7 @@ export async function buildObraReportWorkbook(report: ObraReport) {
       formatDateBR(row.data_baixa), Number(row.debito) ? row.contraparte : '', Number(row.credito) ? row.contraparte : '',
       [row.codigo_plano, row.plano_financeiro].filter(Boolean).join(' - '), Number(row.credito), Number(row.debito),
       row.documento, row.vencimento ? formatDateBR(row.vencimento) : '',
-      Number(row.debito) ? resolveCashCostNature(report.obra, row.categoria_controladoria || row.plano_financeiro || 'Geral', row.codigo_plano) : row.categoria_controladoria ?? '',
+      Number(row.debito) ? resolveImportedCostNature(report.obra, row) : row.categoria_controladoria ?? '',
       'Importação financeira', 'Pago', '', null,
     ]),
     ...manual.map(row => {

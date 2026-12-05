@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type {FinancialRow} from '../utils/financialImport';
 import type {Obra} from '../types/construction';
-import {resolveCashCostNature} from '../utils/cashProjection';
+import {resolveImportedCostNature} from '../utils/cashProjection';
 import {formatCurrency} from '../utils/finance';
 export function ImportedFinancialSummary({rows,mode,budget,onViewNature,obra}:{rows:FinancialRow[];mode:string;contract:number;budget:number;obra:Obra;onViewNature?:(nature:string)=>void}){
  const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
@@ -13,7 +13,7 @@ export function ImportedFinancialSummary({rows,mode,budget,onViewNature,obra}:{r
  const monthly=by(r=>r.data_baixa.slice(0,7)).sort((a,b)=>a.k.localeCompare(b.k));
  const paymentRows = rows.filter(row => Number(row.debito) !== 0);
  const natureOf = (row: FinancialRow) =>
-   resolveCashCostNature(obra, row.categoria_controladoria || row.plano_financeiro || 'Geral', row.codigo_plano);
+   resolveImportedCostNature(obra, row);
  const cats = by(natureOf, paymentRows).sort((a, b) => b.debit - a.debit);
  const plans = by(row => [row.codigo_plano?.trim(), row.plano_financeiro?.trim()].filter(Boolean).join(' — '))
    .sort((a, b) => a.k.localeCompare(b.k, 'pt-BR', { numeric: true }));
