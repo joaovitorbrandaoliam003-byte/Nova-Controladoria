@@ -99,7 +99,12 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency(t.credito/100)],['Pagamentos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
  {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select></div>}
- <div className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+ <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+   <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+          <span>Tabela de movimentações financeiras</span>
+          <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
+          <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
+        </summary>
    <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabela de movimentações financeiras" tabIndex={0}>
      <table className="w-full min-w-[1320px] table-fixed border-separate border-spacing-0 text-sm">
        <colgroup>
@@ -149,7 +154,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
        <button type="button" className={button} disabled={(page+1)*30>=active.length} onClick={()=>setPage(p=>p+1)}>Próxima</button>
      </nav>
    </div>
- </div>
+ </details>
  <details><summary className="font-semibold">Histórico de importações ({batches.length})</summary>{batches.map(b=><div key={b.id} className="flex justify-between gap-2 border-t p-2"><span>{b.nome_arquivo} — {b.quantidade_lancamentos} registros — {new Date(b.created_at).toLocaleString('pt-BR')}</span><button disabled={busy} className={button} onClick={()=>undo(b.id)}>Desfazer lote</button></div>)}</details>
  </section>;
 }
