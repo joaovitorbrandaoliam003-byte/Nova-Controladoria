@@ -1279,11 +1279,10 @@ export function buildExecutiveObraPdf(report: ObraReport) {
   return doc;
 }
 
-export async function exportObraReportToPdf(params: ObraReportOptions): Promise<string> {
+export async function createObraReportPdf(params: ObraReportOptions) {
   const report = await loadObraReport(params);
   const filename = sanitizePdfFilename(`${report.obra.code}-relatorio-executivo`);
-  buildExecutiveObraPdf(report).save(filename);
-  return filename;
+  return { filename, blob: buildExecutiveObraPdf(report).output('blob') };
 }
 
 export async function buildObraReportWorkbook(report: ObraReport) {
