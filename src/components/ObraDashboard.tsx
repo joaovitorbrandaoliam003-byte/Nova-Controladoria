@@ -1176,20 +1176,14 @@ export function ObraDashboard({
       <div className={obraTab==='ledger'?'space-y-6':'hidden'}>
 
       {/* Financial Ledger (Lançamentos da Obra) */}
-      <section className="rounded-xl surface-card overflow-hidden">
+      <details open className="group rounded-xl surface-card overflow-hidden">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+          <span>Orçamento da Obra: Previsto e Gasto</span>
+          <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
+          <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
+        </summary>
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Orçamento da Obra: Previsto e Gasto
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Os gastos vinculados à mesma natureza e ao mesmo centro de custo são somados na linha do previsto. As baixas individuais ficam em Lançamentos.
-              </p>
-            </div>
-
-          </div>
-
+          <p className="text-xs text-slate-600">Os gastos vinculados à mesma natureza e ao mesmo centro de custo são somados na linha do previsto. As baixas individuais ficam em Lançamentos.</p>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -1588,7 +1582,7 @@ export function ObraDashboard({
           </>
         )}
         </div>
-      </section>
+      </details>
       </div>
     </div>
   );
