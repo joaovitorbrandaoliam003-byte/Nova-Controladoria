@@ -251,11 +251,10 @@ export function ObraDashboard({
     ];
   }, [obra.lancamentos, settledEntries]);
 
-  const filteredEntries = useMemo(() => {
+  const matchingEntries = useMemo(() => {
     const q = entrySearch.trim().toLowerCase();
     return ledgerEntries.filter((l) => {
       if (!isIsoDateInRange(l.date, dateFrom, dateTo)) return false;
-      if (entryFilter !== 'todos' && l.type !== entryFilter) return false;
       if (ccFilter !== 'todos') {
         if (ccFilter === 'receita' && l.type !== 'receita') return false;
         if (ccFilter !== 'receita' && l.costCenterId !== ccFilter) return false;
@@ -277,7 +276,35 @@ export function ObraDashboard({
         (l.unit ? l.unit.toLowerCase().includes(q) : false)
       );
     });
-  }, [ledgerEntries, dateFrom, dateTo, entryFilter, ccFilter, categoryFilter, entrySearch, ccMap]);
+  }, [ledgerEntries, dateFrom, dateTo, ccFilter, categoryFilter, entrySearch, ccMap]);
+
+  const { filteredEntries, gastoPorPrevisto } = useMemo(() => {
+    const natureKey = (entry: Lancamento) => {
+      const nature = entry.costCategory || (entry.costCenterId ? ccMap.get(entry.costCenterId)?.category : '');
+      return nature ? JSON.stringify([entry.costCenterId, nature.trim()]) : '';
+    };
+    const plannedByNature = new Map<string, string>();
+    const gastoPorPrevisto = new Map<string, number>();
+    const combinedExpenses = new Set<string>();
+    for (const entry of matchingEntries) {
+      if (entry.type !== 'custo_previsto') continue;
+      const key = natureKey(entry);
+      if (key && !plannedByNature.has(key)) plannedByNature.set(key, entry.id);
+    }
+    for (const entry of matchingEntries) {
+      if (entry.type !== 'custo_realizado') continue;
+      const plannedId = plannedByNature.get(natureKey(entry));
+      if (!plannedId) continue;
+      gastoPorPrevisto.set(plannedId, (gastoPorPrevisto.get(plannedId) ?? 0) + Math.round(entry.amount * 100));
+      combinedExpenses.add(entry.id);
+    }
+    const filteredEntries = matchingEntries.filter(entry => {
+      if (combinedExpenses.has(entry.id)) return false;
+      if (entryFilter === 'custo_realizado' && gastoPorPrevisto.has(entry.id)) return true;
+      return entryFilter === 'todos' || entry.type === entryFilter;
+    });
+    return { filteredEntries, gastoPorPrevisto };
+  }, [matchingEntries, ccMap, entryFilter]);
 
   const filteredEntriesTotals = useMemo(() => {
     let realizado = 0;
@@ -285,7 +312,10 @@ export function ObraDashboard({
     let receita = 0;
     for (const l of filteredEntries) {
       if (l.type === 'custo_realizado') realizado += l.amount;
-      else if (l.type === 'custo_previsto') previsto += l.amount;
+      else if (l.type === 'custo_previsto') {
+        previsto += l.amount;
+        realizado += (gastoPorPrevisto.get(l.id) ?? 0) / 100;
+      }
       else receita += l.amount;
     }
     return {
@@ -293,7 +323,7 @@ export function ObraDashboard({
       previsto: Math.round(previsto * 100) / 100,
       receita: Math.round(receita * 100) / 100,
     };
-  }, [filteredEntries]);
+  }, [filteredEntries, gastoPorPrevisto]);
 
 
 
@@ -1168,7 +1198,7 @@ export function ObraDashboard({
                 Movimentações da Obra: Valor Previsto, Valor Gasto e Receitas
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                O previsto aparece nas linhas de orçamento. Use Valor Gasto ou Receitas para conferir os lançamentos, incluindo as baixas importadas do Sienge.
+                Os gastos vinculados à mesma natureza e ao mesmo centro de custo são somados na linha do previsto. As baixas individuais ficam em Lançamentos.
               </p>
             </div>
 
@@ -1471,7 +1501,7 @@ export function ObraDashboard({
                           }`}
                         >
                           {entry.type === 'custo_previsto'
-                            ? '—'
+                            ? (gastoPorPrevisto.has(entry.id) ? formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100) : '—')
                             : formatCurrency(entry.type === 'receita' ? entry.amount : -entry.amount)}
                         </td>
                         <td className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
@@ -1554,6 +1584,7 @@ export function ObraDashboard({
                           : formatCurrency(-entry.amount)}
                       </span>
                     </div>
+                    {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-semibold text-slate-700">Gasto {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="truncate">
                         {entry.supplierOrClient} · {entry.documentNumber}
