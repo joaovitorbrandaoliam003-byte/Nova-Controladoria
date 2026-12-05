@@ -8,6 +8,10 @@ const pr2024273CostNatures = new Map([
 export function resolveCashCostNature(obra: Obra, nature: string, sourcePlanCode?: string): string {
  const category = nature.trim();
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
+ const planCode = sourcePlanCode?.trim();
+ if (planCode === '2.01.02.03') return 'Vale Transporte';
+ if (planCode === '2.01.03.07') return 'Transporte de Pessoal';
+ if (planCode === '2.01.03.02' && (!category || /^(fretes e carretos|fretes, transportes e mobilização|geral)$/i.test(category))) return 'A classificar';
  if (/^(ferramentas|ferramental)$/i.test(category)) return 'Ferramentas';
  if (sourcePlanCode?.trim() === '2.01.04.48' || /^insumos?$/i.test(category)) return 'Insumo';
  const isVehicle = sourcePlanCode?.trim() === '2.05.01' || /^ve[ií]culos?( utilit[aá]rios?)?$/i.test(category);
