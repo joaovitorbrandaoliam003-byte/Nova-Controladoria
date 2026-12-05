@@ -175,6 +175,22 @@ export function ObraDashboard({
     () => importedRows.length ? obraFromCash(obra, importedRows).lancamentos : null,
     [obra, importedRows]
   );
+  const importedMeasurements = new Map(importedRows.map(row => ['imported-cash:' + row.id + ':credito', row.valor_medicao]));
+  const measurements = useMemo(() => {
+        const manual = obra.lancamentos.filter(entry => entry.type === 'receita');
+        const settledIds = new Set(settledEntries?.map(entry => entry.id) ?? []);
+        const imported = (settledEntries ?? []).filter(entry => entry.type === 'receita' && entry.id.startsWith('imported-cash:'));
+        return [
+          ...manual.filter(entry => !settledEntries || (entry.status !== 'Pago' && !entry.receivedAmount) || settledIds.has(entry.id)),
+          ...imported,
+        ].sort((first, second) => first.date.localeCompare(second.date));
+  }, [obra.lancamentos, settledEntries]);
+  const measuredAmount = (entry: Lancamento) => entry.id.startsWith('imported-cash:')
+    ? Number(importedMeasurements.get(entry.id) ?? 0)
+    : entry.amount;
+  const totalMeasured = measurements.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100;
+  const percentMeasured = obra.contractValue > 0 ? totalMeasured / obra.contractValue * 100 : 0;
+
   const paidByCategory = useMemo(() => {
     if (!settledEntries) return undefined;
     const centsByCategory = new Map<string, number>();
@@ -514,13 +530,6 @@ export function ObraDashboard({
       {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={cashflowBreakdown.receitaRecebida} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
       {!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
-        const manual = obra.lancamentos.filter(entry => entry.type === 'receita');
-        const settledIds = new Set(settledEntries?.map(entry => entry.id) ?? []);
-        const imported = (settledEntries ?? []).filter(entry => entry.type === 'receita' && entry.id.startsWith('imported-cash:'));
-        const measurements = [
-          ...manual.filter(entry => !settledEntries || (entry.status !== 'Pago' && !entry.receivedAmount) || settledIds.has(entry.id)),
-          ...imported,
-        ].sort((first, second) => first.date.localeCompare(second.date));
         const paid = measurements.filter(entry => entry.status === 'Pago');
         const open = measurements.filter(entry => entry.status === 'Pendente');
         const groups = [
@@ -528,7 +537,6 @@ export function ObraDashboard({
           {id:'paid' as const, label:'Já pagas', entries:paid},
           {id:'open' as const, label:'Em aberto', entries:open},
         ];
-        const importedMeasurements = new Map(importedRows.map(row => ['imported-cash:' + row.id + ':credito', row.valor_medicao]));
         const visible = groups.find(group => group.id === measurementFilter)?.entries ?? [];
         return <section className="surface-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200">
@@ -538,9 +546,7 @@ export function ObraDashboard({
           <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
             {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
               <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
-              <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(Number(entry.id.startsWith('imported-cash:')
-                  ? importedMeasurements.get(entry.id) ?? 0
-                  : entry.amount) * 100), 0) / 100)}</strong>
+              <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100)}</strong>
             </button>)}
           </div>
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
@@ -614,15 +620,15 @@ export function ObraDashboard({
             </p>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-slate-600 tabular-nums">
-                <span>Medido: {formatCompactCurrency(summary.receitaMedida)}</span>
+                <span>Medido: {formatCurrency(totalMeasured)}</span>
                 <span className="font-mono font-semibold text-emerald-700">
-                  {formatPercent(summary.percentualMedido)}
+                  {formatPercent(percentMeasured)}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-emerald-600 transition-all duration-300"
-                  style={{ width: `${Math.min(100, summary.percentualMedido)}%` }}
+                  style={{ width: `${Math.min(100, percentMeasured)}%` }}
                 />
               </div>
             </div>
@@ -823,7 +829,7 @@ export function ObraDashboard({
                   {formatSignedCurrency((cashflowBreakdown.receitaRecebida-cashflowBreakdown.totalPago))}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
-                  Medido: {formatSignedCurrency(summary.receitaMedida - summary.totalRealizado)}
+                  Medido: {formatSignedCurrency(totalMeasured - summary.totalRealizado)}
                 </span>
               </div>
             </div>
