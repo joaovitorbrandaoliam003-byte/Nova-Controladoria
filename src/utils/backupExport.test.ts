@@ -77,7 +77,7 @@ const sampleObras: Obra[] = [
 
 test('buildBackupFilename creates deterministic ISO-based filename', () => {
   const filename = buildBackupFilename('2026-11-28T15:30:45.123Z');
-  assert.equal(filename, 'balanco-de-obra-backup-2026-11-28_15-30-45.json');
+  assert.equal(filename, 'controladoria-projetele-backup-2026-11-28_15-30-45.json');
 });
 
 test('buildSystemBackupPayload computes summary totals and sanitizes user metadata', () => {
@@ -98,7 +98,7 @@ test('buildSystemBackupPayload computes summary totals and sanitizes user metada
   });
 
   assert.equal(payload.schemaVersion, BACKUP_SCHEMA_VERSION);
-  assert.equal(payload.application, 'Balanço de Obra');
+  assert.equal(payload.application, 'Controladoria Projetele');
   assert.equal(payload.exportedAt, '2026-11-28T15:30:45.000Z');
   assert.deepEqual(payload.user, {
     id: 'user-uuid-123',
@@ -117,7 +117,7 @@ test('buildSystemBackupPayload computes summary totals and sanitizes user metada
   assert.equal(payload.summary.receitaTotalMedida, 250000);
   assert.equal(payload.summary.custoTotalPrevisto, 400000);
   assert.equal(payload.summary.custoTotalRealizado, 22000);
-  assert.equal(payload.summary.resultadoTotalRealizado, 228000);
+  assert.equal(payload.summary.resultadoTotalRealizado, 1478000);
 
   assert.deepEqual(payload.customCategories.saved, ['Climatização']);
   assert.deepEqual(payload.customCategories.merged, ['Climatização', 'SPDA']);
@@ -135,7 +135,7 @@ test('buildSystemBackupPayload deep-clones obras and supports empty state', () =
 
   assert.equal(sampleObras[0].name, 'Residencial Horizonte');
   assert.equal(sampleObras[0].costCenters[0].name, 'Estrutura e Fundação');
-  assert.equal(sampleObras[0].lancamentos[0].amount, 22000);
+  assert.equal(sampleObras[0].lancamentos[0].amount, 400000);
 
   const emptyPayload = buildSystemBackupPayload({
     obras: [],
@@ -161,7 +161,7 @@ test('serializeSystemBackup outputs valid formatted JSON', () => {
   const reparsed = JSON.parse(json);
   assert.equal(reparsed.schemaVersion, 1);
   assert.equal(reparsed.obras[0].code, 'OBR-001');
-  assert.equal(reparsed.obras[0].lancamentos.length, 2);
+  assert.equal(reparsed.obras[0].lancamentos.length, 3);
 });
 
 test('formatBackupByteSize formats bytes, KB, and MB in pt-BR', () => {

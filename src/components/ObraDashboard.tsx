@@ -239,34 +239,25 @@ export function ObraDashboard({
     [obra.costCenters]
   );
 
-  const ledgerEntries = useMemo(() => {
-    if (!settledEntries) return obra.lancamentos;
-    return [
-      ...settledEntries,
-      ...obra.lancamentos.filter(entry =>
-        entry.type !== 'custo_previsto' && entry.status !== 'Pago' && !entry.receivedAmount
-      ),
-    ];
-  }, [obra.lancamentos, settledEntries]);
-
   const matchingEntries = useMemo(() => {
     const q = entrySearch.trim().toLowerCase();
-    return ledgerEntries.filter((l) => {
+    return (settledEntries ?? obra.lancamentos).filter((l) => {
+      if (l.type !== 'custo_previsto' && (l.type !== 'custo_realizado' || l.status !== 'Pago')) return false;
       if (!isIsoDateInRange(l.date, dateFrom, dateTo)) return false;
       if (ccFilter !== 'todos') {
-        if (ccFilter === 'receita' && l.type !== 'receita') return false;
+        if (ccFilter === 'receita') return false;
         if (ccFilter !== 'receita' && l.costCenterId !== ccFilter) return false;
       }
       if (categoryFilter !== 'todas') {
-        if (categoryFilter === 'receita' && l.type !== 'receita') return false;
+        if (categoryFilter === 'receita') return false;
         if (categoryFilter !== 'receita') {
           const cat =
             l.costCategory ||
             (l.costCenterId ? ccMap.get(l.costCenterId)?.category : undefined);
-          if (l.type === 'receita' || cat !== categoryFilter) return false;
+          if (cat !== categoryFilter) return false;
         }
       }
-      if (!q) return true;
+      if (!q || l.type === 'custo_realizado') return true;
       return (
         l.description.toLowerCase().includes(q) ||
         l.supplierOrClient.toLowerCase().includes(q) ||
@@ -274,7 +265,7 @@ export function ObraDashboard({
         (l.unit ? l.unit.toLowerCase().includes(q) : false)
       );
     });
-  }, [ledgerEntries, dateFrom, dateTo, ccFilter, categoryFilter, entrySearch, ccMap]);
+  }, [settledEntries, obra.lancamentos, dateFrom, dateTo, ccFilter, categoryFilter, entrySearch, ccMap]);
 
   const { filteredEntries, gastoPorPrevisto } = useMemo(() => {
     const natureKey = (entry: Lancamento) => {

@@ -52,6 +52,7 @@ function cloneObraForBackup(obra: Obra): Obra {
     startDate: obra.startDate,
     endDate: obra.endDate,
     contractValue: Number(obra.contractValue) || 0,
+    ...(obra.approvedBudget && { approvedBudget: { ...obra.approvedBudget } }),
     costCenters: (obra.costCenters ?? []).map((cc) => ({
       id: cc.id,
       code: cc.code,
@@ -80,6 +81,7 @@ function cloneObraForBackup(obra: Obra): Obra {
       documentNumber: entry.documentNumber,
       amount: Number(entry.amount) || 0,
       status: entry.status,
+      ...(entry.receivedAmount !== undefined && { receivedAmount: Number(entry.receivedAmount) }),
     })),
   };
 }
