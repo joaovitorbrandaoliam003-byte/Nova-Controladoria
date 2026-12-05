@@ -101,7 +101,18 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select></div>}
  <div className="overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
    <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabela de movimentações financeiras" tabIndex={0}>
-     <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-sm">
+     <table className="w-full min-w-[1320px] table-fixed border-separate border-spacing-0 text-sm">
+       <colgroup>
+         <col className="w-27" />
+         <col className="w-[18%]" />
+         <col className="w-32" />
+         <col className="w-[19%]" />
+         <col className="w-[15%]" />
+         <col className="w-27" />
+         <col className="w-27" />
+         <col className="w-16" />
+         {!preview && <><col className="w-[15%]" /><col className="w-40" /></>}
+       </colgroup>
        <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-700">
          <tr>
            {['Data','Contraparte','Documento','Lançamento Sienge','Natureza','Crédito','Débito','Linha',...(!preview ? ['Item do orçamento','Ações'] : [])].map((label,index)=>
@@ -114,17 +125,17 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
          {tableRows.map((r,index)=>{
            const id=(r as FinancialRow & {id?:string}).id;
            const category=preview ? mapping[r.plano_financeiro] : natureOf(r);
-           return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3">
+           return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3 [&>td]:align-top [&>td]:leading-5">
              <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
-             <td className="min-w-44 font-semibold text-slate-900">{r.descricao_controladoria || r.contraparte || '—'}{r.descricao_controladoria && <span className="block text-xs font-normal text-slate-600">Sienge: {r.contraparte || '—'}</span>}</td>
-             <td className="whitespace-nowrap text-xs font-medium text-slate-600">{r.documento || '—'}</td>
-             <td className="min-w-40 text-slate-700">{r.plano_financeiro || '—'}</td>
-             <td className="min-w-48"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
+             <td className="break-words font-semibold text-slate-900">{r.descricao_controladoria || r.contraparte || '—'}{r.descricao_controladoria && <span className="block text-xs font-normal text-slate-600">Sienge: {r.contraparte || '—'}</span>}</td>
+             <td className="break-words text-xs font-medium text-slate-600">{r.documento || '—'}</td>
+             <td className="break-words text-slate-700">{r.plano_financeiro || '—'}</td>
+             <td className="break-words"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
              <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
-             {!preview && <td className="min-w-40 text-sm text-slate-700">{Number(r.debito) !== 0 ? (r.item_orcamento || (budgetItems.includes(category ?? '') ? category : 'A classificar')) : '—'}</td>}
-             {!preview && <td className="min-w-44">{id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''});}}>Editar lançamento</button>}</td>}
+             {!preview && <td className="break-words text-sm text-slate-700">{Number(r.debito) !== 0 ? (r.item_orcamento || (budgetItems.includes(category ?? '') ? category : 'A classificar')) : '—'}</td>}
+             {!preview && <td className="whitespace-nowrap">{id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''});}}>Editar lançamento</button>}</td>}
            </tr>;
          })}
        </tbody>
