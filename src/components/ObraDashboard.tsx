@@ -73,7 +73,6 @@ interface ObraDashboardProps {
   onOpenSettings?: () => void;
 }
 
-type EntryFilterType = 'todos' | LancamentoType;
 
 export function ObraDashboard({
   obra,
@@ -140,7 +139,6 @@ export function ObraDashboard({
 
   const [financialFile, setFinancialFile] = useState<File | null>(null);
   const [obraTab, setObraTab] = useState<'summary' | 'schedule' | 'ledger' | 'measurements' | 'dre' | 'cash' | 'forecast' | 'abc' | 'alerts'>('summary');
-  const [entryFilter, setEntryFilter] = useState<EntryFilterType>('todos');
   const [ccFilter, setCcFilter] = useState<string>('todos');
   const [categoryFilter, setCategoryFilter] = useState<string>('todas');
   const [entrySearch, setEntrySearch] = useState('');
@@ -285,7 +283,6 @@ export function ObraDashboard({
     };
     const plannedByNature = new Map<string, string>();
     const gastoPorPrevisto = new Map<string, number>();
-    const combinedExpenses = new Set<string>();
     for (const entry of matchingEntries) {
       if (entry.type !== 'custo_previsto') continue;
       const key = natureKey(entry);
@@ -296,32 +293,21 @@ export function ObraDashboard({
       const plannedId = plannedByNature.get(natureKey(entry));
       if (!plannedId) continue;
       gastoPorPrevisto.set(plannedId, (gastoPorPrevisto.get(plannedId) ?? 0) + Math.round(entry.amount * 100));
-      combinedExpenses.add(entry.id);
     }
-    const filteredEntries = matchingEntries.filter(entry => {
-      if (combinedExpenses.has(entry.id)) return false;
-      if (entryFilter === 'custo_realizado' && gastoPorPrevisto.has(entry.id)) return true;
-      return entryFilter === 'todos' || entry.type === entryFilter;
-    });
+    const filteredEntries = matchingEntries.filter(entry => entry.type === 'custo_previsto');
     return { filteredEntries, gastoPorPrevisto };
-  }, [matchingEntries, ccMap, entryFilter]);
+  }, [matchingEntries, ccMap]);
 
   const filteredEntriesTotals = useMemo(() => {
     let realizado = 0;
     let previsto = 0;
-    let receita = 0;
     for (const l of filteredEntries) {
-      if (l.type === 'custo_realizado') realizado += l.amount;
-      else if (l.type === 'custo_previsto') {
-        previsto += l.amount;
-        realizado += (gastoPorPrevisto.get(l.id) ?? 0) / 100;
-      }
-      else receita += l.amount;
+      previsto += l.amount;
+      realizado += (gastoPorPrevisto.get(l.id) ?? 0) / 100;
     }
     return {
       realizado: Math.round(realizado * 100) / 100,
       previsto: Math.round(previsto * 100) / 100,
-      receita: Math.round(receita * 100) / 100,
     };
   }, [filteredEntries, gastoPorPrevisto]);
 
@@ -1195,36 +1181,13 @@ export function ObraDashboard({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Movimentações da Obra: Valor Previsto, Valor Gasto e Receitas
+                Orçamento da Obra: Previsto e Gasto
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Os gastos vinculados à mesma natureza e ao mesmo centro de custo são somados na linha do previsto. As baixas individuais ficam em Lançamentos.
               </p>
             </div>
 
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 self-start sm:self-auto">
-              {(
-                [
-                  { id: 'todos', label: 'Todos' },
-                  { id: 'custo_realizado', label: 'Valor Gasto' },
-                  { id: 'custo_previsto', label: 'Valor Previsto' },
-                  { id: 'receita', label: 'Receitas' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setEntryFilter(tab.id)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-200 ease-out whitespace-nowrap shrink-0 ${
-                    entryFilter === tab.id
-                      ? 'bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.08)]'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1307,7 +1270,7 @@ export function ObraDashboard({
           </div>
         </div>
 
-        <div key={entryFilter} className="tab-panel-enter">
+        <div className="tab-panel-enter">
         {filteredEntries.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-medium text-slate-900">
@@ -1319,7 +1282,7 @@ export function ObraDashboard({
                 : 'Registre custos realizados, aditivos de orçamento ou medições de receita.'}
             </p>
             <div className="mt-4 flex items-center justify-center gap-3">
-              {(entryFilter !== 'todos' ||
+              {(
                 categoryFilter !== 'todas' ||
                 ccFilter !== 'todos' ||
                 entrySearch.trim() !== '' ||
@@ -1327,7 +1290,6 @@ export function ObraDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setEntryFilter('todos');
                     setCategoryFilter('todas');
                     setCcFilter('todos');
                     setEntrySearch('');
@@ -1361,7 +1323,7 @@ export function ObraDashboard({
                     <th className="py-3 px-2">Discriminação e Documento</th>
                     <th className="hidden xl:table-cell w-[84px] py-3 px-2 text-right">Qtd. / Un.</th>
                     <th className="w-[100px] py-3 px-2 text-right">Previsto</th>
-                    <th className="w-[122px] bg-slate-100 px-2 py-3 text-right text-xs font-bold text-slate-900">Gasto / Rec.</th>
+                    <th className="w-[122px] bg-slate-100 px-2 py-3 text-right text-xs font-bold text-slate-900">Gasto</th>
                     <th className="w-[66px] py-3 pl-2 pr-4 text-right">Ação</th>
                   </tr>
                 </thead>
@@ -1535,17 +1497,14 @@ export function ObraDashboard({
                   <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
                     <td className="py-3 pl-4 pr-2" colSpan={4}>
                       Subtotal ({filteredEntries.length}{' '}
-                      {filteredEntries.length === 1 ? 'registro' : 'registros'}) · Receitas:{' '}
-                      <span className="font-mono text-emerald-700">
-                        +{formatCurrency(filteredEntriesTotals.receita)}
-                      </span>
+                      {filteredEntries.length === 1 ? 'registro' : 'registros'})
                     </td>
                     <td className="hidden xl:table-cell py-3 px-2" />
                     <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
                       {formatCurrency(filteredEntriesTotals.previsto)}
                     </td>
                     <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                      {formatCurrency(-filteredEntriesTotals.realizado)}
+                      {formatCurrency(filteredEntriesTotals.realizado)}
                     </td>
                     <td className="py-3 pl-2 pr-4" />
                   </tr>
