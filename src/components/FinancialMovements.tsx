@@ -67,13 +67,13 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
      <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-sm">
        <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-700">
          <tr>
-           {['Data','Contraparte','Documento','Plano financeiro','Natureza','Crédito','Débito','Linha',...(!preview ? ['Editar natureza'] : [])].map((label,index)=>
+           {['Data','Contraparte','Documento','Plano financeiro','Natureza','Crédito','Débito','Linha',...(!preview ? ['Item do orçamento','Ações'] : [])].map((label,index)=>
              <th key={label} scope="col" className={'border-b border-slate-200 px-4 py-3 font-semibold whitespace-nowrap '+(index>=5&&index<=7?'text-right':'text-left')}>{label}</th>
            )}
          </tr>
        </thead>
        <tbody>
-         {tableRows.length===0 && <tr><td colSpan={preview ? 8 : 9} className="px-4 py-10 text-center text-slate-600">{loaded ? 'Nenhuma movimentação encontrada.' : 'Carregando movimentações…'}</td></tr>}
+         {tableRows.length===0 && <tr><td colSpan={preview ? 8 : 10} className="px-4 py-10 text-center text-slate-600">{loaded ? 'Nenhuma movimentação encontrada.' : 'Carregando movimentações…'}</td></tr>}
          {tableRows.map((r,index)=>{
            const id=(r as FinancialRow & {id?:string}).id;
            const category=preview ? mapping[r.plano_financeiro] : natureOf(r);
@@ -82,11 +82,12 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="min-w-44 font-semibold text-slate-900">{r.descricao_controladoria || r.contraparte || '—'}{r.descricao_controladoria && <span className="block text-xs font-normal text-slate-600">Sienge: {r.contraparte || '—'}</span>}</td>
              <td className="whitespace-nowrap text-xs font-medium text-slate-600">{r.documento || '—'}</td>
              <td className="min-w-40 text-slate-700">{r.plano_financeiro || '—'}</td>
-             <td className="min-w-48"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span>{!preview && (r.item_orcamento || category === 'A classificar') && <span className="block text-xs text-slate-600">Item do orçamento: {r.item_orcamento || 'A classificar'}</span>}</td>
+             <td className="min-w-48"><span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
              <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
-             {!preview && <td className="min-w-36">{id && r.debito!==0 && (editing?.id===id ? <div className="flex flex-wrap gap-2">
+             {!preview && <td className="min-w-40 text-sm text-slate-700">{Number(r.debito) !== 0 ? (r.item_orcamento || (budgetItems.includes(category ?? '') ? category : 'A classificar')) : '—'}</td>}
+             {!preview && <td className="min-w-44">{id && (editing?.id===id ? <div className="flex flex-wrap gap-2">
                  <select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({...editing,category:e.target.value})}>
                    <option value="">Selecione</option>
                    {[...new Set([...categories,editing.originalCategory].filter(Boolean))].map(c=><option key={c}>{c}</option>)}
@@ -104,7 +105,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
                  </label>
                  <button type="button" className={button} disabled={busy} onClick={saveCategory}>Salvar</button>
                  <button type="button" className={button} disabled={busy} onClick={()=>setEditing(null)}>Cancelar</button>
-               </div> : <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''})}>Editar natureza</button>)}</td>}
+               </div> : <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''})}>Editar lançamento</button>)}</td>}
            </tr>;
          })}
        </tbody>
