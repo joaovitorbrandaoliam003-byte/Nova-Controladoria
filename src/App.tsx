@@ -73,13 +73,14 @@ type ActiveRoute =
 
 export default function App() {
   const { user, supabaseHost, initializing, signOut } = useAuth();
+  const userId = user?.id;
   const [rawObras, setObras] = useState<Obra[]>([]);
   const [approved, setApproved] = useState<Record<string, Record<string,number>>>({});
   const [budgetWarning, setBudgetWarning] = useState('');
   const obras = useMemo(() => rawObras.map(o => ({...o, approvedBudget: approved[o.id]})), [rawObras, approved]);
   useEffect(() => {
     let live = true;
-    if (!user) { setApproved({}); setBudgetWarning(''); return; }
+    if (!userId) { setApproved({}); setBudgetWarning(''); return; }
     const refresh = async () => {
       try {
         const db = await planningClient();
@@ -96,7 +97,7 @@ export default function App() {
     void refresh();
     window.addEventListener('budget-control-updated', refresh);
     return () => { live = false; window.removeEventListener('budget-control-updated', refresh); };
-  }, [user]);
+  }, [userId]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [schemaSetupMessage, setSchemaSetupMessage] = useState<string | null>(null);
@@ -184,7 +185,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setObras([]);
       setSavedCustomCategories([]);
       setSchemaSetupMessage(null);
@@ -193,9 +194,9 @@ export default function App() {
       setRoute({ view: 'portfolio' });
       return;
     }
-    setSavedCustomCategories(loadSavedCustomCategories(user.id));
+    setSavedCustomCategories(loadSavedCustomCategories(userId));
     loadData();
-  }, [user, loadData]);
+  }, [userId, loadData]);
 
   const mergedCustomCategories = useMemo(
     () => mergeCustomCostCategories(obras, savedCustomCategories),
