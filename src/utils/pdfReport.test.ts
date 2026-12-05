@@ -263,16 +263,20 @@ test('executive PDF stays at two pages and counts every signed cash movement in 
   const report = prepareObraReport(obra, [
     ...Array.from({ length: 100 }, (_, index) => ({ ...payment, id: String(index), linha_origem: index })),
     { ...payment, id: 'reversal', debito: -50 },
-    { ...payment, id: 'receipt', credito: 500, debito: 0 },
+    { ...payment, id: 'receipt', credito: 500, valor_medicao: 600, debito: 0 },
     { ...payment, id: 'outside', data_baixa: '2026-05-01' },
   ], [], '2026-04-01', '2026-04-30');
   assert.equal(report.imported.length, 102);
   assert.equal(report.budget, 2247047.64);
   assert.equal(report.paid, 9950);
   assert.equal(report.received, 500);
-  assert.equal(report.measurements[0]?.measured, null);
+  assert.equal(report.measurements[0]?.measured, 600);
+  assert.equal(report.measurements[0]?.status, 'Já paga');
   assert.equal(buildExecutiveObraPdf(report).getNumberOfPages(), 2);
   const workbook = await buildObraReportWorkbook(report);
+  const sheet = workbook.getWorksheet('Medições')!;
+  assert.equal(sheet.getCell('G2').value, null);
+  assert.equal(sheet.getCell('I2').value, 100);
   const ledger = workbook.getWorksheet('Lançamentos')!;
   assert.equal(ledger.rowCount, report.imported.length + report.manual.length + 1);
   assert.ok(ledger.getColumn(6).values.includes(-50));

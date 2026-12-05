@@ -1168,7 +1168,7 @@ export function prepareObraReport(
       date: row.data_baixa,
       description: row.plano_financeiro,
       document: row.documento,
-      status: measured !== null && Math.round((measured - received) * 100) > 0 ? 'Em aberto' : 'Já paga',
+      status: received ? 'Já paga' : 'Em aberto',
       measured,
       received,
       due: row.vencimento,
@@ -1325,10 +1325,11 @@ export async function buildObraReportWorkbook(report: ObraReport) {
       ];
     }),
   ], [5, 6, 13]);
-  addSheet('Medições', ['Data do registro ou baixa', 'Descrição', 'Documento', 'Situação', 'Valor medido (R$)', 'Valor recebido (R$)', 'A receber (R$)', 'Vencimento'],
+  addSheet('Medições', ['Data do registro ou baixa', 'Descrição', 'Documento', 'Situação', 'Valor medido (R$)', 'Valor recebido (R$)', 'A receber (R$)', 'Vencimento', 'Diferença medido − recebido (R$)'],
     measurements.map(row => [formatDateBR(row.date), row.description, row.document, row.status,
       row.measured, row.received, row.status === 'Em aberto' ? measurementBalance(row) : null,
-      row.due ? formatDateBR(row.due) : '']), [5, 6, 7]);
+      row.due ? formatDateBR(row.due) : '',
+      row.measured === null ? null : (Math.round(row.measured * 100) - Math.round(row.received * 100)) / 100]), [5, 6, 7, 9]);
   addSheet('Orçamento por natureza', ['Natureza', 'Orçado (R$)', 'Gasto (R$)', 'Diferença (R$)'],
     categories.map(row => [row.category, row.previsto, row.realizado, row.previsto - row.realizado]), [2, 3, 4]);
   return workbook;
