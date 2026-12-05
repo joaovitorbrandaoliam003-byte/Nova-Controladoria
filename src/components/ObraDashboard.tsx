@@ -149,6 +149,49 @@ export function ObraDashboard({
   const [pdfPreview, setPdfPreview] = useState<Awaited<ReturnType<typeof createObraReportPdf>> | null>(null);
   const [pdfUrl, setPdfUrl] = useState('');
   const pdfDialog = useRef<HTMLDialogElement>(null);
+  const pdfPages = useRef<HTMLDivElement>(null);
+  const [previewStatus, setPreviewStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    const container = pdfPages.current;
+    if (!pdfPreview || !container) return;
+    let active = true;
+    let destroy: (() => Promise<void>) | undefined;
+    setPreviewStatus('loading');
+    const renderPages = async () => {
+      const [pdf, worker, data] = await Promise.all([
+        import('pdfjs-dist'),
+        import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+        pdfPreview.blob.arrayBuffer(),
+      ]);
+      if (!active) return;
+      pdf.GlobalWorkerOptions.workerSrc = worker.default;
+      const task = pdf.getDocument({ data });
+      destroy = () => task.destroy();
+      const document = await task.promise;
+      for (let index = 1; index <= document.numPages; index++) {
+        const page = await document.getPage(index);
+        if (!active) return;
+        const viewport = page.getViewport({ scale: 1.8 });
+        const canvas = container.ownerDocument.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        canvas.className = 'mx-auto block h-auto w-full max-w-4xl bg-white shadow-sm';
+        canvas.setAttribute('role', 'img');
+        canvas.setAttribute('aria-label', `Página ${index} do relatório`);
+        await page.render({ canvas, viewport }).promise;
+        if (!active) return;
+        container.appendChild(canvas);
+      }
+      setPreviewStatus('ready');
+    };
+    void renderPages().catch(() => { if (active) setPreviewStatus('error'); });
+    return () => {
+      active = false;
+      container.replaceChildren();
+      void destroy?.().catch(() => {});
+    };
+  }, [pdfPreview]);
 
   useEffect(() => {
     const dialog = pdfDialog.current;
@@ -396,7 +439,11 @@ export function ObraDashboard({
               <button type="button" onClick={() => setPdfPreview(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Fechar</button>
             </div>
           </header>
-          {pdfUrl && <iframe src={pdfUrl} title="Prévia do relatório executivo em PDF" className="block h-[75dvh] w-full border-0 bg-slate-100" />}
+          <div className="h-[75dvh] overflow-auto bg-slate-100 p-4">
+            {previewStatus === 'loading' && <p role="status" className="text-center text-sm text-slate-700">Carregando prévia…</p>}
+            {previewStatus === 'error' && <p role="alert" className="text-center text-sm text-slate-800">A prévia não pôde ser exibida. Use Baixar PDF para abrir o relatório.</p>}
+            <div ref={pdfPages} className="space-y-4" aria-label="Páginas do relatório executivo" />
+          </div>
         </>}
       </dialog>
       {/* Obra Header & Actions */}
