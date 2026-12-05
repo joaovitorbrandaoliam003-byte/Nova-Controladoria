@@ -104,7 +104,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
      <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-sm">
        <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-700">
          <tr>
-           {['Data','Contraparte','Documento','Plano Financeiro Sienge','Natureza','Crédito','Débito','Linha',...(!preview ? ['Item do orçamento','Ações'] : [])].map((label,index)=>
+           {['Data','Contraparte','Documento','Lançamento Sienge','Natureza','Crédito','Débito','Linha',...(!preview ? ['Item do orçamento','Ações'] : [])].map((label,index)=>
              <th key={label} scope="col" className={'border-b border-slate-200 px-4 py-3 font-semibold whitespace-nowrap '+(index>=5&&index<=7?'text-right':'text-left')}>{label}</th>
            )}
          </tr>
