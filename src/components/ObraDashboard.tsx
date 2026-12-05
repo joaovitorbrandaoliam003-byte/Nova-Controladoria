@@ -241,9 +241,19 @@ export function ObraDashboard({
     [obra.costCenters]
   );
 
+  const ledgerEntries = useMemo(() => {
+    if (!settledEntries) return obra.lancamentos;
+    return [
+      ...settledEntries,
+      ...obra.lancamentos.filter(entry =>
+        entry.type !== 'custo_previsto' && entry.status !== 'Pago' && !entry.receivedAmount
+      ),
+    ];
+  }, [obra.lancamentos, settledEntries]);
+
   const filteredEntries = useMemo(() => {
     const q = entrySearch.trim().toLowerCase();
-    return obra.lancamentos.filter((l) => {
+    return ledgerEntries.filter((l) => {
       if (!isIsoDateInRange(l.date, dateFrom, dateTo)) return false;
       if (entryFilter !== 'todos' && l.type !== entryFilter) return false;
       if (ccFilter !== 'todos') {
@@ -267,7 +277,7 @@ export function ObraDashboard({
         (l.unit ? l.unit.toLowerCase().includes(q) : false)
       );
     });
-  }, [obra.lancamentos, dateFrom, dateTo, entryFilter, ccFilter, categoryFilter, entrySearch, ccMap]);
+  }, [ledgerEntries, dateFrom, dateTo, entryFilter, ccFilter, categoryFilter, entrySearch, ccMap]);
 
   const filteredEntriesTotals = useMemo(() => {
     let realizado = 0;
@@ -1158,7 +1168,7 @@ export function ObraDashboard({
                 Movimentações da Obra: Valor Previsto, Valor Gasto e Receitas
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Colunas separadas para Valor Previsto (custos planejados) e Valor Gasto (custos realizados) / Receitas vinculados ao centro de custo da obra.
+                O previsto aparece nas linhas de orçamento. Use Valor Gasto ou Receitas para conferir os lançamentos, incluindo as baixas importadas do Sienge.
               </p>
             </div>
 
@@ -1358,7 +1368,7 @@ export function ObraDashboard({
                           >
                             {typeLabel}
                           </span>
-                          {onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                          {!entry.id.startsWith('imported-cash:') && onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
                             <button
                               type="button"
                               onClick={() => void onToggleEntryStatus(entry)}
@@ -1462,10 +1472,13 @@ export function ObraDashboard({
                         >
                           {entry.type === 'custo_previsto'
                             ? '—'
-                            : `${entry.type === 'receita' ? '+' : '-'}${formatCurrency(entry.amount)}`}
+                            : formatCurrency(entry.type === 'receita' ? entry.amount : -entry.amount)}
                         </td>
                         <td className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-0.5">
+                            {entry.id.startsWith('imported-cash:') ? (
+                          <button type="button" onClick={() => { setFinancialNature(undefined); setObraTab('ledger'); window.scrollTo(0, 0); }} className="text-xs font-medium text-blue-700 underline">Ver no financeiro</button>
+                        ) : (<>
                             <button
                               type="button"
                               onClick={() => onEditEntry(entry)}
@@ -1481,7 +1494,7 @@ export function ObraDashboard({
                               className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 transition-colors"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            </button></>)}
                           </div>
                         </td>
                       </tr>
@@ -1502,7 +1515,7 @@ export function ObraDashboard({
                       {formatCurrency(filteredEntriesTotals.previsto)}
                     </td>
                     <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                      -{formatCurrency(filteredEntriesTotals.realizado)}
+                      {formatCurrency(-filteredEntriesTotals.realizado)}
                     </td>
                     <td className="py-3 pl-2 pr-4" />
                   </tr>
@@ -1538,7 +1551,7 @@ export function ObraDashboard({
                           ? `+${formatCurrency(entry.amount)}`
                           : entry.type === 'custo_previsto'
                           ? formatCurrency(entry.amount)
-                          : `-${formatCurrency(entry.amount)}`}
+                          : formatCurrency(-entry.amount)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -1546,7 +1559,7 @@ export function ObraDashboard({
                         {entry.supplierOrClient} · {entry.documentNumber}
                       </span>
                       <div className="inline-flex items-center gap-2 shrink-0">
-                        {onToggleEntryStatus && entry.type !== 'custo_previsto' && (
+                        {!entry.id.startsWith('imported-cash:') && onToggleEntryStatus && entry.type !== 'custo_previsto' && (
                           <button
                             type="button"
                             onClick={() => void onToggleEntryStatus(entry)}
@@ -1557,6 +1570,9 @@ export function ObraDashboard({
                             {entry.status === 'Pago' ? 'Pago' : 'Pendente'}
                           </button>
                         )}
+                        {entry.id.startsWith('imported-cash:') ? (
+                          <button type="button" onClick={() => { setFinancialNature(undefined); setObraTab('ledger'); window.scrollTo(0, 0); }} className="text-xs font-medium text-blue-700 underline">Ver no financeiro</button>
+                        ) : (<>
                         <button
                           type="button"
                           onClick={() => onEditEntry(entry)}
@@ -1572,7 +1588,7 @@ export function ObraDashboard({
                           className="rounded p-1 text-slate-400 hover:text-rose-700"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        </button></>)}
                       </div>
                     </div>
                   </div>
