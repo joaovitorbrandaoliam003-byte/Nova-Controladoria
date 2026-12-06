@@ -1258,9 +1258,7 @@ export function ObraDashboard({
           <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
         </summary>
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
-          <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} summaryOnly />
-          <h3 className="text-sm font-semibold text-slate-900">Detalhamento dos itens previstos</h3>
-          <p className="text-xs text-slate-600">O quadro acima mostra o total da obra. No detalhamento, os filtros limitam os itens exibidos e o subtotal inclui os pagamentos vinculados à mesma natureza e ao mesmo centro de custo.</p>
+          <p className="text-xs text-slate-600">Os gastos vinculados à mesma natureza e ao mesmo centro de custo são somados na linha do previsto. As baixas individuais ficam em Lançamentos.</p>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -1567,7 +1565,7 @@ export function ObraDashboard({
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
                     <td className="py-3 pl-4 pr-2" colSpan={4}>
-                      Subtotal do detalhamento ({filteredEntries.length}{' '}
+                      Subtotal ({filteredEntries.length}{' '}
                       {filteredEntries.length === 1 ? 'registro' : 'registros'})
                     </td>
                     <td className="hidden xl:table-cell py-3 px-2" />
