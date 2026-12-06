@@ -75,6 +75,7 @@ export const COST_CATEGORY_GROUPS = [
       'Hospedagem, Viagens e Deslocamentos',
       'Despesas Administrativas',
       'Impostos e Tributos',
+      'DARF — Impostos de nota fiscal',
       'Indiretos',
       'Geral',
     ],
