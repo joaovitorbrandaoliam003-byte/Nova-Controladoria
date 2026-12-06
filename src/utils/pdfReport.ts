@@ -1213,68 +1213,49 @@ export function buildExecutiveObraPdf(report: ObraReport) {
       head: [head],
       body: body.map(row => row.map(normalizePdfText)),
       theme: 'striped',
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.4, overflow: 'ellipsize' },
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.4, overflow: 'linebreak' },
       headStyles: { fillColor: PALETTE.navy, fontSize: 8 },
       columnStyles: { 0: { cellWidth: firstColumnWidth } },
     });
     return getFinalY(doc, y) + 8;
   };
 
+  const measured = measurements.reduce((cents, row) => cents + Math.round((row.measured ?? 0) * 100), 0) / 100;
   let y = header('Relatório executivo');
-  y = drawSectionHeading(doc, y, 'Resultado da obra', `${period} · Contrato: ${formatCurrency(obra.contractValue)}`);
+  y = drawSectionHeading(doc, y, 'Resumo financeiro', period);
   y = drawKpiGrid(doc, y, [
-    { label: 'Orçado', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
-    { label: 'Gasto', value: formatCurrency(paid), detail: 'Pagamentos no período', tone: 'neutral' },
-    { label: 'Diferença entre o previsto e o pago', value: formatSignedCurrency(budget - paid), detail: 'Orçado menos gasto', tone: budget < paid ? 'rose' : 'neutral' },
-    { label: '% do orçamento utilizado', value: budget > 0 ? formatPercent(paid / budget * 100) : '—', detail: 'Gasto no período sobre o orçamento total', tone: 'neutral' },
-    { label: 'Lucro líquido em caixa', value: formatSignedCurrency(profit), detail: 'Recebido menos pago', tone: profit < 0 ? 'rose' : 'emerald' },
-    { label: 'Recebido', value: formatCurrency(received), detail: received > 0 ? `Margem de caixa: ${formatPercent(profit / received * 100)}` : 'Margem de caixa indisponível', tone: 'neutral' },
+    { label: 'Valor Global do Contrato', value: formatCurrency(obra.contractValue), detail: 'Valor contratado', tone: 'blue' },
+    { label: 'Valor Previsto', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
+    { label: 'Valor Gasto', value: formatCurrency(paid), detail: 'Pagamentos no período', tone: 'neutral' },
+    { label: 'Valor Medido', value: measurements.some(row => row.measured !== null) ? formatCurrency(measured) : '—', detail: 'Medições com valor cadastrado', tone: 'neutral' },
+    { label: 'Valor Recebido', value: formatCurrency(received), detail: 'Recebimentos no período', tone: 'neutral' },
+    { label: 'Lucro em caixa', value: formatSignedCurrency(profit), detail: 'Recebido menos pago', tone: profit < 0 ? 'rose' : 'emerald' },
   ]);
-  y = drawSectionHeading(doc, y + 6, 'Orçamento por natureza', 'Principais naturezas orçadas e gastos sem orçamento. Detalhamento no Excel.');
-  const byDifference = (a: typeof categories[number], b: typeof categories[number]) =>
-    Math.abs(b.previsto - b.realizado) - Math.abs(a.previsto - a.realizado);
-  const budgeted = categories.filter(row => row.previsto !== 0).sort(byDifference);
-  const unbudgeted = categories.filter(row => row.previsto === 0).sort(byDifference);
-  const detailLimit = categories.length > 7 ? 6 : 7;
-  const budgetedShown = budgeted.slice(0, detailLimit - Math.min(2, unbudgeted.length));
-  const unbudgetedShown = unbudgeted.slice(0, detailLimit - budgetedShown.length);
-  const topCategories = [...budgetedShown, ...unbudgetedShown];
-  const remaining = [...budgeted.slice(budgetedShown.length), ...unbudgeted.slice(unbudgetedShown.length)];
-  if (remaining.length) {
-    topCategories.push({
-      category: `Demais naturezas (${remaining.length})`,
-      previsto: remaining.reduce((cents, row) => cents + Math.round(row.previsto * 100), 0) / 100,
-      realizado: remaining.reduce((cents, row) => cents + Math.round(row.realizado * 100), 0) / 100,
-    });
-  }
-  table(y, ['Natureza', 'Orçado', 'Gasto', 'Diferença'], topCategories.length
-    ? topCategories.map(row => [
-      row.category + (row.category !== 'A classificar' && row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : ''),
-      formatCurrency(row.previsto), formatCurrency(row.realizado), formatSignedCurrency(row.previsto - row.realizado),
-    ])
-    : [['Sem lançamentos no período', '—', '—', '—']]);
 
-  doc.addPage();
-  y = header('Medições e recebimentos');
-  y = drawSectionHeading(doc, y, 'Resumo das medições', 'Valor medido conforme cadastro. Datas de baixa constam no Excel.');
-  const groups: [string, ObraReport['measurements']][] = [
-    ['Lançadas', measurements],
-    ['Já pagas', measurements.filter(row => row.status === 'Já paga')],
-    ['Em aberto', measurements.filter(row => row.status === 'Em aberto')],
-  ];
-  y = table(y, ['Situação', 'Registros', 'Valor medido', 'Valor recebido', 'A receber'], groups.map(([label, rows]) => {
-    const sum = (amount: (row: typeof rows[number]) => number) =>
-      formatCurrency(rows.reduce((total, row) => total + Math.round(amount(row) * 100), 0) / 100);
-    return [label, String(rows.length), rows.some(row => row.measured !== null) ? sum(row => row.measured ?? 0) : '—',
-      sum(row => row.received), sum(row => row.status === 'Em aberto' ? measurementBalance(row) ?? 0 : 0)];
-  }), 48);
-  const open = measurements.filter(row => row.status === 'Em aberto' && (measurementBalance(row) ?? 0) > 0)
-    .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.date.localeCompare(b.date));
-  y = drawSectionHeading(doc, y, 'Recebimentos em aberto', 'Até oito registros. Consulte o Excel para todos os detalhes.');
-  table(y, ['Medição / documento', 'Data do registro', 'Vencimento', 'A receber'], open.length
-    ? open.slice(0, 8).map(row => [row.document || row.description, formatDateBR(row.date),
-      row.due ? formatDateBR(row.due) : '—', formatCurrency(measurementBalance(row) ?? 0)])
-    : [['Sem recebimentos em aberto no período', '—', '—', '—']]);
+  y = drawSectionHeading(doc, y + 6, 'Controle orçamentário por natureza', 'Diferença = valor previsto menos valor pago no período.');
+  const orderedCategories = [...categories].sort((a, b) => a.category.localeCompare(b.category, 'pt-BR'));
+  y = table(y, ['Natureza', 'Valor previsto', 'Valor gasto', 'Diferença', '% usado'], orderedCategories.length
+    ? orderedCategories.map(row => [
+      row.category + (row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : row.realizado > row.previsto ? ' (acima do previsto)' : ''),
+      formatCurrency(row.previsto), formatCurrency(row.realizado),
+      formatSignedCurrency(row.previsto - row.realizado),
+      row.previsto > 0 ? formatPercent(row.realizado / row.previsto * 100) : '—',
+    ])
+    : [['Sem valores no período', '—', '—', '—', '—']], 57);
+
+  y = ensureSpace(doc, y, 36);
+  y = drawSectionHeading(doc, y, 'Medições e recebimentos', 'Data = baixa do Sienge ou data do registro manual.');
+  const orderedMeasurements = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
+  table(y, ['NF / medição', 'Data', 'Valor medido', 'Valor recebido', 'A conciliar', 'Status'], orderedMeasurements.length
+    ? orderedMeasurements.map(row => [
+      row.document || row.description,
+      formatDateBR(row.date),
+      row.measured === null ? '—' : formatCurrency(row.measured),
+      formatCurrency(row.received),
+      row.measured === null ? '—' : formatSignedCurrency((Math.round(row.measured * 100) - Math.round(row.received * 100)) / 100),
+      row.status === 'Prevista' ? 'Lançada' : row.status,
+    ])
+    : [['Sem medições no período', '—', '—', '—', '—', '—']], 36);
   applyPageFooters(doc, `Controladoria Projetele · ${obra.code}`);
   return doc;
 }
