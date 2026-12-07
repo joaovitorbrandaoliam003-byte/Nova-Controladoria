@@ -104,11 +104,15 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  {error&&<p role="alert" className="text-red-700">{error}</p>}{busy&&<p>Processando...</p>}{!loaded&&!error&&<p>Carregando movimentações...</p>}
  {preview&&<div className="rounded-xl bg-amber-50 p-4 space-y-2"><h3 className="font-bold">Prévia — {preview.name}</h3><p>{duplicates} registros coincidem com importações anteriores. Repetições da própria planilha serão preservadas.</p>{preview.warnings.length>0&&<details open><summary>{preview.warnings.length} inconsistências / ajustes para conferência</summary><ul className="max-h-40 overflow-auto">{preview.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul></details>}<p className="font-semibold">{manualMatches} possíveis coincidências com lançamentos manuais. Os valores não serão adicionados novamente aos lançamentos por competência.</p><details open><summary className="font-semibold">Classificar planos financeiros nas categorias existentes</summary><div className="max-h-80 overflow-auto space-y-2">{Object.entries(mapping).map(([p,v])=><div key={p} className="grid grid-cols-2 gap-2 items-center"><span>{p||'Sem plano financeiro'}</span><select className={button} value={v} onChange={e=>setMapping(m=>({...m,[p]:e.target.value}))}><option value="">Selecione a categoria</option>{categories.map(cat=><option key={cat}>{cat}</option>)}</select></div>)}</div></details><button className={button} disabled={busy||!preview.rows.length||Object.values(mapping).some(v=>!v)} onClick={confirm}>Confirmar importação</button> <button className={button} onClick={()=>setPreview(null)}>Cancelar</button></div>}
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency(t.credito/100)],['Pagamentos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>
- {!preview && manualPayments.length > 0 && <section className="overflow-hidden rounded-xl border border-slate-200">
-   <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-     <h3 className="text-sm font-semibold text-slate-900">Pagamentos lançados manualmente</h3>
-     <p className="text-xs text-slate-600">Registros da Controladoria. O filtro de plano se aplica às movimentações do Sienge.</p>
-   </div>
+ {!preview && manualPayments.length > 0 && <details open className="group overflow-hidden rounded-xl border border-slate-200">
+   <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-3 group-open:border-b group-open:border-slate-200 [&::-webkit-details-marker]:hidden">
+     <span className="text-sm font-semibold text-slate-900">Pagamentos lançados manualmente</span>
+     <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800">
+       <span className="group-open:hidden">Expandir tabela</span>
+       <span className="hidden group-open:inline">Recolher tabela</span>
+     </span>
+   </summary>
+   <p className="px-4 pt-2 text-xs text-slate-600">Registros da Controladoria. O filtro de plano se aplica às movimentações do Sienge.</p>
    <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
      <thead className="text-xs text-slate-600"><tr>{['Data','Descrição','Natureza','Documento','Valor pago'].map(label => <th key={label} scope="col" className="px-4 py-2">{label}</th>)}</tr></thead>
      <tbody>{manualPayments.map(entry => <tr key={entry.id} className="border-t border-slate-100">
@@ -119,7 +123,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
        <td className="px-4 py-2 font-semibold tabular-nums">{formatCurrency(entry.amount)}</td>
      </tr>)}</tbody>
    </table></div>
- </section>}
+ </details>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
  {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select></div>}
  <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
