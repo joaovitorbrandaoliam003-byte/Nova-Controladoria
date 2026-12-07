@@ -317,7 +317,7 @@ export function ObraDashboard({
     const q = entrySearch.trim().toLowerCase();
     return (settledEntries ?? obra.lancamentos).filter((l) => {
       if (l.type !== 'custo_previsto' && (l.type !== 'custo_realizado' || l.status !== 'Pago')) return false;
-      if (!isIsoDateInRange(l.date, dateFrom, dateTo)) return false;
+      if (l.type === 'custo_realizado' && !isIsoDateInRange(l.date, dateFrom, dateTo)) return false;
       if (ccFilter !== 'todos') {
         if (ccFilter === 'receita') return false;
         if (ccFilter !== 'receita' && l.costCenterId !== ccFilter) return false;
@@ -1258,7 +1258,12 @@ export function ObraDashboard({
           <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
         </summary>
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
-          <p className="text-xs text-slate-600">Os gastos vinculados à mesma natureza e ao mesmo centro de custo são somados na linha do previsto. As baixas individuais ficam em Lançamentos.</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-600">O período filtra os pagamentos. Os itens previstos da obra continuam disponíveis para edição.</p>
+            <button type="button" onClick={() => onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_previsto')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800">
+              <Plus className="h-4 w-4" /> Novo item previsto
+            </button>
+          </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -1543,10 +1548,10 @@ export function ObraDashboard({
                             <button
                               type="button"
                               onClick={() => onEditEntry(entry)}
-                              aria-label={`Editar lançamento ${entry.description}`}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+                              aria-label={`Editar previsto ${entry.description}`}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
                             >
-                              <Edit3 className="h-3.5 w-3.5" />
+                              <Edit3 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
@@ -1635,10 +1640,10 @@ export function ObraDashboard({
                         <button
                           type="button"
                           onClick={() => onEditEntry(entry)}
-                          aria-label={`Editar lançamento ${entry.description}`}
-                          className="rounded p-1 text-slate-400 hover:text-slate-700"
+                          aria-label={`Editar previsto ${entry.description}`}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
+                          <Edit3 className="h-3.5 w-3.5" /> Editar
                         </button>
                         <button
                           type="button"
