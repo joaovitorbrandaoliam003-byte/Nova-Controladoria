@@ -76,6 +76,7 @@ export const COST_CATEGORY_GROUPS = [
       'Despesas Administrativas',
       'Impostos e Tributos',
       'DARF — Impostos de nota fiscal',
+      'BDI',
       'Indiretos',
       'Geral',
     ],
