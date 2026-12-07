@@ -38,6 +38,13 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
  const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
  const searchText = normalizeSearch(search);
+ const manualPayments = obra.lancamentos.filter(entry => {
+   if (entry.type !== 'custo_realizado' || entry.status !== 'Pago' || kind === 'c') return false;
+   if ((from && entry.date < from) || (to && entry.date > to)) return false;
+   const nature = entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral';
+   if (natureFilter && nature !== natureFilter) return false;
+   return normalizeSearch([entry.description, entry.documentNumber, entry.supplierOrClient, nature].join(' ')).includes(searchText);
+ });
  const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
  const active=preview?.rows??filtered;const t=totals(active);const tableRows=active.slice(page*30,page*30+30);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,rows,natureFilter]);
  const editor = useRef<HTMLDialogElement>(null);
@@ -97,6 +104,22 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  {error&&<p role="alert" className="text-red-700">{error}</p>}{busy&&<p>Processando...</p>}{!loaded&&!error&&<p>Carregando movimentações...</p>}
  {preview&&<div className="rounded-xl bg-amber-50 p-4 space-y-2"><h3 className="font-bold">Prévia — {preview.name}</h3><p>{duplicates} registros coincidem com importações anteriores. Repetições da própria planilha serão preservadas.</p>{preview.warnings.length>0&&<details open><summary>{preview.warnings.length} inconsistências / ajustes para conferência</summary><ul className="max-h-40 overflow-auto">{preview.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul></details>}<p className="font-semibold">{manualMatches} possíveis coincidências com lançamentos manuais. Os valores não serão adicionados novamente aos lançamentos por competência.</p><details open><summary className="font-semibold">Classificar planos financeiros nas categorias existentes</summary><div className="max-h-80 overflow-auto space-y-2">{Object.entries(mapping).map(([p,v])=><div key={p} className="grid grid-cols-2 gap-2 items-center"><span>{p||'Sem plano financeiro'}</span><select className={button} value={v} onChange={e=>setMapping(m=>({...m,[p]:e.target.value}))}><option value="">Selecione a categoria</option>{categories.map(cat=><option key={cat}>{cat}</option>)}</select></div>)}</div></details><button className={button} disabled={busy||!preview.rows.length||Object.values(mapping).some(v=>!v)} onClick={confirm}>Confirmar importação</button> <button className={button} onClick={()=>setPreview(null)}>Cancelar</button></div>}
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency(t.credito/100)],['Pagamentos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>
+ {!preview && manualPayments.length > 0 && <section className="overflow-hidden rounded-xl border border-slate-200">
+   <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+     <h3 className="text-sm font-semibold text-slate-900">Pagamentos lançados manualmente</h3>
+     <p className="text-xs text-slate-600">Registros da Controladoria. O filtro de plano se aplica às movimentações do Sienge.</p>
+   </div>
+   <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
+     <thead className="text-xs text-slate-600"><tr>{['Data','Descrição','Natureza','Documento','Valor pago'].map(label => <th key={label} scope="col" className="px-4 py-2">{label}</th>)}</tr></thead>
+     <tbody>{manualPayments.map(entry => <tr key={entry.id} className="border-t border-slate-100">
+       <td className="px-4 py-2">{formatDateBR(entry.date)}</td>
+       <td className="px-4 py-2 font-medium">{entry.description}</td>
+       <td className="px-4 py-2">{entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral'}</td>
+       <td className="px-4 py-2">{entry.documentNumber || '—'}</td>
+       <td className="px-4 py-2 font-semibold tabular-nums">{formatCurrency(entry.amount)}</td>
+     </tr>)}</tbody>
+   </table></div>
+ </section>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
  {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select></div>}
  <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
