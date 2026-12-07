@@ -263,6 +263,19 @@ export function ObraDashboard({
     return centsByCategory;
   }, [settledEntries, obra.costCenters]);
 
+  const transportBreakdown = useMemo(() => {
+    if (obra.code.trim() !== 'PR 2024 273' || !settledEntries) return undefined;
+    let gross = 0;
+    let reversals = 0;
+    for (const entry of settledEntries) {
+      if (entry.type !== 'custo_realizado' || entry.costCategory !== 'Fretes, Transportes e Mobilização') continue;
+      const cents = Math.round(entry.amount * 100);
+      if (cents > 0) gross += cents;
+      else reversals += cents;
+    }
+    return reversals ? { gross: gross / 100, reversals: reversals / 100 } : undefined;
+  }, [obra.code, settledEntries]);
+
   const cashflowBreakdown = useMemo(() => {
     let receitaRecebida = 0;
     let receitaAReceber = 0;
@@ -933,7 +946,7 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
-      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
+      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} transportBreakdown={transportBreakdown} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
       </div>
