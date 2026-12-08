@@ -12,10 +12,13 @@ export const CORE_COST_PILLARS = [
   'Encargos',
 ] as const;
 
+export const LABOR_COST_CATEGORIES = ['Mão de Obra Direta', 'Mão de Obra Indireta'] as const;
+
 export const COST_CATEGORY_GROUPS = [
   {
     label: 'Mão de Obra & Encargos',
     items: [
+      ...LABOR_COST_CATEGORIES,
       'Mão de Obra Direta e Indireta',
       'Salários',
       'Encargos',

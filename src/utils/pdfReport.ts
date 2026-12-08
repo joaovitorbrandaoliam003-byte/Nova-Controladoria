@@ -1135,19 +1135,8 @@ export function prepareObraReport(
     ],
   };
   const totals = computeObraSummary(cashObra);
-  const byNature = new Map<string, { category: string; previsto: number; realizado: number }>();
-  for (const row of computeCategoryBreakdown([cashObra], customCategories)) {
-    const category = ['Mão de Obra Direta', 'Mão de Obra Indireta'].includes(row.category)
-      ? 'Mão de Obra Direta e Indireta'
-      : row.category;
-    const totals = byNature.get(category) ?? { category, previsto: 0, realizado: 0 };
-    totals.previsto += Math.round(row.previsto * 100);
-    totals.realizado += Math.round(row.realizado * 100);
-    byNature.set(category, totals);
-  }
-  const categories = [...byNature.values()]
-    .filter(row => row.previsto !== 0 || row.realizado !== 0)
-    .map(row => ({ ...row, previsto: row.previsto / 100, realizado: row.realizado / 100 }));
+  const categories = computeCategoryBreakdown([cashObra], customCategories)
+    .filter(row => row.previsto !== 0 || row.realizado !== 0);
   const settledIds = new Set(projected.lancamentos.map(entry => entry.id));
   const measurements = obra.lancamentos.filter(entry => entry.type === 'receita' && inPeriod(entry.date)
     && (entry.status !== 'Pago' || settledIds.has(entry.id))).map(entry => ({
