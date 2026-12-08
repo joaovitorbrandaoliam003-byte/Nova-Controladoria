@@ -15,6 +15,13 @@ export function ImportedFinancialSummary({rows,mode,budget,onViewNature,obra}:{r
  const natureOf = (row: FinancialRow) =>
    resolveImportedCostNature(obra, row);
  const cats = by(natureOf, paymentRows).sort((a, b) => b.debit - a.debit);
+ const laborCategories = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
+ const combinedLabor = cats.find(item => item.k === 'Mão de Obra Direta e Indireta');
+ const classifiedPayments = combinedLabor ? [
+   ...cats.filter(item => item !== combinedLabor && !laborCategories.includes(item.k)),
+   ...laborCategories.map(k => cats.find(item => item.k === k) ?? {k, credit: 0, debit: 0}),
+   {...combinedLabor, k: 'Mão de Obra — sem separação entre direta e indireta'},
+ ] : cats;
  const plans = by(row => [row.codigo_plano?.trim(), row.plano_financeiro?.trim()].filter(Boolean).join(' — '))
    .sort((a, b) => a.k.localeCompare(b.k, 'pt-BR', { numeric: true }));
  const suppliers=by(r=>r.contraparte).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
@@ -78,7 +85,7 @@ export function ImportedFinancialSummary({rows,mode,budget,onViewNature,obra}:{r
  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — planilha importada'}</h2><p className="text-sm text-slate-500">Fonte: {rows.length} movimentações por data de baixa. Não somadas novamente aos lançamentos manuais por competência. Saldo financeiro não representa lucro contábil.</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Receitas recebidas',credit],['Despesas pagas',debit],['Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
  {(mode === 'cash' || mode === 'dre') && collapsible('Fechamento mensal realizado', monthly)}
- {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', cats)}
+ {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', classifiedPayments)}
  {(mode === 'dre' || mode === 'summary') && collapsible('Movimentações por plano financeiro', plans)}
 
 
