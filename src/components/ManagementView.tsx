@@ -13,15 +13,19 @@ const tabs: [Tab,string][] = [['dre','DRE Geral'],['plan','Cronograma físico-fi
 const money = formatCurrency;
 const monthNow = () => new Date().toISOString().slice(0,7);
 const sum = (xs: number[]) => xs.reduce((a,b)=>a+b,0);
-export const dreCostGroups = ['Impostos e tributos','Mão de obra direta','Mão de obra indireta','Materiais','Equipamentos e logística','Serviços de terceiros','Demais custos operacionais','Despesas administrativas','Mão de Obra Direta e Indireta'];
-export function classifyDreCost(cat: string) {
+export const dreCostGroups = ['Impostos e tributos','Mão de obra direta','Mão de obra indireta','Materiais','Equipamentos e logística','Serviços de terceiros','Demais custos operacionais','Despesas administrativas','Salários a classificar','Encargos trabalhistas','Benefícios','EPIs e EPCs','Férias e rescisões'];
+export function classifyDreCost(cat: string, description = '') {
   const n=cat.toLowerCase();
   if (/impost|tribut/.test(n)) return dreCostGroups[0];
   if (/administrativ/.test(n)) return dreCostGroups[7];
-  if (n === 'mão de obra direta e indireta' || n === 'mao de obra direta e indireta') return dreCostGroups[8];
-  if (/indiret/.test(n)) return dreCostGroups[2];
+  if (/encargo|fgts|inss/.test(n)) return 'Encargos trabalhistas';
+  if (/benef.cio|plano de sa.de|vale transporte/.test(n)) return 'Benefícios';
+  if (/\bepi[s]?\b|\bepc[s]?\b|equipamento.*prote..o coletiva/.test(n)) return 'EPIs e EPCs';
+  if (/f.rias|rescis/.test(n) || (/m[ãa]o de obra/.test(n) && /f.rias|rescis/i.test(description))) return 'Férias e rescisões';
+  if (/^m[ãa]o de obra direta e indireta$/.test(n) || /sal.rio|ordenado|hora extra/.test(n)) return 'Salários a classificar';
+  if (/^m[ãa]o de obra indireta$/.test(n)) return dreCostGroups[2];
+  if (/^m[ãa]o de obra direta$/.test(n)) return dreCostGroups[1];
   if (/terceir|consultor|projetos|ensaios/.test(n)) return dreCostGroups[5];
-  if (/sal.rio|encargo|benef.cio|hora extra|epi|mão de obra/.test(n)) return dreCostGroups[1];
   if ((COST_CATEGORY_GROUPS[1].items as readonly string[]).includes(cat)) return dreCostGroups[4];
   if ((COST_CATEGORY_GROUPS[2].items as readonly string[]).includes(cat)) return dreCostGroups[3];
   return dreCostGroups[6];
@@ -115,7 +119,7 @@ export function ManagementView({obras, initialObraId, embedded = false, section 
  }
  const rev=sum(periodEntries.filter(e=>e.type==='receita').map(e=>e.amount));
  const plannedRev=periodPlans.length?sum(periodPlans.map(p=>p.revenue)):(!period?sum(selected.map(o=>o.contractValue)):null);
- const costs=dreCostGroups.map(g=>({name:g,actual:sum(periodEntries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category)===g).map(e=>e.amount)),planned:period?sum(periodEntries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount)):sum(computeCategoryBreakdown(selected).filter(c=>classifyDreCost(c.category)===g).map(c=>c.previsto))}));
+ const costs=dreCostGroups.map(g=>({name:g,actual:sum(periodEntries.filter(e=>e.type==='custo_realizado'&&classifyDreCost(e.category,e.description)===g).map(e=>e.amount)),planned:period?sum(periodEntries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount)):sum(computeCategoryBreakdown(selected).filter(c=>classifyDreCost(c.category)===g).map(c=>c.previsto))}));
  const totalCost=sum(costs.map(c=>c.actual)),totalPlanned=sum(costs.map(c=>c.planned));
  const abc=Object.entries(entries.filter(e=>e.type==='custo_realizado').reduce<Record<string,number>>((acc,e)=>{acc[e.category]=(acc[e.category]||0)+e.amount;return acc},{})).sort((a,b)=>b[1]-a[1]);const abcTotal=sum(abc.map(x=>x[1]));
  const projections = selected.map(o => {
