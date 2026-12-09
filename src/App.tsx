@@ -45,6 +45,7 @@ import {
 } from './services/api';
 import { PortfolioDashboard } from './components/PortfolioDashboard';
 import { ObraDashboard } from './components/ObraDashboard';
+import { FinancialMovements } from './components/FinancialMovements';
 import { GlobalLedgerView } from './components/GlobalLedgerView';
 import { ExpenseReportsView } from './components/ExpenseReportsView';
 import { SettingsView } from './components/SettingsView';
@@ -68,6 +69,7 @@ type ActiveRoute =
   | { view: 'portfolio' }
   | { view: 'reports'; obraId?: string }
   | { view: 'ledger' }
+  | { view: 'movements'; obraId?: string }
   | { view: 'settings' }
   | { view: 'obra'; obraId: string };
 
@@ -540,6 +542,19 @@ export default function App() {
 
           <button
             type="button"
+            title="Movimentações Financeiras"
+            onClick={() => {
+              setRoute({ view: 'movements', obraId: activeObra?.id });
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} ${route.view === 'movements' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}
+          >
+            <FileSpreadsheet className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Movimentações Financeiras</span>}
+          </button>
+
+          <button
+            type="button"
             title="Configurações"
             onClick={() => {
               setRoute({ view: 'settings' });
@@ -830,6 +845,7 @@ export default function App() {
                 </span>
               )}
 
+              {route.view === 'movements' && <span className="font-semibold text-slate-900 truncate">Movimentações Financeiras</span>}
               {route.view === 'settings' && (
                 <span className="font-semibold text-slate-900 truncate">
                   Configurações do Sistema (Categorias de Custo)
@@ -978,6 +994,20 @@ export default function App() {
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onViewReports={() => setRoute({ view: 'reports' })}
                 />
+              ) : route.view === 'movements' ? (
+                <div className="space-y-4">
+                  <div className="surface-card p-4">
+                    <label className="block text-sm font-semibold">Selecione a obra
+                      <select className="mt-2 w-full rounded-lg border border-slate-300 p-2 text-sm" value={route.obraId && obras.some(o=>o.id===route.obraId) ? route.obraId : obras[0]?.id ?? ''} onChange={e=>setRoute({view:'movements',obraId:e.target.value})}>
+                        {obras.map(o=><option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {(() => {
+                    const selected = obras.find(o => o.id === route.obraId) ?? obras[0];
+                    return selected ? <FinancialMovements key={selected.id} obra={selected} customCategories={mergedCustomCategories}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
+                  })()}
+                </div>
               ) : route.view === 'settings' ? (
                 <SettingsView
                   obras={obras}
