@@ -609,7 +609,7 @@ export function ObraDashboard({
       </section>
 
       <nav aria-label="Abas da obra" className="project-tabs surface-card no-print">
-        {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Lançamentos'],['measurements','Medições'],['dre','DRE Geral'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>setObraTab(id)} className="project-tab">{label}</button>)}
+        {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Movimentações Financeiras'],['measurements','Medições'],['dre','DRE Geral'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>{if(id==='ledger')setFinancialNature(undefined);setObraTab(id);}} className="project-tab">{label}</button>)}
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
       {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
