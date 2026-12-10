@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {resolveCashCostNature,resolveImportedCostNature} from '../utils/cashProjection';
 import {planningClient} from './ManagementView';
 import {parseFinancial,exportFinancial,totals,rowKey,type FinancialRow} from '../utils/financialImport';
-import {COST_CATEGORIES,type Obra} from '../types/construction';
+import {COST_CATEGORIES,type Obra,type Lancamento} from '../types/construction';
 import {computeCategoryBreakdown,formatCurrency,formatDateBR} from '../utils/finance';
 function suggestCategory(plan:string,categories:string[]):string {
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -13,7 +13,7 @@ function suggestCategory(plan:string,categories:string[]):string {
 }
 type Batch={id:string;nome_arquivo:string;hash_arquivo:string;quantidade_lancamentos:number;created_at:string};
 const button='rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-sm disabled:opacity-50';
-export function FinancialMovements({obra,customCategories=[],selectedFile,onFileConsumed,onChanged,natureFilter,onClearNature}:{obra:Obra;customCategories?:string[];selectedFile?:File|null;onFileConsumed?:()=>void;onChanged?:()=>void;natureFilter?:string;onClearNature?:()=>void}){
+export function FinancialMovements({obra,customCategories=[],selectedFile,onFileConsumed,onChanged,natureFilter,onClearNature,onEditEntry}:{obra:Obra;onEditEntry:(entry:Lancamento)=>void;customCategories?:string[];selectedFile?:File|null;onFileConsumed?:()=>void;onChanged?:()=>void;natureFilter?:string;onClearNature?:()=>void}){
  const obraId=obra.id;
  const natureOf = (row: FinancialRow) => {
   const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
@@ -114,13 +114,14 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    </summary>
    <p className="px-4 pt-2 text-xs text-slate-600">Registros da Controladoria. O filtro de plano se aplica às movimentações do Sienge.</p>
    <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
-     <thead className="text-xs text-slate-600"><tr>{['Data','Descrição','Natureza','Documento','Valor pago'].map(label => <th key={label} scope="col" className="px-4 py-2">{label}</th>)}</tr></thead>
+     <thead className="text-xs text-slate-600"><tr>{['Data','Descrição','Natureza','Documento','Valor pago','Ações'].map(label => <th key={label} scope="col" className="px-4 py-2">{label}</th>)}</tr></thead>
      <tbody>{manualPayments.map(entry => <tr key={entry.id} className="border-t border-slate-100">
        <td className="px-4 py-2">{formatDateBR(entry.date)}</td>
        <td className="px-4 py-2 font-medium">{entry.description}</td>
        <td className="px-4 py-2">{entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral'}</td>
        <td className="px-4 py-2">{entry.documentNumber || '—'}</td>
        <td className="px-4 py-2 font-semibold tabular-nums">{formatCurrency(entry.amount)}</td>
+       <td className="px-4 py-2"><button type="button" className="rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100" onClick={()=>onEditEntry(entry)}>Editar</button></td>
      </tr>)}</tbody>
    </table></div>
  </details>}
