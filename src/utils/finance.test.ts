@@ -1205,3 +1205,19 @@ test('manual cash display follows cash reconciliation without counting paid impo
  assert.equal(obraFromCash(obra,imported).lancamentos.filter(l=>l.type==='custo_realizado').reduce((s,l)=>s+l.amount,0),300);
  assert.equal(obra.lancamentos.length,3);
 });
+
+import { financialMovementRows } from './cashProjection';
+test('unified movements show seven pending salaries and imported transport without affecting cash', () => {
+ const obra:Obra={...sampleProfitObra,lancamentos:Array.from({length:7},(_,i)=>({id:'salary-'+i,type:'custo_realizado',costCenterId:null,costCategory:'Mão de Obra Direta',date:'2026-0'+(i+2)+'-28',description:'Salário líquido',supplierOrClient:'Pedro Joaquim dos Santos',documentNumber:'FPG 26.0'+(i+2),amount:[1832,2189,2189,2189,2257,2189,2189][i],status:'Pendente'}))};
+ const imported={data_baixa:'2026-02-19',vencimento:null,contraparte:'PEDRO JOAQUIM DOS SANTOS',titulo_parcela:'',documento:'RE.130710',codigo_plano:'',plano_financeiro:'Transporte de colaboradores',credito:0,debito:122.25,saldo_origem:null,pagina_pdf:null,linha_origem:402};
+ const rows=financialMovementRows(obra,[imported]);
+ assert.equal(rows.length,8);
+ assert.equal(rows.reduce((s,r)=>s+r.debito,0),122.25);
+ assert.equal(rows.reduce((s,r)=>s+(r.pendingAmount??0),0),15034);
+ assert.equal(new Set(rows.filter(r=>r.manualId).map(r=>r.manualId)).size,7);
+ const paid={...obra.lancamentos[0],status:'Pago' as const,amount:122.25,documentNumber:imported.documento};
+ const reconciled=financialMovementRows({...obra,lancamentos:[paid]},[imported]);
+ assert.equal(reconciled.length,1);
+ assert.equal(reconciled[0].manualId,paid.id);
+ assert.equal(reconciled[0].debito,122.25);
+});
