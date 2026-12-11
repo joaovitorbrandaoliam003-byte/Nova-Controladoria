@@ -1005,7 +1005,7 @@ export default function App() {
                   </div>
                   {(() => {
                     const selected = obras.find(o => o.id === route.obraId) ?? obras[0];
-                    return selected ? <FinancialMovements key={selected.id} obra={selected} customCategories={mergedCustomCategories} onEditEntry={entry=>{setEditingEntry(entry);setEntryDefaults({obraId:selected.id,ccId:entry.costCenterId,type:entry.type});setEntryModalOpen(true);}}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
+                    return selected ? <FinancialMovements key={selected.id} obra={selected} customCategories={mergedCustomCategories} onAddEntry={()=>openEntryModal("custo_realizado",selected.id)} onEditEntry={entry=>{setEditingEntry(entry);setEntryDefaults({obraId:selected.id,ccId:entry.costCenterId,type:entry.type});setEntryModalOpen(true);}}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
                   })()}
                 </div>
               ) : route.view === 'settings' ? (
