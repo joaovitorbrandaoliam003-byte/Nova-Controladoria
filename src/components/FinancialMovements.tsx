@@ -57,13 +57,16 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    return budgetItems.includes(nature) ? nature : 'A classificar';
  };
  const budgetFilterOptions = [...new Set([...budgetItems,...rows.map(budgetItemOf),...obra.lancamentos.filter(e=>e.type==='custo_realizado' && e.status==='Pago').map(manualBudgetItem),'A classificar'])].filter(item=>item!=='—').sort((a,b)=>a.localeCompare(b,'pt-BR'));
- const manualPayments = obra.lancamentos.filter(entry => {
-   if (entry.type !== 'custo_realizado' || !['Pago','Pendente'].includes(entry.status) || kind === 'c') return false;
-   if ((from && entry.date < from) || (to && entry.date > to)) return false;
-   const nature = entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral';
-   if (natureFilter && nature !== natureFilter) return false;
-   if (budgetFilter && manualBudgetItem(entry) !== budgetFilter) return false;
-   return normalizeSearch([entry.description, entry.documentNumber, entry.supplierOrClient, nature].join(' ')).includes(searchText);
+ const [manualSearch,setManualSearch]=useState('');
+ const [manualMonth,setManualMonth]=useState('');
+ const [manualStatus,setManualStatus]=useState('');
+ const [manualNature,setManualNature]=useState('');
+ const manualEntries=obra.lancamentos.filter(entry=>entry.type==='custo_realizado'&&['Pago','Pendente'].includes(entry.status));
+ const manualNatures=[...new Set(manualEntries.map(manualBudgetItem))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const manualMonths=[...new Set(manualEntries.map(entry=>entry.date.slice(0,7)))].sort().reverse();
+ const manualPayments = manualEntries.filter(entry => {
+   const nature=manualBudgetItem(entry);
+   return (!manualMonth||entry.date.slice(0,7)===manualMonth)&&(!manualStatus||entry.status===manualStatus)&&(!manualNature||nature===manualNature)&&normalizeSearch([entry.description,entry.documentNumber,entry.supplierOrClient,nature].join(' ')).includes(normalizeSearch(manualSearch));
  });
  const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
  const isLabor = ['Mão de Obra Direta','Mão de Obra Indireta'].includes(budgetFilter);
@@ -138,7 +141,8 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
        <span className="hidden group-open:inline">Recolher tabela</span>
      </span>
    </summary>
-   <p className="px-4 pt-2 text-xs text-slate-600">Registros da Controladoria. O filtro de plano se aplica às movimentações do Sienge.</p>
+   <p className="px-4 pt-2 text-xs text-slate-600">Registros da Controladoria. Utilize os filtros abaixo para consultar estes lançamentos.</p>
+   <div className="flex flex-wrap items-center gap-2 px-4 py-3"><input className={button} aria-label="Buscar lançamento manual" placeholder="Buscar nome ou documento" value={manualSearch} onChange={e=>setManualSearch(e.target.value)}/><select className={button} aria-label="Mês do lançamento manual" value={manualMonth} onChange={e=>setManualMonth(e.target.value)}><option value="">Todos os meses</option>{manualMonths.map(m=><option key={m} value={m}>{m.slice(5)}/{m.slice(0,4)}</option>)}</select><select className={button} aria-label="Situação do lançamento manual" value={manualStatus} onChange={e=>setManualStatus(e.target.value)}><option value="">Todas as situações</option><option>Pago</option><option>Pendente</option></select><select className={button} aria-label="Natureza do lançamento manual" value={manualNature} onChange={e=>setManualNature(e.target.value)}><option value="">Todas as naturezas</option>{manualNatures.map(n=><option key={n}>{n}</option>)}</select><button type="button" className={button} onClick={()=>{setManualSearch('');setManualMonth('');setManualStatus('');setManualNature('');}}>Limpar filtros</button><span className="text-sm font-semibold text-slate-700">{manualPayments.length} registros · {formatCurrency(manualPayments.reduce((sum,r)=>sum+Math.round(r.amount*100),0)/100)}</span></div>
    <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
      <thead className="text-xs text-slate-600"><tr>{['Data','Funcionário / contraparte','Descrição','Natureza','Documento','Situação','Valor','Ações'].map(label => <th key={label} scope="col" className="px-4 py-2">{label}</th>)}</tr></thead>
      <tbody>{manualPayments.map(entry => <tr key={entry.id} className="border-t border-slate-100">
