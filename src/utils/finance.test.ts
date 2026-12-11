@@ -1191,3 +1191,17 @@ test('computePortfolioKpiMetrics computes adverse cost overrun and positive net 
   assert.equal(metrics.saldoLiquidoPendencias, 90000);
   assert.equal(metrics.pendenciasTrend, 'up');
 });
+
+test('manual cash display follows cash reconciliation without counting paid imports twice', async () => {
+ const {manualCashRows,obraFromCash}=await import('./cashProjection');
+ const {totals}=await import('./financialImport');
+ const sample={id:'manual-a',type:'custo_realizado' as const,status:'Pago' as const,costCenterId:null,costCategory:'Encargos',date:'2026-02-20',description:'INSS',supplierOrClient:'Fornecedor',documentNumber:'123',amount:100};
+ const obra={...sampleProfitObra,lancamentos:[sample,{...sample,id:'manual-b',documentNumber:'456',amount:200},{...sample,id:'pending',status:'Pendente' as const,amount:300}]};
+ const imported=[{id:'a',data_baixa:'2026-02-20',vencimento:null,contraparte:'Fornecedor',titulo_parcela:'',documento:'123',codigo_plano:'',plano_financeiro:'Encargos',credito:0,debito:100,saldo_origem:null,pagina_pdf:null,linha_origem:1}];
+ const rows=manualCashRows(obra,imported);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].manualId,'manual-b');
+ assert.equal(totals([...imported,...rows]).debito,30000);
+ assert.equal(obraFromCash(obra,imported).lancamentos.filter(l=>l.type==='custo_realizado').reduce((s,l)=>s+l.amount,0),300);
+ assert.equal(obra.lancamentos.length,3);
+});

@@ -54,3 +54,12 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;const received=l.type==='receita'?l.receivedAmount:undefined;if(l.status!=='Pago'&&!(received&&received>0))return false;const base=l.type+'|'+cents(received??l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+l.date+'|'+name));});
  return {...obra,lancamentos:[...manual.map(l=>l.type==='receita'&&l.receivedAmount!==undefined?{...l,amount:l.receivedAmount,status:'Pago' as const}:l),...entries]};
 }
+
+/** Read-only display projection: same duplicate reconciliation as every cash indicator. */
+export function manualCashRows(obra: Obra, imported: FinancialRow[]): (FinancialRow & {manualId:string; id:string})[] {
+ const originals = new Map(obra.lancamentos.map(l => [l.id,l]));
+ return obraFromCash(obra, imported).lancamentos.filter(l => originals.has(l.id) && l.type === 'custo_realizado' && l.status === 'Pago' && l.amount !== 0).map(l => {
+  const nature = resolveCashCostNature(obra,l.costCategory || obra.costCenters.find(c => c.id === l.costCenterId)?.category || 'Geral');
+  return {id:'manual:'+l.id,manualId:l.id,data_baixa:l.date,vencimento:null,contraparte:l.supplierOrClient||l.description,titulo_parcela:'',documento:l.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:l.description,item_orcamento:nature,credito:0,debito:l.amount,saldo_origem:null,pagina_pdf:null,linha_origem:0};
+ });
+}
