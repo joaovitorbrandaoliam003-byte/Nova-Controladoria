@@ -26,7 +26,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
   ...computeCategoryBreakdown([obra]).filter(row => row.previsto !== 0).map(row => row.category)])]
   .sort((a,b) => a.localeCompare(b,'pt-BR'));
  const [rows,setRows]=useState<FinancialRow[]>([]),[batches,setBatches]=useState<Batch[]>([]),[preview,setPreview]=useState<{rows:FinancialRow[];warnings:string[];hash:string;name:string}|null>(null);
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[page,setPage]=useState(0);
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[budgetFilter,setBudgetFilter]=useState(''),[page,setPage]=useState(0);
  const refresh=async()=>{setLoaded(false);const db=await planningClient();const b=await db.from('obra_importacoes_financeiras').select('*').eq('obra_id',obraId).order('created_at',{ascending:false});if(b.error)throw b.error;const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}setRows(all);setBatches(b.data);setLoaded(true);};
  const fail=(e:unknown)=>setError((e as {message?:string})?.message||String(e));
  useEffect(()=>{setPreview(null);setError('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]);
@@ -38,15 +38,22 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
  const normalizeSearch = (value: string) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
  const searchText = normalizeSearch(search);
+ const budgetItemOf = (row: FinancialRow) => Number(row.debito) !== 0 ? (row.item_orcamento || (budgetItems.includes(natureOf(row)) ? natureOf(row) : 'A classificar')) : '—';
+ const manualBudgetItem = (entry: Lancamento) => {
+   const nature = entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral';
+   return budgetItems.includes(nature) ? nature : 'A classificar';
+ };
+ const budgetFilterOptions = [...new Set([...budgetItems,...rows.map(budgetItemOf),...obra.lancamentos.filter(e=>e.type==='custo_realizado' && e.status==='Pago').map(manualBudgetItem),'A classificar'])].filter(item=>item!=='—').sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const manualPayments = obra.lancamentos.filter(entry => {
    if (entry.type !== 'custo_realizado' || entry.status !== 'Pago' || kind === 'c') return false;
    if ((from && entry.date < from) || (to && entry.date > to)) return false;
    const nature = entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral';
    if (natureFilter && nature !== natureFilter) return false;
+   if (budgetFilter && manualBudgetItem(entry) !== budgetFilter) return false;
    return normalizeSearch([entry.description, entry.documentNumber, entry.supplierOrClient, nature].join(' ')).includes(searchText);
  });
- const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
- const active=preview?.rows??filtered;const t=totals(active);const tableRows=active.slice(page*30,page*30+30);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,rows,natureFilter]);
+ const filtered=rows.filter(r=>(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?r.credito!==0:r.debito!==0))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
+ const active=preview?.rows??filtered;const t=totals(active);const tableRows=active.slice(page*30,page*30+30);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,budgetFilter,rows,natureFilter]);
  const editor = useRef<HTMLDialogElement>(null);
  const editingRow = rows.find(row => (row as FinancialRow & {id?: string}).id === editing?.id);
  const editingOpen = Boolean(editing && editingRow);
@@ -126,7 +133,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    </table></div>
  </details>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
- {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select><button type="button" className={button} onClick={()=>{setSearch('');setFrom('');setTo('');setKind('');setPlan('');setPage(0);onClearNature?.();}}>Limpar filtros</button></div>}
+ {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option></select><select className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(rows.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select><select className={button} aria-label="Filtrar item do orçamento" value={budgetFilter} onChange={e=>setBudgetFilter(e.target.value)}><option value="">Todos os itens do orçamento</option>{budgetFilterOptions.map(item=><option key={item} value={item}>{item}</option>)}</select><button type="button" className={button} onClick={()=>{setSearch('');setFrom('');setTo('');setKind('');setPlan('');setBudgetFilter('');setPage(0);onClearNature?.();}}>Limpar filtros</button></div>}
  <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
           <span>Tabela de movimentações financeiras</span>
@@ -167,7 +174,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="whitespace-nowrap text-right tabular-nums">{r.credito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(r.credito)}</strong>}</td>
              <td className="whitespace-nowrap text-right tabular-nums">{r.debito===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(r.debito)}</strong>}</td>
              <td className="text-right text-xs tabular-nums text-slate-600">{r.linha_origem}</td>
-             {!preview && <td className="break-words text-sm text-slate-700">{Number(r.debito) !== 0 ? (r.item_orcamento || (budgetItems.includes(category ?? '') ? category : 'A classificar')) : '—'}</td>}
+             {!preview && <td className="break-words text-sm text-slate-700">{budgetItemOf(r)}</td>}
              {!preview && <td className="whitespace-nowrap">{id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''});}}>Editar lançamento</button>}</td>}
            </tr>;
          })}
