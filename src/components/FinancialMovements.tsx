@@ -39,7 +39,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
   ...computeCategoryBreakdown([obra]).filter(row => row.previsto !== 0).map(row => row.category)])]
   .sort((a,b) => a.localeCompare(b,'pt-BR'));
  const [rows,setRows]=useState<FinancialRow[]>([]),[batches,setBatches]=useState<Batch[]>([]),[preview,setPreview]=useState<{rows:FinancialRow[];warnings:string[];hash:string;name:string}|null>(null);
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[budgetFilter,setBudgetFilter]=useState(''),[page,setPage]=useState(0);
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[budgetFilter,setBudgetFilter]=useState(''),[page,setPage]=useState(0),[pageSize,setPageSize]=useState('100');
  const refresh=async()=>{setLoaded(false);const db=await planningClient();const b=await db.from('obra_importacoes_financeiras').select('*').eq('obra_id',obraId).order('created_at',{ascending:false});if(b.error)throw b.error;const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}setRows(all);setBatches(b.data);setLoaded(true);};
  const fail=(e:unknown)=>setError((e as {message?:string})?.message||String(e));
  useEffect(()=>{setPreview(null);setError('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]);
@@ -70,7 +70,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const showFolha = !preview && (modo==='folha' || (modo==='auto' && isLabor && folha.length>0));
  const folhaVisivel = folha.filter(r=>(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
  const folhaTotal = folhaVisivel.reduce((sum,r)=>sum+Math.round(Number(r.valor)*100),0)/100;
- const active=preview?.rows??filtered;const t=totals(active);const tableRows=active.slice(page*30,page*30+30);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,budgetFilter,rows,natureFilter]);
+ const active=preview?.rows??filtered;const t=totals(active);const perPage=pageSize==='all'?Math.max(1,active.length):Number(pageSize);const tableRows=active.slice(page*perPage,(page+1)*perPage);useEffect(()=>setPage(0),[preview,search,from,to,kind,plan,budgetFilter,rows,natureFilter,pageSize]);
  const editor = useRef<HTMLDialogElement>(null);
  const editingRow = rows.find(row => (row as FinancialRow & {id?: string}).id === editing?.id);
  const editingOpen = Boolean(editing && editingRow);
@@ -201,11 +201,11 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
      </table>
    </div>
    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3">
-     <span className="text-xs text-slate-600">{active.length ? page*30+1 : 0}–{Math.min((page+1)*30,active.length)} de {active.length} lançamentos</span>
-     <nav aria-label="Paginação de movimentações" className="flex items-center gap-2">
+     <span className="text-xs text-slate-600">{active.length ? page*perPage+1 : 0}–{Math.min((page+1)*perPage,active.length)} de {active.length} lançamentos</span>
+     <nav aria-label="Paginação de movimentações" className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-xs text-slate-600">Por página<select className={button} aria-label="Lançamentos por página" value={pageSize} onChange={e=>{setPageSize(e.target.value);setPage(0);}}><option value="30">30</option><option value="50">50</option><option value="100">100</option><option value="200">200</option><option value="500">500</option><option value="all">Todos</option></select></label>
        <button type="button" className={button} disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button>
-       <span className="whitespace-nowrap text-xs tabular-nums text-slate-600">{page+1} / {Math.max(1,Math.ceil(active.length/30))}</span>
-       <button type="button" className={button} disabled={(page+1)*30>=active.length} onClick={()=>setPage(p=>p+1)}>Próxima</button>
+       <span className="whitespace-nowrap text-xs tabular-nums text-slate-600">{page+1} / {Math.max(1,Math.ceil(active.length/perPage))}</span>
+       <button type="button" className={button} disabled={(page+1)*perPage>=active.length} onClick={()=>setPage(p=>p+1)}>Próxima</button>
      </nav>
    </div>
  </details>}
