@@ -63,3 +63,23 @@ export function manualCashRows(obra: Obra, imported: FinancialRow[]): (Financial
   return {id:'manual:'+l.id,manualId:l.id,data_baixa:l.date,vencimento:null,contraparte:l.supplierOrClient||l.description,titulo_parcela:'',documento:l.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:l.description,item_orcamento:nature,credito:0,debito:l.amount,saldo_origem:null,pagina_pdf:null,linha_origem:0};
  });
 }
+
+/** Unified ledger presentation; pending amounts never enter cash totals. */
+export type MovementRow = FinancialRow & {id?:string;manualId?:string;status?:'Pago'|'Pendente';pendingAmount?:number};
+export function financialMovementRows(obra:Obra, imported:FinancialRow[]):MovementRow[] {
+ const paid = manualCashRows(obra, imported);
+ const visible = new Set(paid.map(r=>r.manualId));
+ const result:MovementRow[] = imported.map(r=>({...r,status:'Pago'}));
+ const norm=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ for(const entry of obra.lancamentos.filter(l=>l.type==='custo_realizado' && ['Pago','Pendente'].includes(l.status))){
+  if(visible.has(entry.id)) continue;
+  if(entry.status==='Pago'){
+   const match=result.find(r=>!r.manualId && Math.round(r.debito*100)===Math.round(entry.amount*100) && ((norm(entry.documentNumber)&&norm(entry.documentNumber)===norm(r.documento))||(norm(entry.supplierOrClient)&&norm(entry.supplierOrClient)===norm(r.contraparte)&&entry.date===r.data_baixa)));
+   if(match){match.manualId=entry.id;continue;}
+   if(entry.amount!==0) continue;
+  }
+  const nature=resolveCashCostNature(obra,entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral');
+  result.push({id:'manual:'+entry.id,manualId:entry.id,status:entry.status==='Pago'?'Pago':'Pendente',pendingAmount:entry.status==='Pendente'?entry.amount:0,data_baixa:entry.date,vencimento:null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
+ }
+ return [...result,...paid.map(r=>({...r,status:'Pago' as const}))].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa));
+}
