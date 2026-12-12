@@ -988,38 +988,7 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
-      {obraTab === 'summary' && isAngloGold && (
-        <section className="rounded-xl border border-slate-200 bg-white p-4">
-          <h3 className="mb-3 font-semibold">Folha líquida e pagamentos de mão de obra</h3>
-          {payroll?.obraId === obra.id && payroll.error ? (
-            <p role="alert">{payroll.error}</p>
-          ) : importedError ? (
-            <p role="alert">Não foi possível consultar as baixas financeiras.</p>
-          ) : payroll?.obraId !== obra.id || !paidByCategory ? (
-            <p>Carregando folha e baixas financeiras…</p>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {([
-                { title: 'Folha líquida por competência', field: 'total' },
-                { title: 'Demais baixas de mão de obra', field: 'other' },
-              ] as const).map(({ title, field }) => (
-                <table key={field} className="w-full text-sm">
-                  <caption className="p-3 text-left font-semibold">{title}</caption>
-                  <tbody>
-                    {payrollBreakdown.map(row => (
-                      <tr key={row.nature} className="border-t border-slate-200">
-                        <th className="p-3 text-left font-medium" scope="row">{row.nature}</th>
-                        <td className="p-3 text-right tabular-nums">{formatCurrency(row[field] / 100)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} transportBreakdown={transportBreakdown} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
+      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && paidByCategory ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
       </div>
