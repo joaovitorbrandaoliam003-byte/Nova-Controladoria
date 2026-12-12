@@ -32,7 +32,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
   const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
   return (Number(row.debito) !== 0 || (row as MovementRow).manualId) ? resolveImportedCostNature(obra, row) : nature.trim();
  };
- const [editing,setEditing]=useState<{id:string;category:string;originalCategory:string;description:string;budgetItem:string}|null>(null);
+ const [editing,setEditing]=useState<{id:string;category:string;originalCategory:string;description:string;budgetItem:string;documento:string;plano:string;credito:string;debito:string;linha:string}|null>(null);
  const [mapping,setMapping]=useState<Record<string,string>>({});
  const categories=Array.from(new Set<string>([...COST_CATEGORIES,...COST_CATEGORIES.map(category => resolveCashCostNature(obra, category)),...customCategories,...Object.keys(obra.approvedBudget??{}),...obra.costCenters.map(c=>c.category),...obra.lancamentos.map(l=>l.costCategory||'').filter(Boolean),'Recebimento contratual','Multa','Indenização']));
  const budgetItems = [...new Set([...Object.keys(obra.approvedBudget ?? {}),
@@ -80,17 +80,39 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  }, [editingOpen]);
 
  async function saveCategory(){
-  if(!editing || (editing.category !== editing.originalCategory && !categories.includes(editing.category)))return;
+  if(!editing || !editingRow || busy || (editing.category !== editing.originalCategory && !categories.includes(editing.category)))return;
+  const parseAmount = (input: string) => {
+    const value = input.trim();
+    if (!value) return 0;
+    if (!/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value)) return NaN;
+    return Number(value.replace(/\./g, '').replace(',', '.'));
+  };
+  const credito = parseAmount(editing.credito);
+  const debito = parseAmount(editing.debito);
+  const linha = Number(editing.linha);
+  if (!Number.isFinite(credito) || !Number.isFinite(debito)) {
+    setError('Informe crédito e débito em reais, no formato 1.234,56.');
+    return;
+  }
+  if (!/^\d+$/.test(editing.linha.trim()) || !Number.isSafeInteger(linha) || linha > 2147483647) {
+    setError('Informe um número inteiro válido para a linha.');
+    return;
+  }
   setBusy(true);setError('');
   try{
    const db=await planningClient();
    const result=await db.from('obra_movimentacoes_financeiras').update({
      ...(editing.category !== editing.originalCategory && {categoria_controladoria:editing.category}),
+     ...(editing.documento !== (editingRow.documento ?? '') && {documento:editing.documento.trim()}),
+     ...(editing.plano !== (editingRow.plano_financeiro ?? '') && {plano_financeiro:editing.plano.trim()}),
+     ...(credito !== Number(editingRow.credito) && {credito}),
+     ...(debito !== Number(editingRow.debito) && {debito}),
+     ...(linha !== Number(editingRow.linha_origem) && {linha_origem:linha}),
      descricao_controladoria:editing.description.trim() || null,
      item_orcamento:editing.budgetItem || null,
    }).eq('obra_id',obraId).eq('id',editing.id).select('id').maybeSingle();
    if(result.error)throw result.error;
-   if(!result.data)throw new Error('Sem permissão para editar a classificação deste lançamento.');
+   if(!result.data)throw new Error('Sem permissão para editar este lançamento.');
    setEditing(null);onChanged?.();await refresh();
   }catch(e){fail(e);}finally{setBusy(false);}
  }
@@ -104,6 +126,23 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
        <p className="mt-2 [overflow-wrap:anywhere] text-sm font-medium text-slate-900">{editingRow.contraparte}</p>
      </header>
      {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+     <div className="grid gap-3 sm:grid-cols-2">
+       <label className="block text-xs font-semibold">Documento
+         <input className={button+' w-full'} value={editing.documento} onChange={e=>setEditing({...editing,documento:e.target.value})} />
+       </label>
+       <label className="block text-xs font-semibold">Plano financeiro
+         <input className={button+' w-full'} value={editing.plano} onChange={e=>setEditing({...editing,plano:e.target.value})} />
+       </label>
+       <label className="block text-xs font-semibold">Crédito (R$)
+         <input className={button+' w-full'} inputMode="decimal" value={editing.credito} onChange={e=>setEditing({...editing,credito:e.target.value})} />
+       </label>
+       <label className="block text-xs font-semibold">Débito (R$)
+         <input className={button+' w-full'} inputMode="decimal" value={editing.debito} onChange={e=>setEditing({...editing,debito:e.target.value})} />
+       </label>
+       <label className="block text-xs font-semibold">Linha
+         <input className={button+' w-full'} inputMode="numeric" value={editing.linha} onChange={e=>setEditing({...editing,linha:e.target.value})} />
+       </label>
+     </div>
      <label className="block text-xs font-semibold">Natureza<select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({...editing,category:e.target.value})}>
                    <option value="">Selecione</option>
                    {[...new Set([...categories,editing.originalCategory].filter(Boolean))].map(c=><option key={c}>{c}</option>)}
@@ -176,7 +215,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="text-right text-xs tabular-nums text-slate-600">{id?.startsWith('manual:') ? '—' : r.linha_origem}</td>
              {!preview && <td className="[overflow-wrap:anywhere] text-sm text-slate-700">{budgetItemOf(r)}</td>}
              {!preview && <td className="text-xs font-semibold">{manualId ? (id?.startsWith('manual:')?'Manual':'Sienge / Manual') : 'Sienge'}</td>}
-             {!preview && <td className="whitespace-nowrap">{manualEntry ? <button type="button" className={button} onClick={()=>onEditEntry(manualEntry)}>Editar lançamento</button> : id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? ''});}}>Editar lançamento</button>}</td>}
+             {!preview && <td className="whitespace-nowrap">{manualEntry ? <button type="button" className={button} onClick={()=>onEditEntry(manualEntry)}>Editar lançamento</button> : id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(r.credito).toFixed(2).replace('.',','),debito:Number(r.debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar lançamento</button>}</td>}
            </tr>;
          })}
        </tbody>
