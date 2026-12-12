@@ -998,31 +998,6 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
-      {obraTab === 'summary' && isAngloGold && (
-        <section className="surface-card space-y-3 p-5">
-          <h2 className="text-lg font-bold">Folha líquida por competência</h2>
-          {payroll?.obraId !== obra.id || (!payroll.totals && !payroll.error) ? (
-            <p>Carregando folha líquida…</p>
-          ) : payroll.error ? (
-            <p role="alert">{payroll.error}</p>
-          ) : (
-            <dl className="divide-y divide-slate-200">
-              {[...payrollBreakdown.map(row => ({
-                label: row.nature + ' — folha líquida',
-                value: row.total,
-              })), ...[...payrollBreakdown].reverse().map(row => ({
-                label: row.nature + ' — pendente',
-                value: row.pending,
-              }))].map(row => (
-                <div key={row.label} className="flex flex-wrap justify-between gap-2 py-2">
-                  <dt>{row.label}</dt>
-                  <dd className="font-semibold tabular-nums">{formatCurrency(row.value / 100)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
-      )}
       <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && paidByCategory ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
