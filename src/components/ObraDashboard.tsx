@@ -263,6 +263,48 @@ export function ObraDashboard({
     return centsByCategory;
   }, [settledEntries, obra.costCenters]);
 
+  const isAngloGold = /^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim());
+  const [payroll, setPayroll] = useState<{
+    obraId: string;
+    totals?: Record<string, number>;
+    error?: string;
+  }>();
+
+  useEffect(() => {
+    if (!isAngloGold) return;
+    let active = true;
+    async function loadPayroll() {
+      const db = await planningClient();
+      const totals: Record<string, number> = {};
+      for (let start = 0; ; start += 500) {
+        const { data, error } = await db.from('obra_folha_liquida')
+          .select('natureza,valor').eq('obra_id', obra.id)
+          .order('competencia').order('funcionario').range(start, start + 499);
+        if (error) throw error;
+        for (const row of data) {
+          totals[row.natureza] = (totals[row.natureza] ?? 0) + Math.round(Number(row.valor) * 100);
+        }
+        if (data.length < 500) break;
+      }
+      if (active) setPayroll({ obraId: obra.id, totals });
+    }
+    loadPayroll().catch(() => {
+      if (active) setPayroll({ obraId: obra.id, error: 'Não foi possível consultar a folha líquida.' });
+    });
+    return () => { active = false; };
+  }, [isAngloGold, obra.id, importedVersion]);
+
+  const payrollBreakdown = ['Mão de Obra Direta', 'Mão de Obra Indireta'].map(nature => {
+    const total = payroll?.totals?.[nature] ?? 0;
+    const matched = importedRows.reduce((sum, row) => {
+      const category = row.item_orcamento || row.categoria_controladoria;
+      const reconciled = /^(Salário líquido|Rescisão líquida) — FPG \d{2}\.\d{2} — conciliado com folha$/.test(row.descricao_controladoria ?? '');
+      return category === nature && reconciled ? sum + Math.round(Number(row.debito) * 100) : sum;
+    }, 0);
+    const paid = paidByCategory?.get(nature) ?? 0;
+    return { nature, total, other: paid - matched };
+  });
+
   const transportBreakdown = useMemo(() => {
     if (obra.code.trim() !== 'PR 2024 273' || !settledEntries) return undefined;
     let gross = 0;
@@ -946,6 +988,37 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
+      {obraTab === 'summary' && isAngloGold && (
+        <section className="rounded-xl border border-slate-200 bg-white p-4">
+          <h3 className="mb-3 font-semibold">Folha líquida e pagamentos de mão de obra</h3>
+          {payroll?.obraId === obra.id && payroll.error ? (
+            <p role="alert">{payroll.error}</p>
+          ) : importedError ? (
+            <p role="alert">Não foi possível consultar as baixas financeiras.</p>
+          ) : payroll?.obraId !== obra.id || !paidByCategory ? (
+            <p>Carregando folha e baixas financeiras…</p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {([
+                { title: 'Folha líquida por competência', field: 'total' },
+                { title: 'Demais baixas de mão de obra', field: 'other' },
+              ] as const).map(({ title, field }) => (
+                <table key={field} className="w-full text-sm">
+                  <caption className="p-3 text-left font-semibold">{title}</caption>
+                  <tbody>
+                    {payrollBreakdown.map(row => (
+                      <tr key={row.nature} className="border-t border-slate-200">
+                        <th className="p-3 text-left font-medium" scope="row">{row.nature}</th>
+                        <td className="p-3 text-right tabular-nums">{formatCurrency(row[field] / 100)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} transportBreakdown={transportBreakdown} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
