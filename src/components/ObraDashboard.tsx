@@ -302,7 +302,12 @@ export function ObraDashboard({
       return category === nature && reconciled ? sum + Math.round(Number(row.debito) * 100) : sum;
     }, 0);
     const paid = paidByCategory?.get(nature) ?? 0;
-    return { nature, total, other: paid - matched };
+    const payrollSettledFromSheet = (settledEntries ?? []).reduce((sum, entry) => {
+      const isPayroll = entry.type === 'custo_realizado' && entry.status === 'Pago'
+        && entry.costCategory === nature && entry.description.startsWith('Baixa gerencial pela planilha — FPG ');
+      return isPayroll ? sum + Math.round(entry.amount * 100) : sum;
+    }, 0);
+    return { nature, total, other: paid - matched - payrollSettledFromSheet };
   });
 
   const transportBreakdown = useMemo(() => {
