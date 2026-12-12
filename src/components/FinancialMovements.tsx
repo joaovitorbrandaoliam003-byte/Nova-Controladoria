@@ -21,7 +21,8 @@ function isReturn(row: FinancialRow, obraId: string) {
 }
 function asMovement(row: FinancialRow, obraId: string) {
   return isReturn(row, obraId)
-    ? {...row, credito: -Number(row.debito), debito: 0, status: 'Estorno de almoxarifado'}
+    ? {...row, credito: -Number(row.debito), debito: 0, status: 'Estorno de almoxarifado',
+       documento: row.documento?.trim() ? `${row.documento.trim().replace(/\s*\/\s*devolução$/i, '')} / Devolução` : 'Devolução'}
     : row;
 }
 
@@ -84,7 +85,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    && !/^Salário líquido — FPG .* — conciliado com folha$/.test(row.descricao_controladoria ?? '')
  );
  const display = (row: FinancialRow) => asMovement(row, obraId);
- const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?display(r).credito!==0:(display(r).debito!==0||r.pendingAmount!==undefined)))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, r.documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
+ const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind||(kind==='c'?display(r).credito!==0:(display(r).debito!==0||r.pendingAmount!==undefined)))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
  const showFolha = !preview && modo==='folha';
  const folhaVisivel = folha.filter(r=>matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
  const folhaTotal = folhaVisivel.reduce((sum,r)=>sum+Math.round(Number(r.valor)*100),0)/100;
@@ -233,7 +234,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
            return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3 [&>td]:align-top [&>td]:leading-5">
              <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
              <td className="[overflow-wrap:anywhere] font-semibold text-slate-900">{r.contraparte || '—'}</td>
-             <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{r.documento || '—'}</td>
+             <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{display(r).documento || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-slate-700">{r.descricao_controladoria && r.descricao_controladoria!==r.contraparte ? r.descricao_controladoria : r.plano_financeiro || '—'}</td>
              <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{displayCredit===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(displayCredit)}</strong>}{isReturn(r,obraId) && <span className="block text-xs text-emerald-700">Estorno</span>}</td>
