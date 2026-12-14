@@ -83,6 +83,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const budgetFilterOptions = [...new Set([...budgetItems,...rows.map(budgetItemOf),...obra.lancamentos.filter(e=>e.type==='custo_realizado').map(manualBudgetItem),'A classificar'])].filter(item=>item!=='—').sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const [fpgRows,setFpgRows]=useState<ConsultaRow[]>([]);
  const mostrarFpg=obraId==='obra-17b2805f'&&modo==='auto'&&!preview;
+ const revisaoFpg=useAtualizacaoFpg(mostrarFpg);
  useEffect(()=>{
    if(!mostrarFpg)return;
    let live=true;
@@ -94,7 +95,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
      const result=new Map<string,ConsultaRow>();
      for(const r of (res.data??[]) as EncargoFPG[]){
        for(const k of ['ferias','decimo','inss'] as const){
-         if(r[k]==null)continue;
+         if(!registroFpg(r,k))continue;
          const id=JSON.stringify(['fpg',r.competencia,r.funcionario,k]);
          result.set(id,{id,fpgTipo:k,fpgValor:Number(r[k]),data_baixa:r.competencia,contraparte:r.funcionario,
            documento:'FPG '+r.competencia.slice(2,7).replace('-','.'),plano_financeiro:planosFpg[k],
@@ -106,7 +107,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
      if(live)setFpgRows([...result.values()]);
    })().catch(e=>{if(live)setError('Falha ao carregar competências FPG. '+String(e.message||e))});
    return ()=>{live=false};
- },[mostrarFpg,obraId]);
+ },[mostrarFpg,obraId,revisaoFpg]);
  const combined=useMemo<ConsultaRow[]>(()=>{if(!loaded)return [];
    const caixa=financialMovementRows(obra,rows);
    return mostrarFpg?[...caixa,...fpgRows].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa)):caixa;
@@ -369,6 +370,22 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
 }
 
 type EncargoFPG={inss:number|null;item_inss:string|null;linha_inss:number|null;total_inss_competencia:number|null;base_decimo:number|null;competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
+function registroFpg(r:EncargoFPG,k:FpgKey){
+ if(r[k]==null)return false;
+ if(k==='inss'||r.competencia<'2025-09-01'||r.competencia>'2026-09-30')return true;
+ return Number(k==='ferias'?r.linha_ferias:r.linha_decimo)>0;
+}
+function useAtualizacaoFpg(ativo:boolean){
+ const [versao,setVersao]=useState(0);
+ useEffect(()=>{
+   if(!ativo)return;
+   const atualizar=()=>setVersao(v=>v+1);
+   window.addEventListener('focus',atualizar);
+   window.addEventListener('online',atualizar);
+   return ()=>{window.removeEventListener('focus',atualizar);window.removeEventListener('online',atualizar)};
+ },[ativo]);
+ return versao;
+}
 function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetItems:string[]}){
  const item=plano==='inss'?'item_inss':plano==='ferias'?'item_ferias':'item_decimo';
  const linha=plano==='inss'?'linha_inss':plano==='ferias'?'linha_ferias':'linha_decimo';
@@ -391,18 +408,21 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const [data,setData]=useState<EncargoFPG[]|null>(null);
  const [erro,setErro]=useState('');
  const [mes,setMes]=useState('');
+ const revisao=useAtualizacaoFpg(!edit&&!saving);
  const [tipo,setTipo]=useState('');
  const [nome,setNome]=useState('');
  useEffect(()=>{
    let active=true;
+   setErro('');
+   setData(null);
    (async()=>{
      const db=await planningClient();
      const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
      if(r.error)throw r.error;
-     if(active)setData(r.data??[]);
+     if(active)setData(((r.data??[]) as EncargoFPG[]).filter(row=>registroFpg(row,plano)));
    })().catch(e=>{if(active)setErro(e.message||String(e))});
    return ()=>{active=false};
- },[]);
+ },[revisao,mes,plano]);
  if(erro)return <p role="alert">{erro}</p>;
  if(!data)return <p>Carregando encargos…</p>;
  if(!data.length)return <p>Nenhum registro disponível para este acesso.</p>;
@@ -411,7 +431,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
  const labels={inss:'INSS patronal — folha individual',ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
- const linhas=list.filter(r=>r[plano]!=null).map(r=>({r,k:plano,valor:Number(r[plano])}));
+ const linhas=list.map(r=>({r,k:plano,valor:Number(r[plano])}));
  const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
  const total=totalProvisao();
  const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
