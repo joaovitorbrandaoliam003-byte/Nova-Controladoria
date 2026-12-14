@@ -200,7 +200,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  {p==='ferias'?'Provisão de férias — 11,11%':'Provisão de 13º salário — 8,33%'}</button>)}
  </div>}
  {folhaErro&&<span role="alert" className="text-sm text-rose-700">Folha: {folhaErro}</span>}</div>}
- {!preview && (modo==="ferias" || modo==="decimo") && obraId==="obra-17b2805f" ? <EncargosFPG plano={modo}/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
+ {!preview && (modo==="ferias" || modo==="decimo") && obraId==="obra-17b2805f" ? <EncargosFPG key={modo} plano={modo} budgetItems={budgetItems}/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
  {!showFolha && estornos > 0 && <p className="text-sm text-emerald-800">Devoluções 304 → 231 aparecem como crédito de estorno. Reduzem o custo da obra e ficam fora dos recebimentos de clientes.</p>}
  {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency((t.credito-estornos)/100)],...(estornos ? [['Créditos de estorno',formatCurrency(estornos/100)]] : []),['Despesas (total)',formatCurrency(active.reduce((sum,r)=>sum+Math.round(((r as MovementRow).pendingAmount??display(r).debito)*100),0)/100)],['Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
@@ -337,8 +337,26 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
  </section>;
 }
 
-type EncargoFPG={competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null};
-function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
+type EncargoFPG={competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
+function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:string[]}){
+ const item=plano==='ferias'?'item_ferias':'item_decimo';
+ const linha=plano==='ferias'?'linha_ferias':'linha_decimo';
+ const [edit,setEdit]=useState<EncargoFPG|null>(null);
+ const [draft,setDraft]=useState('');
+ const [saving,setSaving]=useState(false);
+ const [filtro,setFiltro]=useState('');
+ const [msg,setMsg]=useState('');
+ async function salvar(r:EncargoFPG){
+   setSaving(true);setMsg('');
+   try{
+     const db=await planningClient();
+     let q=db.from('obra_encargos_fpg').update({[item]:draft||null}).eq('obra_id','obra-17b2805f').eq('competencia',r.competencia).eq('funcionario',r.funcionario);
+     const result=await (r[item]==null?q.is(item,null):q.eq(item,r[item])).select('item_ferias,item_decimo').single();
+     if(result.error||!result.data)throw new Error('Não foi possível salvar. Verifique o acesso ou recarregue para conferir alterações recentes.');
+     setData(old=>old?.map(x=>x===r?{...x,...result.data}:x)??null);
+     setEdit(null);setMsg('Vínculo atualizado para '+r.funcionario+' • '+r.competencia.split('-').reverse().join('/'));
+   }catch(e){setMsg((e as Error).message)}finally{setSaving(false)}
+ }
  const [data,setData]=useState<EncargoFPG[]|null>(null);
  const [erro,setErro]=useState('');
  const [mes,setMes]=useState('');
@@ -348,7 +366,7 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
    let active=true;
    (async()=>{
      const db=await planningClient();
-     const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
+     const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,linha_ferias,linha_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
      if(r.error)throw r.error;
      if(active)setData(r.data??[]);
    })().catch(e=>{if(active)setErro(e.message||String(e))});
@@ -358,7 +376,8 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
  if(!data)return <p>Carregando encargos…</p>;
  if(!data.length)return <p>Nenhum registro disponível para este acesso.</p>;
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const list=data.filter(r=>(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
+ const itens=Array.from(new Set([...budgetItems,...data.map(r=>r[item]||"").filter(Boolean)]));
+ const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
  const labels={ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
  const linhas=list.filter(r=>r[plano]!=null).map(r=>({r,k:plano,valor:Number(r[plano])}));
@@ -372,19 +391,21 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
    ['Competências',new Set(linhas.map(({r})=>r.competencia)).size],
    ['Lançamentos',linhas.length]
  ] as const;
- const headers=['Data','Funcionário','Mão de obra','Centro de custo','Descrição / plano financeiro','Valor'];
+ const documento=(r:EncargoFPG)=>'FPG '+r.competencia.slice(2,7).replace('-','.');
+ const headers=['Data','Contraparte','Documento','Descrição / plano financeiro','Natureza','Crédito','Débito','Linha','Item do orçamento','Origem','Centro de custo'];
  async function exportar(){
    const ExcelJS=(await import('exceljs')).default;
    const book=new ExcelJS.Workbook();
    const sheet=book.addWorksheet(plano==='ferias'?'Férias':'13º salário',{views:[{state:'frozen',ySplit:1}]});
-   sheet.columns=headers.map((header,i)=>({header,width:[16,44,26,29,39,19][i]}));
+   sheet.columns=headers.map((header,i)=>({header,width:[16,44,17,39,26,17,19,11,40,23,29][i]}));
    sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
    sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}};
-   for(const {r,valor} of linhas)sheet.addRow([new Date(r.competencia+'T00:00:00Z'),r.funcionario,r.natureza,centro,labels[plano],valor]);
-   sheet.autoFilter='A1:F'+sheet.rowCount;
+   for(const {r,valor} of linhas)sheet.addRow([new Date(r.competencia+'T00:00:00Z'),r.funcionario,documento(r),labels[plano],r.natureza,0,valor,r[linha],r[item]||"A classificar","Folha de pagamento",centro]);
+   sheet.autoFilter='A1:K'+sheet.rowCount;
    sheet.getColumn(1).numFmt='dd/mm/yyyy';
    sheet.getColumn(6).numFmt='"R$" #,##0.00';
-   sheet.addRow(['Total',null,null,null,null,{formula:'SUBTOTAL(109,F2:F'+sheet.rowCount+')',result:total}]).font={bold:true};
+   sheet.getColumn(7).numFmt='"R$" #,##0.00';
+   sheet.addRow(['Total',null,null,null,null,0,{formula:'SUBTOTAL(109,G2:G'+sheet.rowCount+')',result:total}]).font={bold:true};
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
    link.download='AngloGold-'+plano+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
@@ -401,11 +422,20 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
  <input className={button} placeholder="Buscar funcionário" aria-label="Funcionário" value={nome} onChange={e=>setNome(e.target.value)}/>
  <select className={button} aria-label="Competência" value={mes} onChange={e=>setMes(e.target.value)}><option value="">Todos os meses</option>{Array.from(new Set(data.map(r=>r.competencia))).map(d=><option key={d} value={d}>{d.slice(5,7)}/{d.slice(0,4)}</option>)}</select>
  <select className={button} aria-label="Mão de obra" value={tipo} onChange={e=>setTipo(e.target.value)}><option value="">Toda mão de obra</option><option>Mão de Obra Direta</option><option>Mão de Obra Indireta</option></select>
+ <select className={button} aria-label="Filtrar item do orçamento" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="">Todos os itens do orçamento</option><option>A classificar</option>{itens.filter(x=>x!=='A classificar').map(x=><option key={x}>{x}</option>)}</select>
  <button className={button} disabled={!linhas.length} onClick={()=>void exportar().catch(e=>window.alert(String(e)))}>Exportar Excel</button>
  </div>
+ {msg&&<p role="status" className="text-sm font-semibold">{msg}</p>}
+ <p className="text-xs text-slate-600">Linha na aba FPG indicada em Documento. O débito representa a provisão por competência.</p>
  <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
- <thead className="sticky top-0 bg-slate-800 text-white"><tr>{headers.map((s,i)=><th key={s} className={i<5?'p-3':'p-3 text-right'}>{s}</th>)}</tr></thead>
- <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}><td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3">{centro}</td><td className="p-3">{labels[k]}</td><td className="p-3 text-right tabular-nums">{formatCurrency(valor)}</td></tr>)}</tbody>
- <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(total)}</td></tr></tfoot>
+ <thead className="sticky top-0 z-10 bg-slate-800 text-white"><tr>{[...headers,'Ações'].map((s,i)=><th key={s} className={[5,6,7].includes(i)?'p-3 text-right':'p-3'}>{s}</th>)}</tr></thead>
+ <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}>
+ <td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{documento(r)}</td><td className="p-3">{labels[k]}</td><td className="p-3">{r.natureza}</td>
+ <td className="p-3 text-right">{formatCurrency(0)}</td><td className="p-3 text-right font-semibold tabular-nums">{formatCurrency(valor)}</td><td className="p-3 text-right">{r[linha]??'—'}</td>
+ <td className="p-3">{edit===r?<select aria-label="Item do orçamento" className={button+' max-w-xs'} value={draft} disabled={saving} onChange={e=>setDraft(e.target.value)}><option value="">A classificar</option>{itens.filter(x=>x!=='A classificar').map(x=><option key={x}>{x}</option>)}</select>:r[item]||'A classificar'}</td>
+ <td className="p-3">Folha de pagamento</td><td className="p-3">{centro}</td>
+ <td className="p-3">{edit===r?<div className="flex gap-2"><button className={button} disabled={saving} onClick={()=>void salvar(r)}>{saving?'Salvando…':'Salvar'}</button><button className={button} disabled={saving} onClick={()=>setEdit(null)}>Cancelar</button></div>:<button className={button} disabled={saving} onClick={()=>{setMsg('');setDraft(r[item]||'');setEdit(r)}}>{r[item]?'Editar vínculo':'Vincular'}</button>}</td>
+ </tr>)}</tbody>
+ <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(0)}</td><td className="p-3 text-right">{formatCurrency(total)}</td><td colSpan={5}/></tr></tfoot>
  </table></div></section>;
 }
