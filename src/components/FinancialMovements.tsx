@@ -332,6 +332,7 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
 
 type EncargoFPG={competencia:string;funcionario:string;natureza:string;fgts:number;ferias:number|null;decimo:number|null};
 function EncargosFPG(){
+ const [plano,setPlano]=useState('');
  const [data,setData]=useState<EncargoFPG[]|null>(null);
  const [erro,setErro]=useState('');
  const [mes,setMes]=useState('');
@@ -353,16 +354,19 @@ function EncargosFPG(){
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const list=data.filter(r=>(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const keys=['fgts','ferias','decimo'] as const;
+ const labels={fgts:'FGTS',ferias:'Provisão de férias',decimo:'Provisão de 13º'};
+ const linhas=list.flatMap(r=>keys.filter(k=>(!plano||plano===k)&&r[k]!=null).map(k=>({r,k,valor:Number(r[k])})));
  return <section className="space-y-3">
- <p className="text-sm text-slate-600">Competência da folha • Sem efeito no caixa. O traço indica provisão ausente na FPG.</p>
+ <p className="text-sm text-slate-600">Competência da folha • Sem efeito no caixa. Férias 11,11% • 13º salário 8,33%.</p>
  <div className="flex flex-wrap gap-2">
  <input className={button} placeholder="Buscar funcionário" aria-label="Funcionário" value={nome} onChange={e=>setNome(e.target.value)}/>
  <select className={button} aria-label="Competência" value={mes} onChange={e=>setMes(e.target.value)}><option value="">Todos os meses</option>{Array.from(new Set(data.map(r=>r.competencia))).map(d=><option key={d} value={d}>{d.slice(5,7)}/{d.slice(0,4)}</option>)}</select>
  <select className={button} aria-label="Mão de obra" value={tipo} onChange={e=>setTipo(e.target.value)}><option value="">Toda mão de obra</option><option>Mão de Obra Direta</option><option>Mão de Obra Indireta</option></select>
+ <select className={button} aria-label="Descrição / plano financeiro" value={plano} onChange={e=>setPlano(e.target.value)}><option value="">Todos os planos financeiros</option>{keys.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select>
  </div>
  <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
- <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['Data','Funcionário','Mão de obra','FGTS','Férias 11,11%','13º salário 8,33%'].map((s,i)=><th key={s} className={i<3?'p-3':'p-3 text-right'}>{s}</th>)}</tr></thead>
- <tbody>{list.map(r=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario}><td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td>{keys.map(k=><td className="p-3 text-right tabular-nums" key={k}>{r[k]==null?'—':formatCurrency(Number(r[k]))}</td>)}</tr>)}</tbody>
- <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={3} className="p-3">Total • {list.length} registros</td>{keys.map(k=><td className="p-3 text-right" key={k}>{formatCurrency(list.reduce((s,r)=>s+Math.round(Number(r[k])*100),0)/100)}</td>)}</tr></tfoot>
+ <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['Data','Funcionário','Mão de obra','Descrição / plano financeiro','Valor'].map((s,i)=><th key={s} className={i<4?'p-3':'p-3 text-right'}>{s}</th>)}</tr></thead>
+ <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}><td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3">{labels[k]}</td><td className="p-3 text-right tabular-nums">{formatCurrency(valor)}</td></tr>)}</tbody>
+ <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={4} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(linhas.reduce((s,row)=>s+Math.round(row.valor*100),0)/100)}</td></tr></tfoot>
  </table></div></section>;
 }
