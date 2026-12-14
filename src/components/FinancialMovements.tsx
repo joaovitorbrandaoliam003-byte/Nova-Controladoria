@@ -39,7 +39,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    setFolhaSaving(true);setFolhaErro('');
    try{const db=await planningClient();const r=await db.from('obra_folha_liquida').update({natureza:folhaEdit.natureza,valor:Math.round(valor*100)/100}).eq('obra_id',obraId).eq('competencia',folhaEdit.competencia).eq('funcionario',folhaEdit.funcionario).select('competencia,funcionario,natureza,valor').maybeSingle();if(r.error)throw r.error;if(!r.data)throw new Error('Sem permissão para editar a folha.');const saved=r.data;setFolha(old=>old.map(row=>row.competencia===saved.competencia&&row.funcionario===saved.funcionario?saved:row));setFolhaEdit(null);}catch(e){setFolhaErro((e as Error).message||String(e));}finally{setFolhaSaving(false);}
  }
- const [modo,setModo]=useState<'auto'|'folha'|'demais'|'fgts'|'adiantamento'|'ferias'|'decimo'>('auto');
+ const [modo,setModo]=useState<'auto'|'folha'|'demais'|'fgts'|'adiantamento'|'ferias'|'decimo'|'inss'>('auto');
  useEffect(()=>{let alive=true;setFolha([]);setFolhaErro('');(async()=>{const db=await planningClient();const r=await db.from('obra_folha_liquida').select('competencia,funcionario,natureza,valor').eq('obra_id',obraId).order('competencia').order('funcionario');if(r.error)throw r.error;if(alive)setFolha(r.data??[]);})().catch(e=>{if(alive)setFolhaErro(e.message||String(e));});return()=>{alive=false;};},[obraId]);
  const natureOf = (row: FinancialRow) => {
   const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
@@ -189,13 +189,13 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
                
    </div>}
  </dialog>
- <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Movimentações Financeiras</h2><p className="text-sm text-slate-500">Lançamentos Sienge e manuais. O total de despesas inclui os lançamentos manuais uma única vez. O saldo financeiro considera apenas as baixas efetivas.</p></div><div className="flex gap-2">{onAddEntry && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" onClick={onAddEntry}>Novo lançamento</button>}<label className={button+' cursor-pointer'}>Importar Excel<input className="sr-only" type="file" accept=".xlsx" disabled={busy||!loaded} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void choose(f);}}/></label>{!showAdvances && modo!=="ferias" && modo!=="decimo" && <button className={button} disabled={showFolha||busy||!filtered.length} onClick={()=>exportFinancial(filtered.map(r=>({...r,...display(r)}))).catch(fail)}>Exportar Excel</button>}</div></div>
+ <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Movimentações Financeiras</h2><p className="text-sm text-slate-500">Lançamentos Sienge e manuais. O total de despesas inclui os lançamentos manuais uma única vez. O saldo financeiro considera apenas as baixas efetivas.</p></div><div className="flex gap-2">{onAddEntry && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" onClick={onAddEntry}>Novo lançamento</button>}<label className={button+' cursor-pointer'}>Importar Excel<input className="sr-only" type="file" accept=".xlsx" disabled={busy||!loaded} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void choose(f);}}/></label>{!showAdvances && modo!=="ferias" && modo!=="decimo" && modo!=="inss" && <button className={button} disabled={showFolha||busy||!filtered.length} onClick={()=>exportFinancial(filtered.map(r=>({...r,...display(r)}))).catch(fail)}>Exportar Excel</button>}</div></div>
  {error&&<p role="alert" className="text-red-700">{error}</p>}{busy&&<p>Processando...</p>}{!loaded&&!error&&<p>Carregando movimentações...</p>}
  {preview&&<div className="rounded-xl bg-amber-50 p-4 space-y-2"><h3 className="font-bold">Prévia — {preview.name}</h3><p>{duplicates} registros coincidem com importações anteriores. Repetições da própria planilha serão preservadas.</p>{preview.warnings.length>0&&<details open><summary>{preview.warnings.length} inconsistências / ajustes para conferência</summary><ul className="max-h-40 overflow-auto">{preview.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul></details>}<p className="font-semibold">{manualMatches} possíveis coincidências com lançamentos manuais. Os valores não serão adicionados novamente aos lançamentos por competência.</p><details open><summary className="font-semibold">Classificar planos financeiros nas categorias existentes</summary><div className="max-h-80 overflow-auto space-y-2">{Object.entries(mapping).map(([p,v])=><div key={p} className="grid grid-cols-2 gap-2 items-center"><span>{p||'Sem plano financeiro'}</span><select className={button} value={v} onChange={e=>setMapping(m=>({...m,[p]:e.target.value}))}><option value="">Selecione a categoria</option>{categories.map(cat=><option key={cat}>{cat}</option>)}</select></div>)}</div></details><button className={button} disabled={busy||!preview.rows.length||Object.values(mapping).some(v=>!v)} onClick={confirm}>Confirmar importação</button> <button className={button} onClick={()=>setPreview(null)}>Cancelar</button></div>}
- {!preview && <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-semibold">Base de consulta</label><select aria-label="Base de consulta" className={button} value={modo} onChange={e=>{setModo(e.target.value as typeof modo);setPlan('');setKind('');setBudgetFilter('');onClearNature?.();}}><option value="auto">Todos os lançamentos</option><option value="folha">Folha líquida — competência</option>{obraId==='obra-17b2805f' && <option value="adiantamento">Adiantamento</option>}<option value="demais">Salários — demais baixas</option>{obraId==='obra-17b2805f' && <><option value="ferias">Provisão de férias — 11,11%</option><option value="decimo">Provisão de 13º salário — 8,33%</option></>}{obraId!=='obra-17b2805f' && <option value="fgts">Encargos Sociais FGTS</option>}</select>
+ {!preview && <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-semibold">Base de consulta</label><select aria-label="Base de consulta" className={button} value={modo} onChange={e=>{setModo(e.target.value as typeof modo);setPlan('');setKind('');setBudgetFilter('');onClearNature?.();}}><option value="auto">Todos os lançamentos</option><option value="folha">Folha líquida — competência</option>{obraId==='obra-17b2805f' && <option value="adiantamento">Adiantamento</option>}<option value="demais">Salários — demais baixas</option>{obraId==='obra-17b2805f' && <><option value="inss">INSS patronal — folha individual</option><option value="ferias">Provisão de férias — 11,11%</option><option value="decimo">Provisão de 13º salário — 8,33%</option></>}{obraId!=='obra-17b2805f' && <option value="fgts">Encargos Sociais FGTS</option>}</select>
 
  {folhaErro&&<span role="alert" className="text-sm text-rose-700">Folha: {folhaErro}</span>}</div>}
- {!preview && (modo==="ferias" || modo==="decimo") && obraId==="obra-17b2805f" ? <EncargosFPG key={modo} plano={modo} budgetItems={budgetItems}/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
+ {!preview && (modo==="ferias" || modo==="decimo" || modo==="inss") && obraId==="obra-17b2805f" ? <EncargosFPG key={modo} plano={modo} budgetItems={budgetItems}/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
  {!showFolha && estornos > 0 && <p className="text-sm text-emerald-800">Devoluções 304 → 231 aparecem como crédito de estorno. Reduzem o custo da obra e ficam fora dos recebimentos de clientes.</p>}
  {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency((t.credito-estornos)/100)],...(estornos ? [['Créditos de estorno',formatCurrency(estornos/100)]] : []),['Despesas (total)',formatCurrency(active.reduce((sum,r)=>sum+Math.round(((r as MovementRow).pendingAmount??display(r).debito)*100),0)/100)],['Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
@@ -332,10 +332,10 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
  </section>;
 }
 
-type EncargoFPG={competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
-function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:string[]}){
- const item=plano==='ferias'?'item_ferias':'item_decimo';
- const linha=plano==='ferias'?'linha_ferias':'linha_decimo';
+type EncargoFPG={inss:number|null;item_inss:string|null;linha_inss:number|null;total_inss_competencia:number|null;base_decimo:number|null;competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
+function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetItems:string[]}){
+ const item=plano==='inss'?'item_inss':plano==='ferias'?'item_ferias':'item_decimo';
+ const linha=plano==='inss'?'linha_inss':plano==='ferias'?'linha_ferias':'linha_decimo';
  const [edit,setEdit]=useState<EncargoFPG|null>(null);
  const [draft,setDraft]=useState('');
  const [saving,setSaving]=useState(false);
@@ -346,7 +346,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
    try{
      const db=await planningClient();
      let q=db.from('obra_encargos_fpg').update({[item]:draft||null}).eq('obra_id','obra-17b2805f').eq('competencia',r.competencia).eq('funcionario',r.funcionario);
-     const result=await (r[item]==null?q.is(item,null):q.eq(item,r[item])).select('item_ferias,item_decimo').single();
+     const result=await (r[item]==null?q.is(item,null):q.eq(item,r[item])).select('item_ferias,item_decimo,item_inss').single();
      if(result.error||!result.data)throw new Error('Não foi possível salvar. Verifique o acesso ou recarregue para conferir alterações recentes.');
      setData(old=>old?.map(x=>x===r?{...x,...result.data}:x)??null);
      setEdit(null);setMsg('Vínculo atualizado para '+r.funcionario+' • '+r.competencia.split('-').reverse().join('/'));
@@ -361,7 +361,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
    let active=true;
    (async()=>{
      const db=await planningClient();
-     const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,linha_ferias,linha_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
+     const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
      if(r.error)throw r.error;
      if(active)setData(r.data??[]);
    })().catch(e=>{if(active)setErro(e.message||String(e))});
@@ -374,15 +374,17 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
  const itens=Array.from(new Set([...budgetItems,...data.map(r=>r[item]||"").filter(Boolean)]));
  const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
- const labels={ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
+ const labels={inss:'INSS patronal — folha individual',ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
  const linhas=list.filter(r=>r[plano]!=null).map(r=>({r,k:plano,valor:Number(r[plano])}));
  const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
  const total=totalProvisao();
+ const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
+ const resumoMensal=Array.from(porMes.values()).reduce((s,v)=>s+Math.round(v*100),0)/100;
  const resumo=[
-   [plano==='ferias'?'Total provisionado de férias':'Total provisionado de 13º salário',formatCurrency(total)],
+   [plano==='inss'?'INSS individual':plano==='ferias'?'Total provisionado de férias':'Total provisionado de 13º salário',formatCurrency(total)],
    ['Mão de Obra Direta',formatCurrency(totalProvisao('Mão de Obra Direta'))],
    ['Mão de Obra Indireta',formatCurrency(totalProvisao('Mão de Obra Indireta'))],
-   ['Funcionários distintos',new Set(linhas.map(({r})=>norm(r.funcionario.trim()))).size],
+   ['Funcionários distintos',new Set(linhas.map(({r})=>norm(r.funcionario.trim().replace(/^João Batista dos Santos — Topógrafo$/, "João Batista dos Santos")))).size],
    ['Competências',new Set(linhas.map(({r})=>r.competencia)).size],
    ['Lançamentos',linhas.length]
  ] as const;
@@ -392,7 +394,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
  async function exportar(){
    const ExcelJS=(await import('exceljs')).default;
    const book=new ExcelJS.Workbook();
-   const sheet=book.addWorksheet(plano==='ferias'?'Férias':'13º salário',{views:[{state:'frozen',ySplit:1}]});
+   const sheet=book.addWorksheet(plano==='inss'?'INSS':plano==='ferias'?'Férias':'13º salário',{views:[{state:'frozen',ySplit:1}]});
    sheet.columns=headers.map((header,i)=>({header,width:[16,44,17,39,26,17,19,11,40,23,29][i]}));
    sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
    sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}};
@@ -422,6 +424,8 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
  <button className={button} disabled={!linhas.length} onClick={()=>void exportar().catch(e=>window.alert(String(e)))}>Exportar Excel</button>
  </div>
  {msg&&<p role="status" className="text-sm font-semibold">{msg}</p>}
+ {plano==='inss'&&!nome&&!tipo&&!filtro&&<div className="rounded-lg bg-amber-50 p-3 text-sm">Total da linha TOTAL das folhas selecionadas <b>{formatCurrency(resumoMensal)}</b> • Diferença frente à soma individual <b>{formatCurrency(resumoMensal-total)}</b>. Ajustes da folha não foram rateados entre funcionários.</div>}
+ {plano==='decimo'&&<p className="text-sm">Ajustes gerenciais de 8,33% sobre o salário-base integral para quem não consta na seção de 13º da FPG.</p>}
  <p className="text-xs text-slate-600">Linha na aba FPG indicada em Documento. Ajustes gerenciais sem linha de provisão na FPG aparecem com “—”.</p>
  <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
  <thead className="sticky top-0 z-10 bg-slate-800 text-white"><tr>{[...headers,'Ações'].map((s,i)=><th key={s} className={[5,6,7].includes(i)?'p-3 text-right':'p-3'}>{s}</th>)}</tr></thead>
