@@ -386,6 +386,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
    ['Competências',new Set(linhas.map(({r})=>r.competencia)).size],
    ['Lançamentos',linhas.length]
  ] as const;
+ const origem=(r:EncargoFPG)=>r[linha]==null?'Ajuste gerencial':'Folha de pagamento';
  const documento=(r:EncargoFPG)=>'FPG '+r.competencia.slice(2,7).replace('-','.');
  const headers=['Data','Contraparte','Documento','Descrição / plano financeiro','Natureza','Crédito','Débito','Linha','Item do orçamento','Origem','Centro de custo'];
  async function exportar(){
@@ -395,7 +396,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
    sheet.columns=headers.map((header,i)=>({header,width:[16,44,17,39,26,17,19,11,40,23,29][i]}));
    sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
    sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}};
-   for(const {r,valor} of linhas)sheet.addRow([new Date(r.competencia+'T00:00:00Z'),r.funcionario,documento(r),labels[plano],r.natureza,0,valor,r[linha],r[item]||"A classificar","Folha de pagamento",centro]);
+   for(const {r,valor} of linhas)sheet.addRow([new Date(r.competencia+'T00:00:00Z'),r.funcionario,documento(r),labels[plano],r.natureza,0,valor,r[linha],r[item]||"A classificar",origem(r),centro]);
    sheet.autoFilter='A1:K'+sheet.rowCount;
    sheet.getColumn(1).numFmt='dd/mm/yyyy';
    sheet.getColumn(6).numFmt='"R$" #,##0.00';
@@ -421,14 +422,14 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo';budgetItems:st
  <button className={button} disabled={!linhas.length} onClick={()=>void exportar().catch(e=>window.alert(String(e)))}>Exportar Excel</button>
  </div>
  {msg&&<p role="status" className="text-sm font-semibold">{msg}</p>}
- <p className="text-xs text-slate-600">Linha na aba FPG indicada em Documento. O débito representa a provisão por competência.</p>
+ <p className="text-xs text-slate-600">Linha na aba FPG indicada em Documento. Ajustes gerenciais sem linha de provisão na FPG aparecem com “—”.</p>
  <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
  <thead className="sticky top-0 z-10 bg-slate-800 text-white"><tr>{[...headers,'Ações'].map((s,i)=><th key={s} className={[5,6,7].includes(i)?'p-3 text-right':'p-3'}>{s}</th>)}</tr></thead>
  <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}>
  <td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{documento(r)}</td><td className="p-3">{labels[k]}</td><td className="p-3">{r.natureza}</td>
  <td className="p-3 text-right">{formatCurrency(0)}</td><td className="p-3 text-right font-semibold tabular-nums">{formatCurrency(valor)}</td><td className="p-3 text-right">{r[linha]??'—'}</td>
  <td className="p-3">{edit===r?<select aria-label="Item do orçamento" className={button+' max-w-xs'} value={draft} disabled={saving} onChange={e=>setDraft(e.target.value)}><option value="">A classificar</option>{itens.filter(x=>x!=='A classificar').map(x=><option key={x}>{x}</option>)}</select>:r[item]||'A classificar'}</td>
- <td className="p-3">Folha de pagamento</td><td className="p-3">{centro}</td>
+ <td className="p-3">{origem(r)}</td><td className="p-3">{centro}</td>
  <td className="p-3">{edit===r?<div className="flex gap-2"><button className={button} disabled={saving} onClick={()=>void salvar(r)}>{saving?'Salvando…':'Salvar'}</button><button className={button} disabled={saving} onClick={()=>setEdit(null)}>Cancelar</button></div>:<button className={button} disabled={saving} onClick={()=>{setMsg('');setDraft(r[item]||'');setEdit(r)}}>{r[item]?'Editar vínculo':'Vincular'}</button>}</td>
  </tr>)}</tbody>
  <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(0)}</td><td className="p-3 text-right">{formatCurrency(total)}</td><td colSpan={5}/></tr></tfoot>
