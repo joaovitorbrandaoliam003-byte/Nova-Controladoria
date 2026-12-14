@@ -39,7 +39,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    setFolhaSaving(true);setFolhaErro('');
    try{const db=await planningClient();const r=await db.from('obra_folha_liquida').update({natureza:folhaEdit.natureza,valor:Math.round(valor*100)/100}).eq('obra_id',obraId).eq('competencia',folhaEdit.competencia).eq('funcionario',folhaEdit.funcionario).select('competencia,funcionario,natureza,valor').maybeSingle();if(r.error)throw r.error;if(!r.data)throw new Error('Sem permissão para editar a folha.');const saved=r.data;setFolha(old=>old.map(row=>row.competencia===saved.competencia&&row.funcionario===saved.funcionario?saved:row));setFolhaEdit(null);}catch(e){setFolhaErro((e as Error).message||String(e));}finally{setFolhaSaving(false);}
  }
- const [modo,setModo]=useState<'auto'|'folha'|'demais'|'fgts'|'adiantamento'>('auto');
+ const [modo,setModo]=useState<'auto'|'folha'|'demais'|'fgts'|'adiantamento'|'encargos'>('auto');
  useEffect(()=>{let alive=true;setFolha([]);setFolhaErro('');(async()=>{const db=await planningClient();const r=await db.from('obra_folha_liquida').select('competencia,funcionario,natureza,valor').eq('obra_id',obraId).order('competencia').order('funcionario');if(r.error)throw r.error;if(alive)setFolha(r.data??[]);})().catch(e=>{if(alive)setFolhaErro(e.message||String(e));});return()=>{alive=false;};},[obraId]);
  const natureOf = (row: FinancialRow) => {
   const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
@@ -189,11 +189,11 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
                
    </div>}
  </dialog>
- <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Movimentações Financeiras</h2><p className="text-sm text-slate-500">Lançamentos Sienge e manuais. O total de despesas inclui os lançamentos manuais uma única vez. O saldo financeiro considera apenas as baixas efetivas.</p></div><div className="flex gap-2">{onAddEntry && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" onClick={onAddEntry}>Novo lançamento</button>}<label className={button+' cursor-pointer'}>Importar Excel<input className="sr-only" type="file" accept=".xlsx" disabled={busy||!loaded} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void choose(f);}}/></label>{!showAdvances && <button className={button} disabled={showFolha||busy||!filtered.length} onClick={()=>exportFinancial(filtered.map(r=>({...r,...display(r)}))).catch(fail)}>Exportar Excel</button>}</div></div>
+ <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Movimentações Financeiras</h2><p className="text-sm text-slate-500">Lançamentos Sienge e manuais. O total de despesas inclui os lançamentos manuais uma única vez. O saldo financeiro considera apenas as baixas efetivas.</p></div><div className="flex gap-2">{onAddEntry && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" onClick={onAddEntry}>Novo lançamento</button>}<label className={button+' cursor-pointer'}>Importar Excel<input className="sr-only" type="file" accept=".xlsx" disabled={busy||!loaded} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void choose(f);}}/></label>{!showAdvances && modo!=="encargos" && <button className={button} disabled={showFolha||busy||!filtered.length} onClick={()=>exportFinancial(filtered.map(r=>({...r,...display(r)}))).catch(fail)}>Exportar Excel</button>}</div></div>
  {error&&<p role="alert" className="text-red-700">{error}</p>}{busy&&<p>Processando...</p>}{!loaded&&!error&&<p>Carregando movimentações...</p>}
  {preview&&<div className="rounded-xl bg-amber-50 p-4 space-y-2"><h3 className="font-bold">Prévia — {preview.name}</h3><p>{duplicates} registros coincidem com importações anteriores. Repetições da própria planilha serão preservadas.</p>{preview.warnings.length>0&&<details open><summary>{preview.warnings.length} inconsistências / ajustes para conferência</summary><ul className="max-h-40 overflow-auto">{preview.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul></details>}<p className="font-semibold">{manualMatches} possíveis coincidências com lançamentos manuais. Os valores não serão adicionados novamente aos lançamentos por competência.</p><details open><summary className="font-semibold">Classificar planos financeiros nas categorias existentes</summary><div className="max-h-80 overflow-auto space-y-2">{Object.entries(mapping).map(([p,v])=><div key={p} className="grid grid-cols-2 gap-2 items-center"><span>{p||'Sem plano financeiro'}</span><select className={button} value={v} onChange={e=>setMapping(m=>({...m,[p]:e.target.value}))}><option value="">Selecione a categoria</option>{categories.map(cat=><option key={cat}>{cat}</option>)}</select></div>)}</div></details><button className={button} disabled={busy||!preview.rows.length||Object.values(mapping).some(v=>!v)} onClick={confirm}>Confirmar importação</button> <button className={button} onClick={()=>setPreview(null)}>Cancelar</button></div>}
- {!preview && <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-semibold">Base de consulta</label><select aria-label="Base de consulta" className={button} value={modo} onChange={e=>{setModo(e.target.value as typeof modo);setPlan('');setKind('');setBudgetFilter('');onClearNature?.();}}><option value="auto">Todos os lançamentos</option><option value="folha">Folha líquida — competência</option>{obraId==='obra-17b2805f' && <option value="adiantamento">Adiantamento</option>}<option value="demais">Salários — demais baixas</option><option value="fgts">Encargos Sociais FGTS</option></select>{folhaErro&&<span role="alert" className="text-sm text-rose-700">Folha: {folhaErro}</span>}</div>}
- {showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
+ {!preview && <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-semibold">Base de consulta</label><select aria-label="Base de consulta" className={button} value={modo} onChange={e=>{setModo(e.target.value as typeof modo);setPlan('');setKind('');setBudgetFilter('');onClearNature?.();}}><option value="auto">Todos os lançamentos</option><option value="folha">Folha líquida — competência</option>{obraId==='obra-17b2805f' && <option value="adiantamento">Adiantamento</option>}<option value="demais">Salários — demais baixas</option>{obraId==='obra-17b2805f' && <option value="encargos">FGTS e provisões por funcionário</option>}<option value="fgts">Encargos Sociais FGTS</option></select>{folhaErro&&<span role="alert" className="text-sm text-rose-700">Folha: {folhaErro}</span>}</div>}
+ {!preview && modo==="encargos" && obraId==="obra-17b2805f" ? <EncargosFPG/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
  {!showFolha && estornos > 0 && <p className="text-sm text-emerald-800">Devoluções 304 → 231 aparecem como crédito de estorno. Reduzem o custo da obra e ficam fora dos recebimentos de clientes.</p>}
  {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency((t.credito-estornos)/100)],...(estornos ? [['Créditos de estorno',formatCurrency(estornos/100)]] : []),['Despesas (total)',formatCurrency(active.reduce((sum,r)=>sum+Math.round(((r as MovementRow).pendingAmount??display(r).debito)*100),0)/100)],['Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length]].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
@@ -328,4 +328,41 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
    <div className="overflow-auto max-h-[65vh]"><table className="w-full text-sm whitespace-nowrap"><thead className="sticky top-0 bg-slate-100"><tr>{headers.map(h=><th key={h} className="p-3 text-left">{h}</th>)}</tr></thead>
    <tbody>{items.map(i=><tr key={i.fpg+String(i.values[1])} className="border-b">{i.values.map((v,j)=><td key={j} className={j===9&&i.delta===null?'p-3 bg-amber-100':'p-3'}>{v==null||v===''?'—':[3,7,8].includes(j)?formatCurrency(Number(v)):v}</td>)}</tr>)}</tbody></table></div>
  </section>;
+}
+
+type EncargoFPG={competencia:string;funcionario:string;natureza:string;fgts:number;ferias:number|null;decimo:number|null};
+function EncargosFPG(){
+ const [data,setData]=useState<EncargoFPG[]|null>(null);
+ const [erro,setErro]=useState('');
+ const [mes,setMes]=useState('');
+ const [tipo,setTipo]=useState('');
+ const [nome,setNome]=useState('');
+ useEffect(()=>{
+   let active=true;
+   (async()=>{
+     const db=await planningClient();
+     const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,fgts,ferias,decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
+     if(r.error)throw r.error;
+     if(active)setData(r.data??[]);
+   })().catch(e=>{if(active)setErro(e.message||String(e))});
+   return ()=>{active=false};
+ },[]);
+ if(erro)return <p role="alert">{erro}</p>;
+ if(!data)return <p>Carregando encargos…</p>;
+ if(!data.length)return <p>Nenhum registro disponível para este acesso.</p>;
+ const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const list=data.filter(r=>(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
+ const keys=['fgts','ferias','decimo'] as const;
+ return <section className="space-y-3">
+ <p className="text-sm text-slate-600">Competência da folha • Sem efeito no caixa. O traço indica provisão ausente na FPG.</p>
+ <div className="flex flex-wrap gap-2">
+ <input className={button} placeholder="Buscar funcionário" aria-label="Funcionário" value={nome} onChange={e=>setNome(e.target.value)}/>
+ <select className={button} aria-label="Competência" value={mes} onChange={e=>setMes(e.target.value)}><option value="">Todos os meses</option>{Array.from(new Set(data.map(r=>r.competencia))).map(d=><option key={d} value={d}>{d.slice(5,7)}/{d.slice(0,4)}</option>)}</select>
+ <select className={button} aria-label="Mão de obra" value={tipo} onChange={e=>setTipo(e.target.value)}><option value="">Toda mão de obra</option><option>Mão de Obra Direta</option><option>Mão de Obra Indireta</option></select>
+ </div>
+ <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
+ <thead className="sticky top-0 bg-slate-800 text-white"><tr>{['Data','Funcionário','Mão de obra','FGTS','Férias 11,11%','13º salário 8,33%'].map((s,i)=><th key={s} className={i<3?'p-3':'p-3 text-right'}>{s}</th>)}</tr></thead>
+ <tbody>{list.map(r=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario}><td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td>{keys.map(k=><td className="p-3 text-right tabular-nums" key={k}>{r[k]==null?'—':formatCurrency(Number(r[k]))}</td>)}</tr>)}</tbody>
+ <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={3} className="p-3">Total • {list.length} registros</td>{keys.map(k=><td className="p-3 text-right" key={k}>{formatCurrency(list.reduce((s,r)=>s+Math.round(Number(r[k])*100),0)/100)}</td>)}</tr></tfoot>
+ </table></div></section>;
 }
