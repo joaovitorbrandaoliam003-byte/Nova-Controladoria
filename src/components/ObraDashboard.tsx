@@ -95,7 +95,7 @@ export function ObraDashboard({
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
   useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active)setImportedRows(all);})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
-  const [dreCash,setDreCash]=useState(true);
+  const [dreMode,setDreMode]=useState('manager');
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
   const [editingReceipt, setEditingReceipt] = useState<CashRow | null>(null);
@@ -264,6 +264,48 @@ export function ObraDashboard({
   }, [settledEntries, obra.costCenters]);
 
   const isAngloGold = /^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim());
+  // Reporting projection only. No artificial payment or manual ledger entry.
+  const [fpg,setFpg]=useState<{obraId:string;entries:Lancamento[];failed?:boolean}>();
+  const editingLedger=obraTab==='ledger';
+  useEffect(()=>{
+    let active=true;
+    if(!isAngloGold || editingLedger) return;
+    (async()=>{
+      const db=await planningClient();
+      const {data,error,count}=await db.from('obra_encargos_fpg')
+        .select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo',{count:'exact'})
+        .eq('obra_id',obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30')
+        .or('ferias.not.is.null,decimo.not.is.null');
+      if(error||!data||!data.length||data.length!==count) throw new Error('FPG incompleta');
+      const entries:Lancamento[]=[];
+      data.forEach((row,i)=>{
+        for(const kind of ['ferias','decimo'] as const){
+          const cents=Math.round(Number(row[kind])*100);
+          if(!cents)continue;
+          const category=(kind==='ferias'?row.item_ferias:row.item_decimo)||row.natureza;
+          entries.push({id:'provision-fpg:'+i+':'+kind,costCenterId:null,costCategory:category,
+            type:'custo_realizado',date:row.competencia,amount:cents/100,status:'Pendente',
+            supplierOrClient:row.funcionario,documentNumber:'FPG '+row.competencia.slice(2,7).replace('-','.'),
+            description:kind==='ferias'?'Provisão de férias':'Provisão de 13º'});
+        }
+      });
+      if(active)setFpg({obraId:obra.id,entries});
+    })().catch(()=>{if(active)setFpg({obraId:obra.id,entries:[],failed:true})});
+    return ()=>{active=false};
+  },[obra.id,isAngloGold,importedVersion,editingLedger]);
+  const provisions=isAngloGold && fpg?.obraId===obra.id && settledEntries ? fpg.entries : [];
+  const provisionItems=new Map<string,number>();
+  const managerialBudget=paidByCategory && new Map(paidByCategory);
+  let vacation=0,bonus=0;
+  for(const e of provisions){
+    const item=e.costCategory||'Geral',cents=Math.round(e.amount*100);
+    provisionItems.set(item,(provisionItems.get(item)||0)+cents);
+    managerialBudget?.set(item,(managerialBudget.get(item)||0)+cents);
+    if(e.id.endsWith(':ferias'))vacation+=cents;else bonus+=cents;
+  }
+  const provisionCost=(vacation+bonus)/100;
+  const managerial=dreMode==='manager' && provisions.length>0;
+  const dreCash=dreMode!=='competencia'&&!managerial;
   const [payroll, setPayroll] = useState<{
     obraId: string;
     totals?: Record<string, number>;
@@ -480,7 +522,7 @@ export function ObraDashboard({
   };
 
   const hasImportedCash = importedRows.length > 0;
-  const displayedSpend = hasImportedCash ? cashflowBreakdown.totalPago : summary.totalRealizado;
+  const displayedSpend = hasImportedCash ? cashflowBreakdown.totalPago + provisionCost : summary.totalRealizado;
   const displayedBudgetBalance = summary.totalPrevisto - displayedSpend;
   const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
   const displayedResult = hasImportedCash ? cashflowBreakdown.receitaRecebida - displayedSpend : summary.resultadoRealizado;
@@ -665,11 +707,12 @@ export function ObraDashboard({
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
       {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
+      {isAngloGold && ['summary','dre'].includes(obraTab) && !provisions.length && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed?'Provisões indisponíveis. Totais incompletos.':'Carregando dados para o resultado gerencial…'}</p>}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
-      {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={dreCash?'cash':'competencia'} onChange={e=>setDreCash(e.target.value==='cash')}><option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
+      {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{provisions.length>0&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={cashflowBreakdown.receitaRecebida} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
-      {!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
+      {!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
         const paid = measurements.filter(entry => entry.status === 'Pago');
         const open = measurements.filter(entry => entry.status === 'Pendente');
@@ -735,6 +778,11 @@ export function ObraDashboard({
         </section>;
       })()}
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
+      {provisions.length>0 && <section className="surface-card p-5 space-y-3">
+        <h2 className="font-bold text-lg">Provisões da folha · FPG 25.09 a 26.09</h2>
+        <div className="grid gap-3 sm:grid-cols-3">{[['Férias com 1/3',vacation/100],['13º salário',bonus/100],['Total provisionado',provisionCost]].map(([label,value])=><div key={label} className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{label}<strong className="block text-xl tabular-nums">{formatCurrency(Number(value))}</strong></div>)}</div>
+        <p className="text-sm">O lucro gerencial corresponde ao saldo de caixa de {formatSignedCurrency(displayedResult+provisionCost)} menos as provisões. O gasto por item já inclui esses valores.</p>
+      </section>}
       {/* Primary 4-Column Financial Matrix: 3 Pilares + Apuração da Obra */}
       <section aria-label="Resumo financeiro da obra" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -822,7 +870,7 @@ export function ObraDashboard({
             className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>Valor Gasto{hasImportedCash ? ' · pagamentos' : ''}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>Valor Gasto{provisionCost ? ' · com provisões' : hasImportedCash ? ' · pagamentos' : ''}</span></span>
               {obra.costCenters[0] && (
                 <button
                   type="button"
@@ -876,7 +924,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -925,7 +973,7 @@ export function ObraDashboard({
                 </strong>
               </span>
               <span className="font-mono">
-                <span title={hasImportedCash ? 'Pagamentos ÷ orçamento de custos' : 'Gastos realizados ÷ orçamento de custos'}>{formatPercent(displayedExecution)} {hasImportedCash ? 'do orçamento já pago' : 'do orçamento realizado'}</span>
+                <span title={provisionCost ? 'Gasto com provisões ÷ orçamento' : hasImportedCash ? 'Pagamentos ÷ orçamento de custos' : 'Gastos realizados ÷ orçamento de custos'}>{formatPercent(displayedExecution)} {provisionCost ? 'do orçamento com provisões' : hasImportedCash ? 'do orçamento já pago' : 'do orçamento realizado'}</span>
               </span>
             </div>
           </div>
@@ -960,7 +1008,7 @@ export function ObraDashboard({
             </div>
 
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">Lucro</p>
+              <p className="text-xs text-slate-500">Saldo de caixa</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
@@ -976,8 +1024,8 @@ export function ObraDashboard({
             </div>
 
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">{hasImportedCash ? "Diferença entre o previsto e o pago" : "Diferença entre o previsto e o realizado"}</p>
-              <p className="text-xs text-slate-500">Orçamento de custos − {hasImportedCash ? "pagamentos" : "gastos realizados"}</p>
+              <p className="text-xs text-slate-500">{provisionCost ? "Saldo orçamentário gerencial" : hasImportedCash ? "Diferença entre o previsto e o pago" : "Diferença entre o previsto e o realizado"}</p>
+              <p className="text-xs text-slate-500">Orçamento de custos − {provisionCost ? "pagamentos e provisões" : hasImportedCash ? "pagamentos" : "gastos realizados"}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
@@ -998,7 +1046,7 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
-      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={paidByCategory} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && paidByCategory ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
+      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={managerialBudget} provisions={provisions.length?provisionItems:undefined} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && paidByCategory ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
       </div>
