@@ -362,6 +362,16 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
  const centro='9 — ANGLOGOLD (150)';
  const labels={ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
  const linhas=list.filter(r=>r[plano]!=null).map(r=>({r,k:plano,valor:Number(r[plano])}));
+ const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
+ const total=totalProvisao();
+ const resumo=[
+   [plano==='ferias'?'Total provisionado de férias':'Total provisionado de 13º salário',formatCurrency(total)],
+   ['Mão de Obra Direta',formatCurrency(totalProvisao('Mão de Obra Direta'))],
+   ['Mão de Obra Indireta',formatCurrency(totalProvisao('Mão de Obra Indireta'))],
+   ['Funcionários distintos',new Set(linhas.map(({r})=>norm(r.funcionario.trim()))).size],
+   ['Competências',new Set(linhas.map(({r})=>r.competencia)).size],
+   ['Lançamentos',linhas.length]
+ ] as const;
  const headers=['Data','Funcionário','Mão de obra','Centro de custo','Descrição / plano financeiro','Valor'];
  async function exportar(){
    const ExcelJS=(await import('exceljs')).default;
@@ -374,13 +384,19 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
    sheet.autoFilter='A1:F'+sheet.rowCount;
    sheet.getColumn(1).numFmt='dd/mm/yyyy';
    sheet.getColumn(6).numFmt='"R$" #,##0.00';
-   sheet.addRow(['Total',null,null,null,null,{formula:'SUBTOTAL(109,F2:F'+sheet.rowCount+')',result:linhas.reduce((s,x)=>s+Math.round(x.valor*100),0)/100}]).font={bold:true};
+   sheet.addRow(['Total',null,null,null,null,{formula:'SUBTOTAL(109,F2:F'+sheet.rowCount+')',result:total}]).font={bold:true};
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
    link.download='AngloGold-'+plano+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
  }
  return <section className="space-y-3">
  <p className="text-sm text-slate-600">Competência da folha • Sem efeito no caixa. {labels[plano]}</p>
+ <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-live="polite">
+ {resumo.map(([titulo,valor])=><div key={titulo} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+   <p className="text-sm text-slate-500">{titulo}</p>
+   <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{valor}</p>
+ </div>)}
+ </div>
  <div className="flex flex-wrap gap-2">
  <input className={button} placeholder="Buscar funcionário" aria-label="Funcionário" value={nome} onChange={e=>setNome(e.target.value)}/>
  <select className={button} aria-label="Competência" value={mes} onChange={e=>setMes(e.target.value)}><option value="">Todos os meses</option>{Array.from(new Set(data.map(r=>r.competencia))).map(d=><option key={d} value={d}>{d.slice(5,7)}/{d.slice(0,4)}</option>)}</select>
@@ -390,6 +406,6 @@ function EncargosFPG({plano}:{plano:'ferias'|'decimo'}){
  <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
  <thead className="sticky top-0 bg-slate-800 text-white"><tr>{headers.map((s,i)=><th key={s} className={i<5?'p-3':'p-3 text-right'}>{s}</th>)}</tr></thead>
  <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}><td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3">{centro}</td><td className="p-3">{labels[k]}</td><td className="p-3 text-right tabular-nums">{formatCurrency(valor)}</td></tr>)}</tbody>
- <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(linhas.reduce((s,row)=>s+Math.round(row.valor*100),0)/100)}</td></tr></tfoot>
+ <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(total)}</td></tr></tfoot>
  </table></div></section>;
 }
