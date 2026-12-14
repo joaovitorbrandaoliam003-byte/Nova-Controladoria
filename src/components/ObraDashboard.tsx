@@ -263,7 +263,7 @@ export function ObraDashboard({
     return centsByCategory;
   }, [settledEntries, obra.costCenters]);
 
-  const isAngloGold = /^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim());
+  const isAngloGold = obra.id === 'obra-17b2805f';
   // Reporting projection only. No artificial payment or manual ledger entry.
   const [fpg,setFpg]=useState<{obraId:string;entries:Lancamento[];failed?:boolean}>();
   const editingLedger=obraTab==='ledger';
@@ -272,11 +272,11 @@ export function ObraDashboard({
     if(!isAngloGold || editingLedger) return;
     (async()=>{
       const db=await planningClient();
-      const {data,error,count}=await db.from('obra_encargos_fpg')
-        .select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo',{count:'exact'})
+      const {data,error}=await db.from('obra_encargos_fpg')
+        .select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo')
         .eq('obra_id',obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30')
-        .or('ferias.not.is.null,decimo.not.is.null');
-      if(error||!data||!data.length||data.length!==count) throw new Error('FPG incompleta');
+        .order('competencia').order('funcionario');
+      if(error||!data||new Set(data.map(row=>row.competencia)).size!==13) throw new Error('FPG incompleta');
       const entries:Lancamento[]=[];
       data.forEach((row,i)=>{
         for(const kind of ['ferias','decimo'] as const){
@@ -289,6 +289,7 @@ export function ObraDashboard({
             description:kind==='ferias'?'Provisão de férias':'Provisão de 13º'});
         }
       });
+      if(new Set(entries.map(entry=>entry.date)).size!==13) throw new Error('FPG incompleta');
       if(active)setFpg({obraId:obra.id,entries});
     })().catch(()=>{if(active)setFpg({obraId:obra.id,entries:[],failed:true})});
     return ()=>{active=false};
@@ -304,6 +305,7 @@ export function ObraDashboard({
     if(e.id.endsWith(':ferias'))vacation+=cents;else bonus+=cents;
   }
   const provisionCost=(vacation+bonus)/100;
+  const awaitingResults=isAngloGold && !provisions.length;
   const managerial=dreMode==='manager' && provisions.length>0;
   const dreCash=dreMode!=='competencia'&&!managerial;
   const [payroll, setPayroll] = useState<{
@@ -707,12 +709,12 @@ export function ObraDashboard({
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
       {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
-      {isAngloGold && ['summary','dre'].includes(obraTab) && !provisions.length && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed?'Provisões indisponíveis. Totais incompletos.':'Carregando dados para o resultado gerencial…'}</p>}
+      {awaitingResults && ['summary','dre'].includes(obraTab) && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed||importedError?'Resultado indisponível. Confira a carga das 13 competências e dos pagamentos.':'Carregando pagamentos e provisões das 13 competências…'} <button className="underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></p>}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
-      {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{provisions.length>0&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
+      {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={cashflowBreakdown.receitaRecebida} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
-      {!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
+      {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
         const paid = measurements.filter(entry => entry.status === 'Pago');
         const open = measurements.filter(entry => entry.status === 'Pendente');
@@ -777,7 +779,7 @@ export function ObraDashboard({
           </div> : <p className="p-8 text-center text-slate-500">{measurements.length ? 'Nenhuma medição nesta situação.' : 'Nenhuma medição cadastrada.'}</p>}
         </section>;
       })()}
-      <div className={obraTab==='summary'?'space-y-6':'hidden'}>
+      <div className={obraTab==='summary'&&!awaitingResults?'space-y-6':'hidden'}>
       {provisions.length>0 && <section className="surface-card p-5 space-y-3">
         <h2 className="font-bold text-lg">Provisões da folha · FPG 25.09 a 26.09</h2>
         <div className="grid gap-3 sm:grid-cols-3">{[['Férias com 1/3',vacation/100],['13º salário',bonus/100],['Total provisionado',provisionCost]].map(([label,value])=><div key={label} className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{label}<strong className="block text-xl tabular-nums">{formatCurrency(Number(value))}</strong></div>)}</div>
@@ -882,7 +884,7 @@ export function ObraDashboard({
               )}
             </div>
             <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
-              {formatCurrency(displayedSpend)}
+              {formatCurrency(displayedSpend)}{provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Inclui {formatCurrency(provisionCost)} de férias e 13º</span>}
             </p>
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
@@ -962,7 +964,7 @@ export function ObraDashboard({
                   : 'text-slate-950'
               }`}
             >
-              {formatSignedCurrency(displayedResult)}
+              {formatSignedCurrency(displayedResult)}{provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Após dedução de {formatCurrency(provisionCost)} em provisões</span>}
             </p>
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
