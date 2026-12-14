@@ -780,11 +780,6 @@ export function ObraDashboard({
         </section>;
       })()}
       <div className={obraTab==='summary'&&!awaitingResults?'space-y-6':'hidden'}>
-      {provisions.length>0 && <section className="surface-card p-5 space-y-3">
-        <h2 className="font-bold text-lg">Provisões da folha · FPG 25.09 a 26.09</h2>
-        <div className="grid gap-3 sm:grid-cols-3">{[['Férias com 1/3',vacation/100],['13º salário',bonus/100],['Total provisionado',provisionCost]].map(([label,value])=><div key={label} className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{label}<strong className="block text-xl tabular-nums">{formatCurrency(Number(value))}</strong></div>)}</div>
-        <p className="text-sm">O lucro gerencial corresponde ao saldo de caixa de {formatSignedCurrency(displayedResult+provisionCost)} menos as provisões. O gasto por item já inclui esses valores.</p>
-      </section>}
       {/* Primary 4-Column Financial Matrix: 3 Pilares + Apuração da Obra */}
       <section aria-label="Resumo financeiro da obra" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
