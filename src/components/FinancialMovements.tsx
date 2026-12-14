@@ -461,8 +461,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  </div>
  {msg&&<p role="status" className="text-sm font-semibold">{msg}</p>}
  {plano==='inss'&&!nome&&!tipo&&!filtro&&<div className="rounded-lg bg-amber-50 p-3 text-sm">Total da linha TOTAL das folhas selecionadas <b>{formatCurrency(resumoMensal)}</b> • Diferença frente à soma individual <b>{formatCurrency(resumoMensal-total)}</b>. Ajustes da folha não foram rateados entre funcionários.</div>}
- {plano==='decimo'&&<p className="text-sm">Ajustes gerenciais de 8,33% sobre o salário-base integral para quem não consta na seção de 13º da FPG.</p>}
- <p className="text-xs text-slate-600">Linha na aba FPG indicada em Documento. Ajustes gerenciais sem linha de provisão na FPG aparecem com “—”.</p>
+ <p className="text-xs text-slate-600">{plano==='inss'?'Folha individual':plano==='decimo'?'Seção 4 • Provisão de 13º salário':'Seção 3 • Férias com 1/3 constitucional'} — a coluna Linha indica a posição na aba FPG de origem.</p>
  <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
  <thead className="sticky top-0 z-10 bg-slate-800 text-white"><tr>{[...headers,'Ações'].map((s,i)=><th key={s} className={[5,6,7].includes(i)?'p-3 text-right':'p-3'}>{s}</th>)}</tr></thead>
  <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}>
