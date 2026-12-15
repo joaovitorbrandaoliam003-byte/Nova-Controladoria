@@ -1,4 +1,4 @@
-import { LABOR_COST_CATEGORIES } from '../types/construction';
+import { compareBudgetNatures, LABOR_COST_CATEGORIES } from '../types/construction';
 import { obraFromCash, resolveImportedCostNature, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -1218,7 +1218,7 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
     return [name, ...values.map(v => (v / 100).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})),
       pct === null ? '—' : pct.toFixed(1).replace('.', ',') + '%', total ? '' : status, approval].map(normalizePdfText);
   }
-  const rows = Array.from(names).sort((a,b) => a.localeCompare(b,'pt-BR')).map(name => {
+  const rows = Array.from(names).sort(compareBudgetNatures).map(name => {
     const r = saved.get(name);
     const base = original.get(name) ?? 0;
     const initial = Math.round(Number(r?.original ?? base) * 100);
