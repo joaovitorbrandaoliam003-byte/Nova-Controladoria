@@ -14,6 +14,19 @@ export const CORE_COST_PILLARS = [
 
 export const LABOR_COST_CATEGORIES = ['Mão de Obra Direta', 'Mão de Obra Indireta'] as const;
 
+const budgetLaborOrder: readonly string[] = [...LABOR_COST_CATEGORIES, 'Mão de Obra Direta e Indireta'];
+const budgetCollator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+
+export function compareBudgetNatures(a: string, b: string): number {
+  const rank = (name: string) => {
+    const exact = budgetLaborOrder.indexOf(name.trim());
+    if (exact >= 0) return exact;
+    return /^m[ãa]o de obra\b/i.test(name.trim()) ? 3 : 4;
+  };
+  return rank(a) - rank(b) || budgetCollator.compare(a, b);
+}
+
+
 export const COST_CATEGORY_GROUPS = [
   {
     label: 'Mão de Obra & Encargos',
