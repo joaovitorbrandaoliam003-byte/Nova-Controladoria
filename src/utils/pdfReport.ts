@@ -1228,7 +1228,7 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
     const spent = (paid.get(name) ?? 0) + provision;
     const values = [initial, revised, current, provision, spent, current - spent];
     values.forEach((v,i) => totals[i] += v);
-    return cells(name === 'Mão de Obra Direta e Indireta' ? 'Sem divisão direta/indireta' : name, values, labels[r?.aprovacao ?? ''] ?? 'Não definido');
+    return cells(name === 'Mão de Obra Direta e Indireta' ? 'Mão de obra sem divisão' : name, values, labels[r?.aprovacao ?? ''] ?? 'Não definido');
   });
   return { rows, spentCents: totals[4], provisionCents: totals[3], total: cells('Total', totals, '', true) };
 }
@@ -1254,17 +1254,18 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     const paid = sum(false), other = sum(true), vacation = provision('ferias'), bonus = provision('decimo');
     return [paid - other, other, vacation, bonus, paid + vacation + bonus];
   });
-  const detailRows = rows.flatMap(row => {
-    const index = laborNames.indexOf(row[0]);
-    if (index < 0) return [row];
-    const detail = [row];
-    if (row[4] !== '0,00') detail.push(['Férias e 13º salário - ' + row[0], '', '', '', row[4], '', '', '', 'Já incluído no gasto', '']);
-    if (report.obra.id === 'obra-17b2805f') {
+  const laborRows = rows.filter(row => laborNames.includes(row[0]));
+  const detailRows = [
+    ...laborRows,
+    ...laborRows.filter(row => row[4] !== '0,00').map(row =>
+      ['Férias e 13º - ' + (row[0] === laborNames[0] ? 'MOD' : 'MOI'), '', '', '', row[4], '', '', '', 'Já incluído no gasto', '']),
+    ...(report.obra.id === 'obra-17b2805f' ? laborRows.map(row => {
+      const index = laborNames.indexOf(row[0]);
       const amount = (byNature[index][1]/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-      detail.push([index === 0 ? 'OUTROS PAGAMENTOS MOD' : 'OUTROS PAGAMENTOS MOI', '', '', '', '', amount, '', '', 'Já incluído no gasto', '']);
-    }
-    return detail;
-  });
+      return [index === 0 ? 'OUTROS PAGAMENTOS MOD' : 'OUTROS PAGAMENTOS MOI', '', '', '', '', amount, '', '', 'Já incluído no gasto', ''];
+    }) : []),
+    ...rows.filter(row => !laborNames.includes(row[0])),
+  ];
   doc.addPage('a4', 'landscape');
   autoTable(doc, {
     startY: 37, margin: { top:37, bottom:18, left:MARGIN_X, right:MARGIN_X },
@@ -1281,14 +1282,14 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
       doc.setFont('helvetica','normal').setFontSize(9);
       doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
       doc.text('As provisões de férias e 13º já estão no valor gasto. Saldo disponível = orçamento vigente menos gasto.', MARGIN_X, 27);
-      const labor = ['Mão de Obra Direta','Mão de Obra Indireta','Sem divisão direta/indireta'].flatMap(name => rows.filter(r => r[0] === name));
+      const labor = ['Mão de Obra Direta','Mão de Obra Indireta','Mão de obra sem divisão'].flatMap(name => rows.filter(r => r[0] === name));
       doc.setFont('helvetica','bold').setFontSize(8.5);
       doc.text(labor.map(r => r[0] + '   R$ ' + r[5]).join('      |      '), MARGIN_X, 33);
     },
     didParseCell: ({section,column,cell,row}) => {
       if ([0,8,9].includes(column.index)) cell.styles.halign = 'left';
       if (section !== 'body') return;
-      if (detailRows[row.index][0].startsWith('Férias e 13º salário - ') || detailRows[row.index][0].startsWith('OUTROS PAGAMENTOS MO')) {
+      if (detailRows[row.index][0].startsWith('Férias e 13º - ') || detailRows[row.index][0].startsWith('OUTROS PAGAMENTOS MO')) {
         cell.styles.fillColor = [235,244,255];
         cell.styles.textColor = [25,65,120];
         cell.styles.fontStyle = 'bold';
