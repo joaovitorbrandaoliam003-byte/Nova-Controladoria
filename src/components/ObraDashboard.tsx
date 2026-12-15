@@ -340,23 +340,20 @@ export function ObraDashboard({
 
   const payrollBreakdown = ['Mão de Obra Direta', 'Mão de Obra Indireta'].map(nature => {
     const total = payroll?.totals?.[nature] ?? 0;
-    const matched = importedRows.reduce((sum, row) => {
-      const category = row.item_orcamento || row.categoria_controladoria;
-      const reconciled = /^(Salário líquido|Rescisão líquida) — FPG \d{2}\.\d{2} — conciliado com folha$/.test(row.descricao_controladoria ?? '');
-      return category === nature && reconciled ? sum + Math.round(Number(row.debito) * 100) : sum;
-    }, 0);
-    const paid = paidByCategory?.get(nature) ?? 0;
-    const payrollSettledFromSheet = (settledEntries ?? []).reduce((sum, entry) => {
-      const isPayroll = entry.type === 'custo_realizado' && entry.status === 'Pago'
-        && entry.costCategory === nature && entry.description.startsWith('Baixa gerencial pela planilha — FPG ');
-      return isPayroll ? sum + Math.round(entry.amount * 100) : sum;
-    }, 0);
+    const reconciledIds = new Set(importedRows.filter(row =>
+      /^(Salário líquido|Rescisão líquida) — FPG \d{2}\.\d{2} — conciliado com folha$/.test(row.descricao_controladoria ?? '')
+    ).map(row => 'imported-cash:' + row.id + ':debito'));
+    const otherEntries = (settledEntries ?? []).filter(e => e.type === 'custo_realizado'
+      && e.costCategory?.trim() === nature && !reconciledIds.has(e.id)
+      && !e.description?.startsWith('Baixa gerencial pela planilha — FPG '))
+      .sort((a,b) => a.date.localeCompare(b.date));
+    const other = otherEntries.reduce((sum,e) => sum + Math.round(e.amount * 100),0);
     const pending = obra.lancamentos.reduce((sum, entry) => {
       const isPendingPayroll = entry.type === 'custo_realizado' && entry.status === 'Pendente'
         && entry.costCategory === nature && /^FPG \d{2}\.\d{2}$/.test(entry.documentNumber ?? '');
       return isPendingPayroll ? sum + Math.round(entry.amount * 100) : sum;
     }, 0);
-    return { nature, total, pending, other: paid - matched - payrollSettledFromSheet };
+    return { nature, total, pending, other, otherEntries };
   });
 
   const transportBreakdown = useMemo(() => {
