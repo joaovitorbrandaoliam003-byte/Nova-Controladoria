@@ -1235,11 +1235,15 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
 
 function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
   const { rows, total } = budgetRows(report, revisions, accruals);
+  const detailRows = rows.flatMap(row => {
+    if (!['Mão de Obra Direta','Mão de Obra Indireta'].includes(row[0]) || row[4] === '0,00') return [row];
+    return [row, ['Férias e 13º salário - ' + row[0], '', '', '', row[4], '', '', '', 'Já incluído no gasto', '']];
+  });
   doc.addPage('a4', 'landscape');
   autoTable(doc, {
     startY: 37, margin: { top:37, bottom:18, left:MARGIN_X, right:MARGIN_X },
     head: [['Natureza','Original','Revisado','Vigente','Provisões','Valor gasto','Saldo disponível','Consumo','Situação orçamentária','Aprovação']],
-    body: rows, foot: [total], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
+    body: detailRows, foot: [total], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
     theme:'striped',
     styles:{ font:'helvetica', fontSize:7.6, cellPadding:1.6, halign:'right', overflow:'linebreak' },
     headStyles:{ fillColor:PALETTE.navy, fontSize:7.2, valign:'middle' },
@@ -1257,8 +1261,15 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     },
     didParseCell: ({section,column,cell,row}) => {
       if ([0,8,9].includes(column.index)) cell.styles.halign = 'left';
-      if (section !== 'body' || ![6,8].includes(column.index)) return;
-      const status = rows[row.index][8];
+      if (section !== 'body') return;
+      if (detailRows[row.index][0].startsWith('Férias e 13º salário - ')) {
+        cell.styles.fillColor = [235,244,255];
+        cell.styles.textColor = [25,65,120];
+        cell.styles.fontStyle = 'bold';
+        return;
+      }
+      if (![6,8].includes(column.index)) return;
+      const status = detailRows[row.index][8];
       if (status === 'Gasto sem orçamento' || status === 'Acima do orçamento') cell.styles.textColor = [170,30,55];
       if (status === 'Atenção' || status === 'Limite atingido') cell.styles.textColor = [145,85,0];
     },
