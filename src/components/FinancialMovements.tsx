@@ -128,7 +128,17 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const competencias=active.filter(r=>r.fpgTipo);
  const somaFpg=competencias.reduce((s,r)=>s+Math.round((r.fpgValor??0)*100),0)/100;const t=totals(active.map(display));
  const estornos=active.reduce((sum,r)=>sum+(isReturn(r,obraId)?Math.round(-Number(r.debito)*100):0),0);
- const perPage=pageSize==='all'?Math.max(1,active.length):Number(pageSize);const tableRows=active.slice(page*perPage,(page+1)*perPage);useEffect(()=>setPage(0),[preview,modo,search,valueFilter,from,to,kind,plan,budgetFilter,rows,natureFilter,pageSize,obra.lancamentos]);
+ const [nameOrder,setNameOrder]=useState('');
+ const orderedRows=!preview && nameOrder ? [...active] : active;
+ if(!preview && nameOrder){
+   const collator=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true});
+   orderedRows.sort((a,b)=>{
+     const left=(a.contraparte??'').trim(), right=(b.contraparte??'').trim();
+     if(!left||!right)return Number(!left)-Number(!right);
+     return (nameOrder==='az'?1:-1)*collator.compare(left,right);
+   });
+ }
+ const perPage=pageSize==='all'?Math.max(1,active.length):Number(pageSize);const tableRows=orderedRows.slice(page*perPage,(page+1)*perPage);useEffect(()=>setPage(0),[preview,modo,search,valueFilter,from,to,kind,plan,budgetFilter,rows,natureFilter,pageSize,obra.lancamentos]);
  const editor = useRef<HTMLDialogElement>(null);
  const editingRow = rows.find(row => (row as FinancialRow & {id?: string}).id === editing?.id);
  const editingOpen = Boolean(editing && editingRow);
@@ -242,6 +252,14 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
           <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
           <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
         </summary>
+   {!preview && <label className="flex flex-wrap items-center gap-2 px-4 pb-3 text-sm font-medium text-slate-700">
+     Ordenar por
+     <select className={button} value={nameOrder} onChange={e=>{setNameOrder(e.target.value);setPage(0)}}>
+       <option value="">Ordem original</option>
+       <option value="az">Contraparte de A a Z</option>
+       <option value="za">Contraparte de Z a A</option>
+     </select>
+   </label>}
    <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabela de movimentações financeiras" tabIndex={0}>
      <table className="w-full min-w-[1900px] table-fixed border-separate border-spacing-0 text-sm">
        <colgroup>
