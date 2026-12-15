@@ -1228,16 +1228,16 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
     const spent = (paid.get(name) ?? 0) + provision;
     const values = [initial, revised, current, provision, spent, current - spent];
     values.forEach((v,i) => totals[i] += v);
-    return cells(name, values, labels[r?.aprovacao ?? ''] ?? 'Não definido');
+    return cells(name === 'Mão de Obra Direta e Indireta' ? 'Sem divisão direta/indireta' : name, values, labels[r?.aprovacao ?? ''] ?? 'Não definido');
   });
-  return { rows, total: cells('Total', totals, '', true) };
+  return { rows, spentCents: totals[4], provisionCents: totals[3], total: cells('Total', totals, '', true) };
 }
 
 function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
   const { rows, total } = budgetRows(report, revisions, accruals);
   doc.addPage('a4', 'landscape');
   autoTable(doc, {
-    startY: 34, margin: { top:34, bottom:18, left:MARGIN_X, right:MARGIN_X },
+    startY: 37, margin: { top:37, bottom:18, left:MARGIN_X, right:MARGIN_X },
     head: [['Natureza','Original','Revisado','Vigente','Provisões','Valor gasto','Saldo disponível','Consumo','Situação orçamentária','Aprovação']],
     body: rows, foot: [total], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
     theme:'striped',
@@ -1250,7 +1250,10 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
       doc.text('Controle orçamentário por natureza', MARGIN_X, 14);
       doc.setFont('helvetica','normal').setFontSize(9);
       doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
-      doc.text('Gasto = pagamentos do período + provisões de férias e 13º por competência. Saldo = orçamento vigente da obra menos gasto.', MARGIN_X, 28);
+      doc.text('As provisões de férias e 13º já estão no valor gasto. Saldo disponível = orçamento vigente menos gasto.', MARGIN_X, 27);
+      const labor = ['Mão de Obra Direta','Mão de Obra Indireta','Sem divisão direta/indireta'].flatMap(name => rows.filter(r => r[0] === name));
+      doc.setFont('helvetica','bold').setFontSize(8.5);
+      doc.text(labor.map(r => r[0] + '   R$ ' + r[5]).join('      |      '), MARGIN_X, 33);
     },
     didParseCell: ({section,column,cell,row}) => {
       if ([0,8,9].includes(column.index)) cell.styles.halign = 'left';
@@ -1264,7 +1267,11 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
 
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = []) {
   const { obra, budget, paid, received, measurements, period } = report;
-  const profit = (Math.round(received * 100) - Math.round(paid * 100)) / 100;
+  const { spentCents, provisionCents } = budgetRows(report, revisions, accruals);
+  if (spentCents !== Math.round(paid * 100) + provisionCents) {
+    throw new Error('O total por natureza diverge dos pagamentos e provisões. Confira os lançamentos antes de exportar.');
+  }
+  const profit = (Math.round(received * 100) - spentCents) / 100;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) as JsPdfWithAutoTable;
   const header = (title: string) => drawExecutiveHeaderBanner(doc, {
     eyebrow: `Controladoria Projetele · ${title}`,
@@ -1293,16 +1300,16 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   y = drawKpiGrid(doc, y, [
     { label: 'Valor Global do Contrato', value: formatCurrency(obra.contractValue), detail: 'Valor contratado', tone: 'blue' },
     { label: 'Valor Previsto', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
-    { label: 'Valor Gasto', value: formatCurrency(paid), detail: 'Pagamentos no período', tone: 'neutral' },
+    { label: 'Valor gasto com provisões', value: formatCurrency(spentCents / 100), detail: 'Pago ' + formatCurrency(paid) + ' + provisões ' + formatCurrency(provisionCents / 100), tone: 'neutral' },
     { label: 'Valor Medido', value: measurements.some(row => row.measured !== null) ? formatCurrency(measured) : '—', detail: 'Medições com valor cadastrado', tone: 'neutral' },
     { label: 'Valor Recebido', value: formatCurrency(received), detail: 'Recebimentos no período', tone: 'neutral' },
-    { label: 'Lucro em caixa', value: formatSignedCurrency(profit), detail: 'Recebido menos pago', tone: profit < 0 ? 'rose' : 'emerald' },
+    { label: 'Lucro gerencial', value: formatSignedCurrency(profit), detail: 'Saldo de caixa antes das provisões ' + formatCurrency(received - paid), tone: profit < 0 ? 'rose' : 'emerald' },
   ]);
 
   y = ensureSpace(doc, y + 6, 36);
-  y = drawSectionHeading(doc, y, 'Medições e recebimentos', 'Data = baixa do Sienge ou data do registro manual.');
+  y = drawSectionHeading(doc, y, 'Medições e recebimentos', 'Diferença = medido menos recebido. Pode incluir retenções e valores em aberto.');
   const orderedMeasurements = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
-  table(y, ['NF / medição', 'Data', 'Valor medido', 'Valor recebido', 'A conciliar', 'Status'], orderedMeasurements.length
+  table(y, ['NF / medição', 'Data', 'Valor medido', 'Valor recebido', 'Diferença', 'Status'], orderedMeasurements.length
     ? orderedMeasurements.map(row => [
       row.document || row.description,
       formatDateBR(row.date),
