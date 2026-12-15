@@ -1,3 +1,4 @@
+import { LABOR_COST_CATEGORIES } from '../types/construction';
 import { obraFromCash, resolveImportedCostNature, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -1058,6 +1059,7 @@ function applyPageFooters(doc: jsPDF, leftLabel: string): void {
   const totalPages = doc.getNumberOfPages();
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
+    const PAGE_W = doc.internal.pageSize.getWidth(), PAGE_H = doc.internal.pageSize.getHeight();
     doc.setDrawColor(...PALETTE.slate200);
     doc.setLineWidth(0.25);
     doc.line(MARGIN_X, PAGE_H - 12, PAGE_W - MARGIN_X, PAGE_H - 12);
@@ -1166,7 +1168,9 @@ export function prepareObraReport(
   const cashTotal = (type: 'receita' | 'custo_realizado') => cashObra.lancamentos.reduce((sum, entry) =>
     sum + (entry.type === type ? Math.round(entry.amount * 100) : 0), 0) / 100;
   return {
-    obra, categories, measurements, settledIds,
+    obra, categories, measurements, settledIds, range,
+    baseBudget: computeCategoryBreakdown([{ ...obra, approvedBudget: undefined }], customCategories).filter(r => r.previsto || r.realizado),
+    periodCosts: cashObra.lancamentos.filter(e => e.type === 'custo_realizado'),
     received: cashTotal('receita'),
     budget: totals.totalPrevisto,
     paid: cashTotal('custo_realizado'),
@@ -1184,8 +1188,82 @@ function measurementBalance(row: ObraReport['measurements'][number]): number | n
   return row.measured === null ? null : Math.max(0, Math.round((row.measured - row.received) * 100) / 100);
 }
 
-export function buildExecutiveObraPdf(report: ObraReport) {
-  const { obra, budget, paid, received, categories, measurements, period } = report;
+type BudgetRevision = { natureza: string; original: number; revisado: number; aprovacao?: string };
+type BudgetAccrual = { competencia: string; natureza: string; ferias: number; decimo: number; item_ferias?: string; item_decimo?: string };
+
+function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
+  const original = new Map<string, number>(report.baseBudget.map(r => [r.category, r.previsto]));
+  const saved = new Map(revisions.map(r => [r.natureza, r]));
+  const paid = new Map<string, number>(), reserved = new Map<string, number>();
+  for (const e of report.periodCosts) {
+    const name = e.costCategory?.trim() || report.obra.costCenters.find(c => c.id === e.costCenterId)?.category?.trim() || 'Geral';
+    paid.set(name, (paid.get(name) ?? 0) + Math.round(e.amount * 100));
+  }
+  for (const r of accruals) {
+    if ((report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) continue;
+    for (const key of ['ferias', 'decimo'] as const) {
+      const name = (key === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
+      const cents = Math.round(Number(r[key] || 0) * 100);
+      if (cents) reserved.set(name, (reserved.get(name) ?? 0) + cents);
+    }
+  }
+  const labels: Record<string,string> = { aprovado:'Aprovado', reprovado:'Reprovado', pendente:'Pendente' };
+  const names = new Set<string>([...original.keys(), ...saved.keys(), ...Object.keys(report.obra.approvedBudget ?? {}), ...paid.keys(), ...reserved.keys(), ...LABOR_COST_CATEGORIES]);
+  const totals = [0,0,0,0,0,0];
+  function cells(name: string, values: number[], approval: string, total = false) {
+    const [, , current, , spent, balance] = values;
+    const pct = current > 0 ? spent * 100 / current : null;
+    const status = !current && spent > 0 ? 'Gasto sem orçamento' : balance < 0 ? 'Acima do orçamento'
+      : pct === null ? 'Sem orçamento' : pct >= 100 ? 'Limite atingido' : pct >= 80 ? 'Atenção' : 'Dentro do orçamento';
+    return [name, ...values.map(v => (v / 100).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})),
+      pct === null ? '—' : pct.toFixed(1).replace('.', ',') + '%', total ? '' : status, approval].map(normalizePdfText);
+  }
+  const rows = Array.from(names).sort((a,b) => a.localeCompare(b,'pt-BR')).map(name => {
+    const r = saved.get(name);
+    const base = original.get(name) ?? 0;
+    const initial = Math.round(Number(r?.original ?? base) * 100);
+    const revised = Math.round(Number(r?.revisado ?? base) * 100);
+    const current = Math.round(Number(report.obra.approvedBudget?.[name] ?? base) * 100);
+    const provision = reserved.get(name) ?? 0;
+    const spent = (paid.get(name) ?? 0) + provision;
+    const values = [initial, revised, current, provision, spent, current - spent];
+    values.forEach((v,i) => totals[i] += v);
+    return cells(name, values, labels[r?.aprovacao ?? ''] ?? 'Não definido');
+  });
+  return { rows, total: cells('Total', totals, '', true) };
+}
+
+function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
+  const { rows, total } = budgetRows(report, revisions, accruals);
+  doc.addPage('a4', 'landscape');
+  autoTable(doc, {
+    startY: 34, margin: { top:34, bottom:18, left:MARGIN_X, right:MARGIN_X },
+    head: [['Natureza','Original','Revisado','Vigente','Provisões','Valor gasto','Saldo disponível','Consumo','Situação orçamentária','Aprovação']],
+    body: rows, foot: [total], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
+    theme:'striped',
+    styles:{ font:'helvetica', fontSize:7.6, cellPadding:1.6, halign:'right', overflow:'linebreak' },
+    headStyles:{ fillColor:PALETTE.navy, fontSize:7.2, valign:'middle' },
+    footStyles:{ fillColor:PALETTE.navy, textColor:255, fontStyle:'bold' },
+    columnStyles:{ 0:{cellWidth:43,halign:'left'}, 7:{cellWidth:18}, 8:{cellWidth:30,halign:'left'}, 9:{cellWidth:25,halign:'left'} },
+    willDrawPage: () => {
+      doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
+      doc.text('Controle orçamentário por natureza', MARGIN_X, 14);
+      doc.setFont('helvetica','normal').setFontSize(9);
+      doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
+      doc.text('Gasto = pagamentos do período + provisões de férias e 13º por competência. Saldo = orçamento vigente da obra menos gasto.', MARGIN_X, 28);
+    },
+    didParseCell: ({section,column,cell,row}) => {
+      if ([0,8,9].includes(column.index)) cell.styles.halign = 'left';
+      if (section !== 'body' || ![6,8].includes(column.index)) return;
+      const status = rows[row.index][8];
+      if (status === 'Gasto sem orçamento' || status === 'Acima do orçamento') cell.styles.textColor = [170,30,55];
+      if (status === 'Atenção' || status === 'Limite atingido') cell.styles.textColor = [145,85,0];
+    },
+  });
+}
+
+export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = []) {
+  const { obra, budget, paid, received, measurements, period } = report;
   const profit = (Math.round(received * 100) - Math.round(paid * 100)) / 100;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) as JsPdfWithAutoTable;
   const header = (title: string) => drawExecutiveHeaderBanner(doc, {
@@ -1221,18 +1299,7 @@ export function buildExecutiveObraPdf(report: ObraReport) {
     { label: 'Lucro em caixa', value: formatSignedCurrency(profit), detail: 'Recebido menos pago', tone: profit < 0 ? 'rose' : 'emerald' },
   ]);
 
-  y = drawSectionHeading(doc, y + 6, 'Controle orçamentário por natureza', 'Diferença = valor previsto menos valor pago no período.');
-  const orderedCategories = [...categories].sort((a, b) => a.category.localeCompare(b.category, 'pt-BR'));
-  y = table(y, ['Natureza', 'Valor previsto', 'Valor gasto', 'Diferença', '% usado'], orderedCategories.length
-    ? orderedCategories.map(row => [
-      row.category + (row.previsto === 0 && row.realizado > 0 ? ' (sem orçamento)' : row.realizado > row.previsto ? ' (acima do previsto)' : ''),
-      formatCurrency(row.previsto), formatCurrency(row.realizado),
-      formatSignedCurrency(row.previsto - row.realizado),
-      row.previsto > 0 ? formatPercent(row.realizado / row.previsto * 100) : '—',
-    ])
-    : [['Sem valores no período', '—', '—', '—', '—']], 57);
-
-  y = ensureSpace(doc, y, 36);
+  y = ensureSpace(doc, y + 6, 36);
   y = drawSectionHeading(doc, y, 'Medições e recebimentos', 'Data = baixa do Sienge ou data do registro manual.');
   const orderedMeasurements = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
   table(y, ['NF / medição', 'Data', 'Valor medido', 'Valor recebido', 'A conciliar', 'Status'], orderedMeasurements.length
@@ -1245,6 +1312,7 @@ export function buildExecutiveObraPdf(report: ObraReport) {
       row.status === 'Prevista' ? 'Lançada' : row.status,
     ])
     : [['Sem medições no período', '—', '—', '—', '—', '—']], 36);
+  drawBudgetControl(doc, report, revisions, accruals);
   applyPageFooters(doc, `Controladoria Projetele · ${obra.code}`);
   return doc;
 }
@@ -1252,7 +1320,19 @@ export function buildExecutiveObraPdf(report: ObraReport) {
 export async function createObraReportPdf(params: ObraReportOptions) {
   const report = await loadObraReport(params);
   const filename = sanitizePdfFilename(`${report.obra.code}-relatorio-executivo`);
-  return { filename, blob: buildExecutiveObraPdf(report).output('blob') };
+  const db = await planningClient();
+  const revisions = await db.from('obra_controle_orcamentario').select('*').eq('obra_id', report.obra.id);
+  if (revisions.error) throw new Error('Não foi possível consultar as revisões do orçamento. ' + revisions.error.message);
+  let accruals: BudgetAccrual[] = [];
+  if (report.obra.id === 'obra-17b2805f') {
+    const result = await db.from('obra_encargos_fpg')
+      .select('competencia,natureza,ferias,decimo,item_ferias,item_decimo')
+      .eq('obra_id', report.obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30');
+    if (result.error || !result.data || new Set(result.data.map(r => r.competencia)).size !== 13)
+      throw new Error('Provisões incompletas. Verifique as 13 competências da folha antes de exportar.');
+    accruals = result.data;
+  }
+  return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals).output('blob') };
 }
 
 export async function buildObraReportWorkbook(report: ObraReport) {
