@@ -1263,6 +1263,41 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
       if (status === 'Atenção' || status === 'Limite atingido') cell.styles.textColor = [145,85,0];
     },
   });
+  if (report.obra.id !== 'obra-17b2805f') return;
+  const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
+  const byNature = laborNames.map(name => {
+    const costs = report.periodCosts.filter(e => e.costCategory?.trim() === name);
+    const sum = (onlyOther: boolean) => costs.reduce((s,e) => {
+      if (onlyOther) {
+        const source = report.imported.find(r => e.id === 'imported-cash:' + r.id + ':debito');
+        if (source ? /^(Salário líquido|Rescisão líquida) — FPG [0-9]{2}[.][0-9]{2} — conciliado com folha$/.test(source.descricao_controladoria ?? '')
+          : e.description?.startsWith('Baixa gerencial pela planilha — FPG ')) return s;
+      }
+      return s + Math.round(e.amount * 100);
+    },0);
+    const provision = (key:'ferias'|'decimo') => accruals.reduce((s,r) => {
+      const item = (key === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
+      if (item !== name || (report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) return s;
+      return s + Math.round(Number(r[key] || 0) * 100);
+    },0);
+    const paid = sum(false), other = sum(true), vacation = provision('ferias'), bonus = provision('decimo');
+    return [paid - other, other, vacation, bonus, paid + vacation + bonus];
+  });
+  const laborTop = getFinalY(doc, 37) + 11;
+  const top = laborTop > 139 ? (doc.addPage('a4','landscape'), 20) : laborTop;
+  doc.setFont('helvetica','bold').setFontSize(12).setTextColor(...PALETTE.navy);
+  doc.text('Composição da mão de obra', MARGIN_X, top);
+  doc.setFont('helvetica','normal').setFontSize(8.5);
+  doc.text('Valores já incluídos no controle por natureza. Demais baixas são pagamentos sem vínculo com a folha líquida. A categoria sem divisão fica separada.', MARGIN_X, top+6);
+  const moneyRow = (items:number[]) => items.map(v => normalizePdfText(formatCurrency(v / 100)));
+  autoTable(doc, {
+    startY:top+10, margin:{left:MARGIN_X,right:MARGIN_X,bottom:18},
+    head:[['Natureza','Folha líquida baixada','Demais baixas','Provisão de férias','Provisão de 13º','Valor gasto']],
+    body:byNature.map((items,i) => [laborNames[i],...moneyRow(items)]),
+    foot:[['Total direto e indireto',...moneyRow(byNature[0].map((v,i) => v+byNature[1][i]))]],
+    styles:{fontSize:8.5,halign:'right',cellPadding:2},columnStyles:{0:{halign:'left'}},
+    headStyles:{fillColor:PALETTE.navy},footStyles:{fillColor:PALETTE.navy}
+  });
 }
 
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = []) {
