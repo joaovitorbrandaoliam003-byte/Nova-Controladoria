@@ -1235,9 +1235,35 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
 
 function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
   const { rows, total } = budgetRows(report, revisions, accruals);
+  const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
+  const byNature = laborNames.map(name => {
+    const costs = report.periodCosts.filter(e => e.costCategory?.trim() === name);
+    const sum = (onlyOther: boolean) => costs.reduce((s,e) => {
+      if (onlyOther) {
+        const source = report.imported.find(r => e.id === 'imported-cash:' + r.id + ':debito');
+        if (source ? /^(Salário líquido|Rescisão líquida) — FPG [0-9]{2}[.][0-9]{2} — conciliado com folha$/.test(source.descricao_controladoria ?? '')
+          : e.description?.startsWith('Baixa gerencial pela planilha — FPG ')) return s;
+      }
+      return s + Math.round(e.amount * 100);
+    },0);
+    const provision = (key:'ferias'|'decimo') => accruals.reduce((s,r) => {
+      const item = (key === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
+      if (item !== name || (report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) return s;
+      return s + Math.round(Number(r[key] || 0) * 100);
+    },0);
+    const paid = sum(false), other = sum(true), vacation = provision('ferias'), bonus = provision('decimo');
+    return [paid - other, other, vacation, bonus, paid + vacation + bonus];
+  });
   const detailRows = rows.flatMap(row => {
-    if (!['Mão de Obra Direta','Mão de Obra Indireta'].includes(row[0]) || row[4] === '0,00') return [row];
-    return [row, ['Férias e 13º salário - ' + row[0], '', '', '', row[4], '', '', '', 'Já incluído no gasto', '']];
+    const index = laborNames.indexOf(row[0]);
+    if (index < 0) return [row];
+    const detail = [row];
+    if (row[4] !== '0,00') detail.push(['Férias e 13º salário - ' + row[0], '', '', '', row[4], '', '', '', 'Já incluído no gasto', '']);
+    if (report.obra.id === 'obra-17b2805f') {
+      const amount = (byNature[index][1]/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+      detail.push([index === 0 ? 'OUTROS PAGAMENTOS MOD' : 'OUTROS PAGAMENTOS MOI', '', '', '', '', amount, '', '', 'Já incluído no gasto', '']);
+    }
+    return detail;
   });
   doc.addPage('a4', 'landscape');
   autoTable(doc, {
@@ -1262,7 +1288,7 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     didParseCell: ({section,column,cell,row}) => {
       if ([0,8,9].includes(column.index)) cell.styles.halign = 'left';
       if (section !== 'body') return;
-      if (detailRows[row.index][0].startsWith('Férias e 13º salário - ')) {
+      if (detailRows[row.index][0].startsWith('Férias e 13º salário - ') || detailRows[row.index][0].startsWith('OUTROS PAGAMENTOS MO')) {
         cell.styles.fillColor = [235,244,255];
         cell.styles.textColor = [25,65,120];
         cell.styles.fontStyle = 'bold';
@@ -1275,35 +1301,16 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     },
   });
   if (report.obra.id !== 'obra-17b2805f') return;
-  const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
-  const byNature = laborNames.map(name => {
-    const costs = report.periodCosts.filter(e => e.costCategory?.trim() === name);
-    const sum = (onlyOther: boolean) => costs.reduce((s,e) => {
-      if (onlyOther) {
-        const source = report.imported.find(r => e.id === 'imported-cash:' + r.id + ':debito');
-        if (source ? /^(Salário líquido|Rescisão líquida) — FPG [0-9]{2}[.][0-9]{2} — conciliado com folha$/.test(source.descricao_controladoria ?? '')
-          : e.description?.startsWith('Baixa gerencial pela planilha — FPG ')) return s;
-      }
-      return s + Math.round(e.amount * 100);
-    },0);
-    const provision = (key:'ferias'|'decimo') => accruals.reduce((s,r) => {
-      const item = (key === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
-      if (item !== name || (report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) return s;
-      return s + Math.round(Number(r[key] || 0) * 100);
-    },0);
-    const paid = sum(false), other = sum(true), vacation = provision('ferias'), bonus = provision('decimo');
-    return [paid - other, other, vacation, bonus, paid + vacation + bonus];
-  });
   const laborTop = getFinalY(doc, 37) + 11;
   const top = laborTop > 139 ? (doc.addPage('a4','landscape'), 20) : laborTop;
   doc.setFont('helvetica','bold').setFontSize(12).setTextColor(...PALETTE.navy);
   doc.text('Composição da mão de obra', MARGIN_X, top);
   doc.setFont('helvetica','normal').setFontSize(8.5);
-  doc.text('Valores já incluídos no controle por natureza. Demais baixas são pagamentos sem vínculo com a folha líquida. A categoria sem divisão fica separada.', MARGIN_X, top+6);
+  doc.text('Valores já incluídos no controle por natureza. MOD = mão de obra direta. MOI = mão de obra indireta.', MARGIN_X, top+6);
   const moneyRow = (items:number[]) => items.map(v => normalizePdfText(formatCurrency(v / 100)));
   autoTable(doc, {
     startY:top+10, margin:{left:MARGIN_X,right:MARGIN_X,bottom:18},
-    head:[['Natureza','Folha líquida baixada','Demais baixas','Provisão de férias','Provisão de 13º','Valor gasto']],
+    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias','Provisão de 13º','Valor gasto']],
     body:byNature.map((items,i) => [laborNames[i],...moneyRow(items)]),
     foot:[['Total direto e indireto',...moneyRow(byNature[0].map((v,i) => v+byNature[1][i]))]],
     styles:{fontSize:8.5,halign:'right',cellPadding:2},columnStyles:{0:{halign:'left'}},
