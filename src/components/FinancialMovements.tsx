@@ -395,7 +395,10 @@ function parcelaFpg(r:EncargoFPG,k:FpgKey){
  const linked=Math.round(Number(k==='ferias'?r.vinc_ferias:k==='decimo'?r.vinc_decimo:0)*100);
  const saldo=(original-linked)/100;
  // A confirmação sem novo débito preserva o custo até a conciliação bancária.
- if(k!=='inss' && r.quitacao_confirmada_em && !r.baixa) return {saldo,status:'Baixa confirmada pelo responsável • sem novo débito'};
+ if(k!=='inss' && r.quitacao_confirmada_em && saldo>0) {
+   const detalhe=linked>0 ? ' • '+r.origem+' '+r.documento+' '+formatCurrency(linked/100)+' • restante confirmado '+formatCurrency(saldo) : ' pelo responsável';
+   return {saldo,status:'Baixa confirmada'+detalhe+' • sem novo débito'};
+ }
  const status=linked>0 ? (saldo>0?'Parcial':'Vinculada')+' • '+r.origem+' '+r.documento+' • '+formatCurrency(linked/100)+' de '+formatCurrency(original/100)
    : r.mes && r.liquido!=null && Number(r.liquido)===0 ? 'Rescisão com líquido zero • conferir provisão'
    : r.mes ? 'Saldo sem cobertura rescisória' : 'Provisão em aberto';
@@ -465,10 +468,12 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const linhas=list.map(r=>({r,k:plano,valor:parcelaFpg(r,plano).saldo}));
  const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
  const total=totalProvisao();
+ const aberto=linhas.reduce((sum,{r,valor})=>sum+(r.quitacao_confirmada_em?0:Math.max(0,Math.round(valor*100))),0)/100;
  const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
  const resumoMensal=Array.from(porMes.values()).reduce((s,v)=>s+Math.round(v*100),0)/100;
  const resumo=[
-   [plano==='inss'?'INSS individual':plano==='ferias'?'Saldo de férias':'Saldo de 13º salário',formatCurrency(total)],
+   [plano==='inss'?'INSS individual':plano==='ferias'?'Custo de férias fora das rescisões':'Custo de 13º fora das rescisões',formatCurrency(total)],
+   ...(plano==='inss'?[]:[['Saldo a pagar',formatCurrency(aberto)] as const]),
    ['Mão de Obra Direta',formatCurrency(totalProvisao('Mão de Obra Direta'))],
    ['Mão de Obra Indireta',formatCurrency(totalProvisao('Mão de Obra Indireta'))],
    ['Funcionários distintos',new Set(linhas.map(({r})=>norm(r.funcionario.trim().replace(/^João Batista dos Santos — Topógrafo$/, "João Batista dos Santos")))).size],
