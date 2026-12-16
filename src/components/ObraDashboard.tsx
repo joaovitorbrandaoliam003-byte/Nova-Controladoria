@@ -272,15 +272,16 @@ export function ObraDashboard({
     if(!isAngloGold || editingLedger) return;
     (async()=>{
       const db=await planningClient();
-      const {data,error}=await db.from('obra_encargos_fpg')
-        .select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo')
+      const {data,error}=await db.from('obra_provisoes_conciliadas')
+        .select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo')
         .eq('obra_id',obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30')
         .order('competencia').order('funcionario');
       if(error||!data||new Set(data.map(row=>row.competencia)).size!==13) throw new Error('FPG incompleta');
       const entries:Lancamento[]=[];
       data.forEach((row,i)=>{
         for(const kind of ['ferias','decimo'] as const){
-          const cents=Math.round(Number(row[kind])*100);
+          const linked = row.baixa && (!dateRange.to || row.baixa <= dateRange.to) ? Number(kind==='ferias'?row.vinc_ferias:row.vinc_decimo) : 0;
+          const cents=Math.round(Number(row[kind])*100)-Math.round(linked*100);
           if(!cents)continue;
           const category=(kind==='ferias'?row.item_ferias:row.item_decimo)||row.natureza;
           entries.push({id:'provision-fpg:'+i+':'+kind,costCenterId:null,costCategory:category,
@@ -289,11 +290,11 @@ export function ObraDashboard({
             description:kind==='ferias'?'Provisão de férias':'Provisão de 13º'});
         }
       });
-      if(new Set(entries.map(entry=>entry.date)).size!==13) throw new Error('FPG incompleta');
+      
       if(active)setFpg({obraId:obra.id,entries});
     })().catch(()=>{if(active)setFpg({obraId:obra.id,entries:[],failed:true})});
     return ()=>{active=false};
-  },[obra.id,isAngloGold,importedVersion,editingLedger]);
+  },[obra.id,isAngloGold,importedVersion,editingLedger,dateRange.to]);
   const provisions=isAngloGold && fpg?.obraId===obra.id && settledEntries ? fpg.entries : [];
   const provisionItems=new Map<string,number>();
   const managerialBudget=paidByCategory && new Map(paidByCategory);
