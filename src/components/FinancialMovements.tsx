@@ -21,7 +21,18 @@ function isReturn(row: FinancialRow, obraId: string) {
 }
 type FpgKey='ferias'|'decimo'|'inss';
 type ConsultaRow=MovementRow & {fpgValor?:number;fpgTipo?:FpgKey};
-const planosFpg={ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%',inss:'INSS patronal — folha individual'};
+const planosFpg={ferias:'Férias',decimo:'13º salário',inss:'INSS'};
+function descricaoCurta(r:ConsultaRow){
+ const d=(r.descricao_controladoria||'').trim();
+ const p=(r.plano_financeiro||'').trim();
+ if(r.fpgTipo)return planosFpg[r.fpgTipo];
+ if(/^Rescisão líquida/i.test(d)||p==='Rescisões')return 'Rescisão';
+ if(/^Baixa gerencial pela planilha.*FPG|^Salário líquido.*FPG/i.test(d)||p==='Salários e Ordenados')return 'Salário';
+ if(/^Multa.*40%/i.test(d))return 'Multa de 40%';
+ if(p==='Encargos Sociais FGTS')return /^FGTS rescisório/i.test(d)?'FGTS rescisório':'FGTS';
+ if(p==='Férias'||p==='13º salário')return p;
+ return d&&d!==r.contraparte?d:p||'—';
+}
 function asMovement(row: FinancialRow, obraId: string) {
   return isReturn(row, obraId)
     ? {...row, credito: -Number(row.debito), debito: 0, status: 'Estorno de almoxarifado',
@@ -122,7 +133,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    && !/^Salário líquido — FPG .* — conciliado com folha$/.test(row.descricao_controladoria ?? '')
  );
  const display = (row: FinancialRow) => asMovement(row, obraId);
- const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...(r.fpgValor==null?[]:[r.fpgValor]),...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
+ const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...(r.fpgValor==null?[]:[r.fpgValor]),...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, descricaoCurta(r), r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
  const showFolha = !preview && modo==='folha';
  const showAdvances=!preview && modo==='adiantamento' && obraId==='obra-17b2805f';
  const folhaVisivel = folha.filter(r=>matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
@@ -296,7 +307,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
              <td className="[overflow-wrap:anywhere] font-semibold text-slate-900">{r.contraparte || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{display(r).documento || '—'}</td>
-             <td className="[overflow-wrap:anywhere] text-slate-700">{r.descricao_controladoria && r.descricao_controladoria!==r.contraparte ? r.descricao_controladoria : r.plano_financeiro || '—'}</td>
+             <td className="[overflow-wrap:anywhere] text-slate-700">{descricaoCurta(r)}</td>
              <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{displayCredit===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(displayCredit)}</strong>}{isReturn(r,obraId) && <span className="block text-xs text-emerald-700">Estorno</span>}</td>
              <td className="whitespace-nowrap text-right tabular-nums"><strong className="text-slate-900">{formatCurrency(displayDebit)}</strong></td>
@@ -457,7 +468,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const itens=Array.from(new Set([...budgetItems,...data.map(r=>r[item]||"").filter(Boolean)]));
  const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
- const labels={inss:'INSS patronal — folha individual',ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
+ const labels=planosFpg;
  const linhas=list.map(r=>({r,k:plano,valor:Number(r[plano]??0),saldo:saldoFpg(r,plano)}));
  const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,saldo})=>s+(!natureza||r.natureza===natureza?Math.round(saldo*100):0),0)/100;
  const total=totalProvisao();
