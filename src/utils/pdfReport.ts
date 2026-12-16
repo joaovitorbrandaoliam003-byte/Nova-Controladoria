@@ -1235,6 +1235,36 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
 
 function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
   const { rows, total } = budgetRows(report, revisions, accruals);
+  // Only the parent rows contribute to the budget totals.
+  const compactRow = (r: string[]) => [r[0], r[3], r[5], r[8]];
+  const comparison = rows.filter(r => r[3] !== '0,00' || r[5] !== '0,00').map(compactRow);
+  doc.addPage('a4','portrait');
+  autoTable(doc, {
+    startY:34, margin:{top:34, bottom:18, left:MARGIN_X, right:MARGIN_X},
+    head:[['ITEM DO ORÇAMENTO','PREVISTO','REALIZADO','STATUS']],
+    body:comparison, foot:[compactRow(total)], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
+    theme:'striped',
+    styles:{font:'helvetica', fontSize:8.5, cellPadding:1.7, valign:'middle', overflow:'linebreak'},
+    headStyles:{fillColor:PALETTE.navy, textColor:255, fontStyle:'bold'},
+    footStyles:{fillColor:PALETTE.navy, textColor:255, fontStyle:'bold'},
+    columnStyles:{1:{cellWidth:33},2:{cellWidth:33},3:{cellWidth:41}},
+    willDrawPage: () => {
+      doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
+      doc.text('Previsto e realizado por item do orçamento', MARGIN_X, 14);
+      doc.setFont('helvetica','normal').setFontSize(9);
+      doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
+      doc.text('O previsto corresponde ao orçamento vigente. O realizado inclui pagamentos e provisões de férias e 13º.', MARGIN_X, 27);
+    },
+    didParseCell: ({section, column, cell}) => {
+      if (column.index === 1 || column.index === 2) cell.styles.halign = 'right';
+      if (section !== 'body' || column.index !== 3) return;
+      const status = cell.text.join(' ');
+      cell.styles.fontStyle = 'bold';
+      if (status === 'Dentro do orçamento') cell.styles.textColor = [9,109,80];
+      else if (status === 'Atenção' || status === 'Limite atingido') cell.styles.textColor = [148,83,8];
+      else if (status !== 'Sem orçamento') cell.styles.textColor = [170,30,55];
+    }
+  });
   const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
   const byNature = laborNames.map(name => {
     const costs = report.periodCosts.filter(e => e.costCategory?.trim() === name);
