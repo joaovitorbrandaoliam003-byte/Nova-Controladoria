@@ -20,7 +20,7 @@ function isReturn(row: FinancialRow, obraId: string) {
     && /^origem\s*304\s*[-–—]\s*destino\s*231$/i.test((row.contraparte ?? '').trim());
 }
 type FpgKey='ferias'|'decimo'|'inss';
-type ConsultaRow=MovementRow & {fpgValor?:number;fpgTipo?:FpgKey};
+type ConsultaRow=MovementRow & {fpgValor?:number;fpgVinculo?:string;fpgTipo?:FpgKey};
 const planosFpg={ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%',inss:'INSS patronal — folha individual'};
 function asMovement(row: FinancialRow, obraId: string) {
   return isReturn(row, obraId)
@@ -90,14 +90,14 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    setFpgRows([]);
    (async()=>{
      const db=await planningClient();
-     const res=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo,inss,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,linha_inss').eq('obra_id',obraId).order('competencia').order('funcionario');
+     const res=await db.from('obra_provisoes_conciliadas').select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,inss,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,linha_inss').eq('obra_id',obraId).order('competencia').order('funcionario');
      if(res.error)throw res.error;
      const result=new Map<string,ConsultaRow>();
      for(const r of (res.data??[]) as EncargoFPG[]){
        for(const k of ['ferias','decimo','inss'] as const){
          if(!registroFpg(r,k))continue;
          const id=JSON.stringify(['fpg',r.competencia,r.funcionario,k]);
-         result.set(id,{id,fpgTipo:k,fpgValor:Number(r[k]),data_baixa:r.competencia,contraparte:r.funcionario,
+         result.set(id,{id,fpgTipo:k,fpgValor:parcelaFpg(r,k).saldo,fpgVinculo:parcelaFpg(r,k).status,data_baixa:r.competencia,contraparte:r.funcionario,
            documento:'FPG '+r.competencia.slice(2,7).replace('-','.'),plano_financeiro:planosFpg[k],
            categoria_controladoria:r.natureza,item_orcamento:r[('item_'+k) as 'item_ferias'|'item_decimo'|'item_inss'],
            linha_origem:r[('linha_'+k) as 'linha_ferias'|'linha_decimo'|'linha_inss']??0,
@@ -109,7 +109,9 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    return ()=>{live=false};
  },[mostrarFpg,obraId,revisaoFpg]);
  const combined=useMemo<ConsultaRow[]>(()=>{if(!loaded)return [];
-   const caixa=financialMovementRows(obra,rows);
+   const caixa=financialMovementRows(obra,rows).map(r =>
+     obra.id==='obra-17b2805f' && r.manualId==='folha-gildo-202604' && Number(r.debito)===1490.63
+       ? {...r,descricao_controladoria:'Rescisão líquida — FPG 26.04 — baixa manual gerencial'} : r);
    return mostrarFpg?[...caixa,...fpgRows].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa)):caixa;
  },[obra,rows,loaded,mostrarFpg,fpgRows]);
  const matchesRemainingSalary = (row: MovementRow) => modo !== 'demais' || (
@@ -119,7 +121,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    && !/^Salário líquido — FPG .* — conciliado com folha$/.test(row.descricao_controladoria ?? '')
  );
  const display = (row: FinancialRow) => asMovement(row, obraId);
- const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...(r.fpgValor==null?[]:[r.fpgValor]),...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, natureOf(r)].join(' ')).includes(searchText));
+ const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...(r.fpgValor==null?[]:[r.fpgValor]),...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, (r as ConsultaRow).fpgVinculo, natureOf(r)].join(' ')).includes(searchText));
  const showFolha = !preview && modo==='folha';
  const showAdvances=!preview && modo==='adiantamento' && obraId==='obra-17b2805f';
  const folhaVisivel = folha.filter(r=>matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
@@ -296,7 +298,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="[overflow-wrap:anywhere] text-slate-700">{r.descricao_controladoria && r.descricao_controladoria!==r.contraparte ? r.descricao_controladoria : r.plano_financeiro || '—'}</td>
              <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{displayCredit===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(displayCredit)}</strong>}{isReturn(r,obraId) && <span className="block text-xs text-emerald-700">Estorno</span>}</td>
-             <td className="whitespace-nowrap text-right tabular-nums">{displayDebit===0 && r.fpgValor==null ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(displayDebit)}</strong>}{r.fpgTipo&&<span className="block text-xs font-medium text-blue-700">Sem baixa</span>}</td>
+             <td className="whitespace-nowrap text-right tabular-nums">{displayDebit===0 && r.fpgValor==null ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-slate-900">{formatCurrency(displayDebit)}</strong>}{r.fpgTipo&&<span className="block text-xs font-medium text-blue-700">{r.fpgVinculo}</span>}</td>
 
              <td className="text-right text-xs tabular-nums text-slate-600">{r.fpgTipo&&!r.linha_origem?'—':id?.startsWith('manual:') ? '—' : r.linha_origem}</td>
              {!preview && <td className="[overflow-wrap:anywhere] text-sm text-slate-700">{budgetItemOf(r)}</td>}
@@ -387,7 +389,16 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
  </section>;
 }
 
-type EncargoFPG={inss:number|null;item_inss:string|null;linha_inss:number|null;total_inss_competencia:number|null;base_decimo:number|null;competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
+type EncargoFPG={baixa:string|null;vinc_ferias:number;vinc_decimo:number;documento:string|null;origem:string|null;liquido:number|null;mes:string|null;inss:number|null;item_inss:string|null;linha_inss:number|null;total_inss_competencia:number|null;base_decimo:number|null;competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
+function parcelaFpg(r:EncargoFPG,k:FpgKey){
+ const original=Math.round(Number(r[k])*100);
+ const linked=Math.round(Number(k==='ferias'?r.vinc_ferias:k==='decimo'?r.vinc_decimo:0)*100);
+ const saldo=(original-linked)/100;
+ const status=linked>0 ? (saldo>0?'Parcial':'Vinculada')+' • '+r.origem+' '+r.documento+' • '+formatCurrency(linked/100)+' de '+formatCurrency(original/100)
+   : r.mes && r.liquido!=null && Number(r.liquido)===0 ? 'Rescisão com líquido zero • conferir provisão'
+   : r.mes ? 'Saldo sem cobertura rescisória' : 'Provisão em aberto';
+ return {saldo,status};
+}
 function registroFpg(r:EncargoFPG,k:FpgKey){
  if(r[k]==null)return false;
  if(k==='inss'||r.competencia<'2025-09-01'||r.competencia>'2026-09-30')return true;
@@ -435,7 +446,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
    setData(null);
    (async()=>{
      const db=await planningClient();
-     const r=await db.from('obra_encargos_fpg').select('competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
+     const r=await db.from('obra_provisoes_conciliadas').select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
      if(r.error)throw r.error;
      if(active)setData(((r.data??[]) as EncargoFPG[]).filter(row=>registroFpg(row,plano)));
    })().catch(e=>{if(active)setErro(e.message||String(e))});
@@ -449,20 +460,20 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
  const labels={inss:'INSS patronal — folha individual',ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
- const linhas=list.map(r=>({r,k:plano,valor:Number(r[plano])}));
+ const linhas=list.map(r=>({r,k:plano,valor:parcelaFpg(r,plano).saldo}));
  const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
  const total=totalProvisao();
  const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
  const resumoMensal=Array.from(porMes.values()).reduce((s,v)=>s+Math.round(v*100),0)/100;
  const resumo=[
-   [plano==='inss'?'INSS individual':plano==='ferias'?'Total provisionado de férias':'Total provisionado de 13º salário',formatCurrency(total)],
+   [plano==='inss'?'INSS individual':plano==='ferias'?'Saldo de férias':'Saldo de 13º salário',formatCurrency(total)],
    ['Mão de Obra Direta',formatCurrency(totalProvisao('Mão de Obra Direta'))],
    ['Mão de Obra Indireta',formatCurrency(totalProvisao('Mão de Obra Indireta'))],
    ['Funcionários distintos',new Set(linhas.map(({r})=>norm(r.funcionario.trim().replace(/^João Batista dos Santos — Topógrafo$/, "João Batista dos Santos")))).size],
    ['Competências',new Set(linhas.map(({r})=>r.competencia)).size],
    ['Lançamentos',linhas.length]
  ] as const;
- const origem=(r:EncargoFPG)=>r[linha]==null?'Ajuste gerencial':'Folha de pagamento';
+ const origem=(r:EncargoFPG)=>plano==='inss'?'Folha de pagamento':parcelaFpg(r,plano).status;
  const documento=(r:EncargoFPG)=>'FPG '+r.competencia.slice(2,7).replace('-','.');
  const headers=['Data','Contraparte','Documento','Descrição / plano financeiro','Natureza','Crédito','Débito','Linha','Item do orçamento','Origem','Centro de custo'];
  async function exportar(){
