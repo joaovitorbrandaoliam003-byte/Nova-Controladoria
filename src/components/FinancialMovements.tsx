@@ -90,7 +90,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
    setFpgRows([]);
    (async()=>{
      const db=await planningClient();
-     const res=await db.from('obra_provisoes_conciliadas').select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,inss,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,linha_inss').eq('obra_id',obraId).order('competencia').order('funcionario');
+     const res=await db.from('obra_provisoes_conciliadas').select('quitacao_confirmada_em,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,inss,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,linha_inss').eq('obra_id',obraId).order('competencia').order('funcionario');
      if(res.error)throw res.error;
      const result=new Map<string,ConsultaRow>();
      for(const r of (res.data??[]) as EncargoFPG[]){
@@ -389,11 +389,13 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
  </section>;
 }
 
-type EncargoFPG={baixa:string|null;vinc_ferias:number;vinc_decimo:number;documento:string|null;origem:string|null;liquido:number|null;mes:string|null;inss:number|null;item_inss:string|null;linha_inss:number|null;total_inss_competencia:number|null;base_decimo:number|null;competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
+type EncargoFPG={quitacao_confirmada_em?:string|null;baixa:string|null;vinc_ferias:number;vinc_decimo:number;documento:string|null;origem:string|null;liquido:number|null;mes:string|null;inss:number|null;item_inss:string|null;linha_inss:number|null;total_inss_competencia:number|null;base_decimo:number|null;competencia:string;funcionario:string;natureza:string;ferias:number|null;decimo:number|null;item_ferias:string|null;item_decimo:string|null;linha_ferias:number|null;linha_decimo:number|null};
 function parcelaFpg(r:EncargoFPG,k:FpgKey){
  const original=Math.round(Number(r[k])*100);
  const linked=Math.round(Number(k==='ferias'?r.vinc_ferias:k==='decimo'?r.vinc_decimo:0)*100);
  const saldo=(original-linked)/100;
+ // A confirmação sem novo débito preserva o custo até a conciliação bancária.
+ if(k!=='inss' && r.quitacao_confirmada_em && !r.baixa) return {saldo,status:'Baixa confirmada pelo responsável • sem novo débito'};
  const status=linked>0 ? (saldo>0?'Parcial':'Vinculada')+' • '+r.origem+' '+r.documento+' • '+formatCurrency(linked/100)+' de '+formatCurrency(original/100)
    : r.mes && r.liquido!=null && Number(r.liquido)===0 ? 'Rescisão com líquido zero • conferir provisão'
    : r.mes ? 'Saldo sem cobertura rescisória' : 'Provisão em aberto';
@@ -446,7 +448,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
    setData(null);
    (async()=>{
      const db=await planningClient();
-     const r=await db.from('obra_provisoes_conciliadas').select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
+     const r=await db.from('obra_provisoes_conciliadas').select('quitacao_confirmada_em,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
      if(r.error)throw r.error;
      if(active)setData(((r.data??[]) as EncargoFPG[]).filter(row=>registroFpg(row,plano)));
    })().catch(e=>{if(active)setErro(e.message||String(e))});
