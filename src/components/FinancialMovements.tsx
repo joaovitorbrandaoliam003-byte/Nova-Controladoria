@@ -394,14 +394,7 @@ function parcelaFpg(r:EncargoFPG,k:FpgKey){
  const original=Math.round(Number(r[k])*100);
  const linked=Math.round(Number(k==='ferias'?r.vinc_ferias:k==='decimo'?r.vinc_decimo:0)*100);
  const saldo=(original-linked)/100;
- // A confirmação sem novo débito preserva o custo até a conciliação bancária.
- if(k!=='inss' && r.quitacao_confirmada_em && saldo>0) {
-   return {saldo,status:'Folha de pagamento'};
- }
- const status=linked>0 ? (saldo>0?'Parcial':'Vinculada')+' • '+r.origem+' '+r.documento+' • '+formatCurrency(linked/100)+' de '+formatCurrency(original/100)
-   : r.mes && r.liquido!=null && Number(r.liquido)===0 ? 'Rescisão com líquido zero • conferir provisão'
-   : r.mes ? 'Saldo sem cobertura rescisória' : 'Provisão em aberto';
- return {saldo,status};
+ return {saldo,status:'Folha de pagamento'};
 }
 function registroFpg(r:EncargoFPG,k:FpgKey){
  if(r[k]==null)return false;
