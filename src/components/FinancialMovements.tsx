@@ -396,8 +396,7 @@ function parcelaFpg(r:EncargoFPG,k:FpgKey){
  const saldo=(original-linked)/100;
  // A confirmação sem novo débito preserva o custo até a conciliação bancária.
  if(k!=='inss' && r.quitacao_confirmada_em && saldo>0) {
-   const detalhe=linked>0 ? ' • '+r.origem+' '+r.documento+' '+formatCurrency(linked/100)+' • restante confirmado '+formatCurrency(saldo) : ' pelo responsável';
-   return {saldo,status:'Baixa confirmada'+detalhe+' • sem novo débito'};
+   return {saldo,status:'Folha de pagamento'};
  }
  const status=linked>0 ? (saldo>0?'Parcial':'Vinculada')+' • '+r.origem+' '+r.documento+' • '+formatCurrency(linked/100)+' de '+formatCurrency(original/100)
    : r.mes && r.liquido!=null && Number(r.liquido)===0 ? 'Rescisão com líquido zero • conferir provisão'
