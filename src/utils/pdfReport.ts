@@ -1082,7 +1082,9 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
  * Generates and downloads a polished A4 executive PDF report for an Obra dashboard,
  * embedding rendered Recharts and interactive chart images alongside KPIs and tables.
  */
+type VisibleBudget = { rows: string[][]; subtotal: string[] };
 interface ObraReportOptions {
+  visibleBudget?: VisibleBudget;
   obra: Obra;
   expectedImportedCount?: number;
   customCategories?: string[];
@@ -1233,58 +1235,36 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
   return { rows, spentCents: totals[4], provisionCents: totals[3], total: cells('Total', totals, '', true) };
 }
 
-function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
+function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[], visibleBudget?: VisibleBudget) {
   const { rows, total } = budgetRows(report, revisions, accruals);
-  // Only the parent rows contribute to the budget totals.
-  const compactRow = (r: string[]) => [r[0], r[3], r[5], r[8]];
-  const projectBudget = report.obra.id === 'obra-17b2805f';
-  const plannedItems = new Map<string,string>();
-  for (const entry of report.obra.lancamentos) {
-    if (entry.type !== 'custo_previsto') continue;
-    const category = entry.costCategory?.trim() || report.obra.costCenters.find(c => c.id === entry.costCenterId)?.category;
-    if (category) plannedItems.set(normalizePdfText(category),normalizePdfText(entry.description || category));
+  if (visibleBudget) {
+    doc.addPage('a4','portrait');
+    autoTable(doc, {
+      startY:27, margin:{top:27,bottom:18,left:MARGIN_X,right:MARGIN_X},
+      head:[['Discriminação e Documento','Previsto','Gasto']],
+      body:visibleBudget.rows.map(row => row.map(value => normalizePdfText(value))),
+      foot:[visibleBudget.subtotal.map(value => normalizePdfText(value))],
+      showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',
+      theme:'striped',
+      styles:{font:'helvetica',fontSize:8,cellPadding:1.4,valign:'middle',overflow:'linebreak'},
+      headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+      footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+      columnStyles:{1:{cellWidth:37},2:{cellWidth:37}},
+      didParseCell: ({column,section,cell}) => {
+        if (column.index > 0) {
+          cell.styles.halign='right';
+          cell.styles.fontStyle='bold';
+          if (section === 'body' && column.index === 1) cell.styles.textColor=[29,78,216];
+        }
+      },
+      willDrawPage: () => {
+        doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
+        doc.text('Orçamento da Obra: Previsto e Gasto', MARGIN_X, 14);
+        doc.setFont('helvetica','normal').setFontSize(9);
+        doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period), MARGIN_X, 21);
+      }
+    });
   }
-  const order = new Map<string,number>([["Mão de Obra Direta",1],["Mão de Obra Indireta",2],["EPIs e Segurança do Trabalho",3],["Ferramentas",4],["Veiculo",5],["Transporte de Pessoal",6],["Insumo",7],["Segurança e Medicina do Trabalho",8],["Seguro de Vida",9],["Vale Transporte",10],["EQUIPAMENTO PROTEÇÃO COLETIVA",11],["Hospedagem, Viagens e Deslocamentos",12],["Alimentação",13],["Canteiro de Obras e Utilidades",14],["Mobilização",15],["Desmobilização",16],["Projetos, Laudos e Consultorias",17],["Equipamentos",18],["Fornecimento de Materiais",19],["Equipamentos Especiais",20],["Seguros e Garantias",21],["Comissionamento",22],["Terceiros",25],["Fabricação",26],["BDI",28],["DARF - Impostos de nota fiscal",29]]);
-  const selected = rows.filter(r => r[3] !== '0,00' || plannedItems.has(r[0]));
-  if (projectBudget) selected.sort((a,b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99));
-  const comparison = selected.map(r => {
-    const item = compactRow(r);
-    const n = projectBudget ? order.get(r[0]) : undefined;
-    item[0] = (n ? n + '. ' : '') + (plannedItems.get(r[0]) || r[0]);
-    return item;
-  });
-  const missingSmt = projectBudget && !selected.some(r => order.get(r[0]) === 8);
-  const sumColumn = (index:number) => (selected.reduce((sum,r) => sum + Number(r[index].replace(/[.,]/g,'')),0)/100)
-    .toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const subtotal = ['Total das verbas',sumColumn(3),sumColumn(5),''];
-  doc.addPage('a4','portrait');
-  autoTable(doc, {
-    startY:39, margin:{top:39, bottom:18, left:MARGIN_X, right:MARGIN_X},
-    head:[['ITEM DO ORÇAMENTO','PREVISTO','REALIZADO','STATUS']],
-    body:comparison, foot:[subtotal], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
-    theme:'striped',
-    styles:{font:'helvetica', fontSize:8.5, cellPadding:1.7, valign:'middle', overflow:'linebreak'},
-    headStyles:{fillColor:PALETTE.navy, textColor:255, fontStyle:'bold'},
-    footStyles:{fillColor:PALETTE.navy, textColor:255, fontStyle:'bold'},
-    columnStyles:{1:{cellWidth:33},2:{cellWidth:33},3:{cellWidth:41}},
-    willDrawPage: () => {
-      doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
-      doc.text(projectBudget ? 'Verbas do orçamento - previsto e realizado' : 'Previsto e realizado por item do orçamento', MARGIN_X, 14);
-      doc.setFont('helvetica','normal').setFontSize(9);
-      doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
-      doc.text('Previsto vigente e realizado com provisões. Gastos sem verba aparecem no controle detalhado.', MARGIN_X, 27);
-      if (missingSmt) doc.setFontSize(8).text('Item 8: a planilha indica R$ 32.288,40 para SMT. Valor sem previsão cadastrada, fora do total previsto.', MARGIN_X, 33);
-    },
-    didParseCell: ({section, column, cell}) => {
-      if (column.index === 1 || column.index === 2) cell.styles.halign = 'right';
-      if (section !== 'body' || column.index !== 3) return;
-      const status = cell.text.join(' ');
-      cell.styles.fontStyle = 'bold';
-      if (status === 'Dentro do orçamento') cell.styles.textColor = [9,109,80];
-      else if (status === 'Atenção' || status === 'Limite atingido') cell.styles.textColor = [148,83,8];
-      else if (status !== 'Sem orçamento') cell.styles.textColor = [170,30,55];
-    }
-  });
   const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
   const byNature = laborNames.map(name => {
     const costs = report.periodCosts.filter(e => e.costCategory?.trim() === name);
@@ -1369,7 +1349,7 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
   });
 }
 
-export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = []) {
+export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget) {
   const { obra, budget, paid, received, measurements, period } = report;
   const { spentCents, provisionCents } = budgetRows(report, revisions, accruals);
   if (spentCents !== Math.round(paid * 100) + provisionCents) {
@@ -1423,7 +1403,7 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
       row.status === 'Prevista' ? 'Lançada' : row.status,
     ])
     : [['Sem medições no período', '—', '—', '—', '—', '—']], 36);
-  drawBudgetControl(doc, report, revisions, accruals);
+  drawBudgetControl(doc, report, revisions, accruals, visibleBudget);
   applyPageFooters(doc, `Controladoria Projetele · ${obra.code}`);
   return doc;
 }
@@ -1443,7 +1423,7 @@ export async function createObraReportPdf(params: ObraReportOptions) {
       throw new Error('Provisões incompletas. Verifique as 13 competências da folha antes de exportar.');
     accruals = result.data;
   }
-  return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals).output('blob') };
+  return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals, params.visibleBudget).output('blob') };
 }
 
 export async function buildObraReportWorkbook(report: ObraReport) {
