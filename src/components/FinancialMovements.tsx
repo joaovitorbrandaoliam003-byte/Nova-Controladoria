@@ -4,6 +4,27 @@ import {planningClient} from './ManagementView';
 import {parseFinancial,exportFinancial,totals,rowKey,type FinancialRow} from '../utils/financialImport';
 import {COST_CATEGORIES,type Obra,type Lancamento} from '../types/construction';
 import {computeCategoryBreakdown,formatCurrency,formatDateBR} from '../utils/finance';
+function valorEmCentavos(input:string):number|null {
+ const raw=input.replace(/[\s\u200B-\u200F\uFEFF]/g,'').replace(/\u2212/g,'-').replace(/^([+-]?)R\$/i,'$1');
+ const sign=raw.startsWith('-')?-1:1;
+ const v=raw.replace(/^[+-]/,'');
+ let amount:string;
+ if (/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(v)) amount=v.replace(/\./g,'').replace(',','.');
+ else if (/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(v)) amount=v.replace(/,/g,'');
+ else if (/^[.,]\d{1,2}$/.test(v)) amount='0.'+v.slice(1);
+ else return null;
+ const [whole,frac='']=amount.split('.');
+ const cents=Number(whole)*100+Number(frac.padEnd(2,'0'));
+ return Number.isSafeInteger(cents)?sign*cents:null;
+}
+function filtroDeValor(input:string){
+ const target=valorEmCentavos(input);
+ return (...values:(number|string|null|undefined)[])=>!input.trim() || (target!==null && values.some(v=>v!=null && v!=='' && Math.round(Number(v)*100)===target));
+}
+function CampoValor({value,onChange}:{value:string;onChange:(v:string)=>void}){
+ const invalid=!!value.trim()&&valorEmCentavos(value)===null;
+ return <><input className={button} inputMode="decimal" aria-label="Valor exato em reais" placeholder="Valor exato (R$)" value={value} onChange={e=>onChange(e.target.value)} aria-invalid={invalid}/>{invalid&&<small className="self-center text-rose-700" role="status">Use 1.832,00 ou 1832.00.</small>}</>;
+}
 function suggestCategory(plan:string,categories:string[]):string {
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const s=norm(plan);const exact=categories.find(c=>norm(c)===s);if(exact)return exact;
@@ -81,11 +102,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const normalizeSearch = (value: string) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
  const searchText = normalizeSearch(search);
  const [valueFilter, setValueFilter] = useState('');
- const amountText = valueFilter.trim().replace(/^R\$\s*/i, '');
- const validAmount = /^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(amountText);
- const amountCents = validAmount ? Math.round(Number(amountText.replace(/\./g, '').replace(',', '.')) * 100) : null;
- const matchesValue = (...values: number[]) => !valueFilter.trim()
-   || (amountCents !== null && values.some(value => Math.round(Number(value) * 100) === amountCents));
+ const matchesValue=filtroDeValor(valueFilter);
 
  const budgetItemOf = (row: FinancialRow) => (row as ConsultaRow).fpgTipo ? row.item_orcamento||"A classificar" : (Number(row.debito) !== 0 || (row as MovementRow).manualId) ? (row.item_orcamento || (budgetItems.includes(natureOf(row)) ? natureOf(row) : 'A classificar')) : '—';
  const manualBudgetItem = (entry: Lancamento) => {
@@ -134,7 +151,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  );
  const display = (row: FinancialRow) => asMovement(row, obraId);
  const descricoes=useMemo(()=>Array.from(new Set(combined.map(descricaoCurta))).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'})),[combined]);
- const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(...(r.fpgValor==null?[]:[r.fpgValor]),...[display(r).credito,display(r).debito].filter(value=>Number(value)!==0), ...(r.pendingAmount === undefined ? [] : [r.pendingAmount]))&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descricaoCurta(r)===descricaoFiltro)&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, descricaoCurta(r), r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
+ const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descricaoCurta(r)===descricaoFiltro)&&(!plan||r.plano_financeiro===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, descricaoCurta(r), r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
  const showFolha = !preview && modo==='folha';
  const showAdvances=!preview && modo==='adiantamento' && obraId==='obra-17b2805f';
  const folhaVisivel = folha.filter(r=>matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
@@ -260,7 +277,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  {!showFolha && estornos > 0 && <p className="text-sm text-emerald-800">Devoluções 304 → 231 aparecem como crédito de estorno. Reduzem o custo da obra e ficam fora dos recebimentos de clientes.</p>}
  {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Recebimentos',formatCurrency((t.credito-estornos)/100)],...(estornos ? [['Créditos de estorno',formatCurrency(estornos/100)]] : []),['Despesas (total)',formatCurrency(active.reduce((sum,r)=>sum+Math.round(((r as MovementRow).pendingAmount??display(r).debito)*100),0)/100)],['Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo financeiro',formatCurrency((t.credito-t.debito)/100)],['Lançamentos',active.length],...(competencias.length?[['Competência FPG • sem efeito no caixa',formatCurrency(somaFpg)],['Registros FPG',competencias.length]]:[])].map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
  {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
- {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><input className={button} inputMode="decimal" aria-label="Valor exato em reais" placeholder="Valor exato (R$)" value={valueFilter} onChange={e=>setValueFilter(e.target.value)} aria-invalid={Boolean(valueFilter.trim() && !validAmount)}/>{valueFilter.trim() && !validAmount && <small className="self-center text-rose-700" role="status">Use um valor como 1.832,00.</small>}<input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select disabled={showFolha} className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option>{mostrarFpg&&<option value="fpg">Competência FPG</option>}</select><select disabled={showFolha} aria-label="Descrição / plano financeiro" title="Descrição / plano financeiro" className={button+' max-w-full sm:max-w-xs'} value={descricaoFiltro} onChange={e=>setDescricaoFiltro(e.target.value)}><option value="">Descrição / plano financeiro</option>{descricoes.map(d=><option key={d} value={d}>{d}</option>)}</select><select disabled={showFolha} className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(combined.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select><select className={button} aria-label="Filtrar item do orçamento" value={budgetFilter} onChange={e=>setBudgetFilter(e.target.value)}><option value="">Todos os itens do orçamento</option>{(modo==='demais' ? ['Mão de Obra Direta','Mão de Obra Indireta'] : budgetFilterOptions).map(item=><option key={item} value={item}>{item}</option>)}</select><button type="button" className={button} onClick={()=>{setSearch('');setValueFilter('');setFrom('');setTo('');setKind('');setPlan('');setDescricaoFiltro('');setBudgetFilter('');setPage(0);onClearNature?.();}}>Limpar filtros</button></div>}
+ {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><CampoValor value={valueFilter} onChange={setValueFilter}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select disabled={showFolha} className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option>{mostrarFpg&&<option value="fpg">Competência FPG</option>}</select><select disabled={showFolha} aria-label="Descrição / plano financeiro" title="Descrição / plano financeiro" className={button+' max-w-full sm:max-w-xs'} value={descricaoFiltro} onChange={e=>setDescricaoFiltro(e.target.value)}><option value="">Descrição / plano financeiro</option>{descricoes.map(d=><option key={d} value={d}>{d}</option>)}</select><select disabled={showFolha} className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{[...new Set(combined.map(r=>r.plano_financeiro))].sort().map(p=><option key={p}>{p}</option>)}</select><select className={button} aria-label="Filtrar item do orçamento" value={budgetFilter} onChange={e=>setBudgetFilter(e.target.value)}><option value="">Todos os itens do orçamento</option>{(modo==='demais' ? ['Mão de Obra Direta','Mão de Obra Indireta'] : budgetFilterOptions).map(item=><option key={item} value={item}>{item}</option>)}</select><button type="button" className={button} onClick={()=>{setSearch('');setValueFilter('');setFrom('');setTo('');setKind('');setPlan('');setDescricaoFiltro('');setBudgetFilter('');setPage(0);onClearNature?.();}}>Limpar filtros</button></div>}
  {showFolha ? <section className="rounded-xl border border-slate-200 overflow-hidden"><div className="p-4"><h3 className="font-bold">Folha líquida por competência — PDF/Excel</h3><p className="text-xs text-slate-600">Valores da coluna Salário líquido; não representam baixas financeiras e não são somados novamente ao caixa. O período filtra a competência mensal.</p></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{['Competência','Funcionário','Item do orçamento','Salário líquido','Ações'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{folhaVisivel.map(r=><tr key={r.competencia+'|'+r.funcionario} className="border-t border-slate-100"><td className="p-3">{r.competencia.slice(5,7)}/{r.competencia.slice(0,4)}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3 font-semibold">{formatCurrency(Number(r.valor))}</td><td className="p-3"><button type="button" className={button} onClick={()=>{setFolhaErro('');setFolhaEdit({...r,valor:Number(r.valor).toFixed(2)});}}>Editar</button></td></tr>)}</tbody></table>{!folhaVisivel.length&&<p className="p-4 text-slate-500">Nenhum registro de folha neste filtro.</p>}</div></section> : <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
           <span>Tabela de movimentações financeiras</span>
@@ -342,6 +359,8 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
  const [data,setData]=useState<Advance[]|null>(null);
  const [error,setError]=useState('');
  const [search,setSearch]=useState('');
+ const [valorBusca,setValorBusca]=useState('');
+ const porValor=filtroDeValor(valorBusca);
  const [month,setMonth]=useState('');
  const [status,setStatus]=useState('');
  useEffect(()=>{
@@ -369,7 +388,7 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
    const values=[fpg,a.funcionario,a.natureza,cents/100,r?.documento??'',r?.data_baixa?.split('-').reverse().join('/')??'',r?.linha_origem??'',r?Number(r.debito):null,delta===null?null:delta/100,state];
    return {values,fpg,state,cents,delta};
  });
- const items=list.filter(i=>(!month||month===i.fpg)&&(!status||status===i.state)&&normalize(i.values.join(' ')).includes(normalize(search)));
+ const items=list.filter(i=>porValor(i.cents/100,i.values[7],i.values[8])&&(!month||month===i.fpg)&&(!status||status===i.state)&&normalize(i.values.join(' ')).includes(normalize(search)));
  const headers=['FPG','Funcionário','Mão de obra','Desconto','Documento','Baixa','Linha','Sienge','Sienge − FPG','Conferência'];
  const download=async()=>{
    const ExcelJS=(await import('exceljs')).default;
@@ -390,10 +409,10 @@ function Advances({rows,loaded,obraId}:{rows:FinancialRow[];loaded:boolean;obraI
    <h3 className="font-bold">Adiantamento salarial · ANGLOGOLD (150) · Rubrica 901</h3>
    <p className="text-sm text-slate-600">Descontos positivos da folha. Correspondências sugeridas por nome, competência e valor igual ou arredondado para cima até o próximo real. A consulta não gera despesas.</p>
    <div className="flex flex-wrap gap-2">
-     <input className={button} aria-label="Pesquisar adiantamentos" placeholder="Nome, documento ou linha" value={search} onChange={e=>setSearch(e.target.value)}/>
+     <CampoValor value={valorBusca} onChange={setValorBusca}/><input className={button} aria-label="Pesquisar adiantamentos" placeholder="Nome, documento ou linha" value={search} onChange={e=>setSearch(e.target.value)}/>
      <select className={button} aria-label="Competência" value={month} onChange={e=>setMonth(e.target.value)}><option value="">Todas as FPGs</option>{Array.from(new Set(list.map(i=>i.fpg))).map(m=><option key={m}>{m}</option>)}</select>
      <select className={button} aria-label="Conferência" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todas as situações</option>{Array.from(new Set(list.map(i=>i.state))).map(m=><option key={m}>{m}</option>)}</select>
-     <button className={button} onClick={()=>{setSearch('');setMonth('');setStatus('')}}>Limpar filtros</button>
+     <button className={button} onClick={()=>{setSearch('');setValorBusca('');setMonth('');setStatus('')}}>Limpar filtros</button>
      <button className={button} disabled={!items.length} onClick={()=>download().catch(e=>window.alert(String(e)))}>Exportar Excel</button>
    </div>
    <div className="flex flex-wrap gap-5 rounded-xl bg-slate-50 p-4 font-semibold"><span>Folha ({items.length}) · {sum(items)}</span><span>CCH ({items.length-pending.length}) · {formatCurrency(items.reduce((s,i)=>i.delta===null?s:s+i.cents+i.delta,0)/100)}</span><span className="text-amber-800">Sem baixa vinculada ({pending.length}) · {sum(pending)}</span></div>
@@ -450,6 +469,8 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const revisao=useAtualizacaoFpg(!edit&&!saving);
  const [tipo,setTipo]=useState('');
  const [nome,setNome]=useState('');
+ const [valorBusca,setValorBusca]=useState('');
+ const porValor=filtroDeValor(valorBusca);
  useEffect(()=>{
    let active=true;
    setErro('');
@@ -467,7 +488,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  if(!data.length)return <p>Nenhum registro disponível para este acesso.</p>;
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const itens=Array.from(new Set([...budgetItems,...data.map(r=>r[item]||"").filter(Boolean)]));
- const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
+ const list=data.filter(r=>porValor(r[plano])&&(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
  const labels=planosFpg;
  const linhas=list.map(r=>({r,k:plano,valor:Number(r[plano]??0),saldo:saldoFpg(r,plano)}));
@@ -514,7 +535,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  </div>)}
  </div>
  <div className="flex flex-wrap gap-2">
- <input className={button} placeholder="Buscar funcionário" aria-label="Funcionário" value={nome} onChange={e=>setNome(e.target.value)}/>
+ <CampoValor value={valorBusca} onChange={setValorBusca}/><input className={button} placeholder="Buscar funcionário" aria-label="Funcionário" value={nome} onChange={e=>setNome(e.target.value)}/>
  <select className={button} aria-label="Competência" value={mes} onChange={e=>setMes(e.target.value)}><option value="">Todos os meses</option>{Array.from(new Set(data.map(r=>r.competencia))).map(d=><option key={d} value={d}>{d.slice(5,7)}/{d.slice(0,4)}</option>)}</select>
  <select className={button} aria-label="Mão de obra" value={tipo} onChange={e=>setTipo(e.target.value)}><option value="">Toda mão de obra</option><option>Mão de Obra Direta</option><option>Mão de Obra Indireta</option></select>
  <select className={button} aria-label="Filtrar item do orçamento" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="">Todos os itens do orçamento</option><option>A classificar</option>{itens.filter(x=>x!=='A classificar').map(x=><option key={x}>{x}</option>)}</select>
