@@ -97,7 +97,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
        for(const k of ['ferias','decimo','inss'] as const){
          if(!registroFpg(r,k))continue;
          const id=JSON.stringify(['fpg',r.competencia,r.funcionario,k]);
-         result.set(id,{id,fpgTipo:k,fpgValor:parcelaFpg(r,k).saldo,fpgVinculo:parcelaFpg(r,k).status,data_baixa:r.competencia,contraparte:r.funcionario,
+         result.set(id,{id,fpgTipo:k,fpgValor:Number(r[k]??0),fpgVinculo:parcelaFpg(r,k).status,data_baixa:r.competencia,contraparte:r.funcionario,
            documento:'FPG '+r.competencia.slice(2,7).replace('-','.'),plano_financeiro:planosFpg[k],
            categoria_controladoria:r.natureza,item_orcamento:r[('item_'+k) as 'item_ferias'|'item_decimo'|'item_inss'],
            linha_origem:r[('linha_'+k) as 'linha_ferias'|'linha_decimo'|'linha_inss']??0,
@@ -237,7 +237,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
                
    </div>}
  </dialog>
- <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Movimentações Financeiras</h2><p className="text-sm text-slate-500">{mostrarFpg?"A coluna Débito inclui as competências FPG. Elas não alteram os totais de despesas, pagamentos ou saldo.":"Lançamentos Sienge e manuais."} O total de despesas inclui os lançamentos manuais uma única vez. O saldo financeiro considera apenas as baixas efetivas.</p></div><div className="flex gap-2">{onAddEntry && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" onClick={onAddEntry}>Novo lançamento</button>}<label className={button+' cursor-pointer'}>Importar Excel<input className="sr-only" type="file" accept=".xlsx" disabled={busy||!loaded} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void choose(f);}}/></label>{!showAdvances && modo!=="ferias" && modo!=="decimo" && modo!=="inss" && <button className={button} disabled={showFolha||busy||!filtered.length} onClick={()=>exportFinancial(filtered.map(r=>({...r,...display(r)}))).catch(fail)}>Exportar Excel</button>}</div></div>
+ <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-bold">Movimentações Financeiras</h2><p className="text-sm text-slate-500">{mostrarFpg?"A coluna Débito mostra o valor original da FPG, inclusive nas parcelas já baixadas. Elas não alteram os totais de despesas, pagamentos ou saldo.":"Lançamentos Sienge e manuais."} O total de despesas inclui os lançamentos manuais uma única vez. O saldo financeiro considera apenas as baixas efetivas.</p></div><div className="flex gap-2">{onAddEntry && <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" onClick={onAddEntry}>Novo lançamento</button>}<label className={button+' cursor-pointer'}>Importar Excel<input className="sr-only" type="file" accept=".xlsx" disabled={busy||!loaded} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void choose(f);}}/></label>{!showAdvances && modo!=="ferias" && modo!=="decimo" && modo!=="inss" && <button className={button} disabled={showFolha||busy||!filtered.length} onClick={()=>exportFinancial(filtered.map(r=>({...r,...display(r)}))).catch(fail)}>Exportar Excel</button>}</div></div>
  {error&&<p role="alert" className="text-red-700">{error}</p>}{busy&&<p>Processando...</p>}{!loaded&&!error&&<p>Carregando movimentações...</p>}
  {preview&&<div className="rounded-xl bg-amber-50 p-4 space-y-2"><h3 className="font-bold">Prévia — {preview.name}</h3><p>{duplicates} registros coincidem com importações anteriores. Repetições da própria planilha serão preservadas.</p>{preview.warnings.length>0&&<details open><summary>{preview.warnings.length} inconsistências / ajustes para conferência</summary><ul className="max-h-40 overflow-auto">{preview.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul></details>}<p className="font-semibold">{manualMatches} possíveis coincidências com lançamentos manuais. Os valores não serão adicionados novamente aos lançamentos por competência.</p><details open><summary className="font-semibold">Classificar planos financeiros nas categorias existentes</summary><div className="max-h-80 overflow-auto space-y-2">{Object.entries(mapping).map(([p,v])=><div key={p} className="grid grid-cols-2 gap-2 items-center"><span>{p||'Sem plano financeiro'}</span><select className={button} value={v} onChange={e=>setMapping(m=>({...m,[p]:e.target.value}))}><option value="">Selecione a categoria</option>{categories.map(cat=><option key={cat}>{cat}</option>)}</select></div>)}</div></details><button className={button} disabled={busy||!preview.rows.length||Object.values(mapping).some(v=>!v)} onClick={confirm}>Confirmar importação</button> <button className={button} onClick={()=>setPreview(null)}>Cancelar</button></div>}
  {!preview && <div className="flex flex-wrap items-center gap-2"><label className="text-sm font-semibold">Base de consulta</label><select aria-label="Base de consulta" className={button} value={modo} onChange={e=>{setModo(e.target.value as typeof modo);setPlan('');setKind('');setBudgetFilter('');onClearNature?.();}}><option value="auto">Todos os lançamentos</option><option value="folha">Folha líquida — competência</option>{obraId==='obra-17b2805f' && <option value="adiantamento">Adiantamento</option>}<option value="demais">Salário - Por fora</option>{obraId==='obra-17b2805f' && <><option value="inss">INSS patronal — folha individual</option><option value="ferias">Provisão de férias — 11,11%</option><option value="decimo">Provisão de 13º salário — 8,33%</option></>}{obraId!=='obra-17b2805f' && <option value="fgts">Encargos Sociais FGTS</option>}</select>
@@ -465,10 +465,10 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const list=data.filter(r=>(!filtro||(r[item]||"A classificar")===filtro)&&(!mes||r.competencia===mes)&&(!tipo||r.natureza===tipo)&&norm(r.funcionario).includes(norm(nome.trim())));
  const centro='9 — ANGLOGOLD (150)';
  const labels={inss:'INSS patronal — folha individual',ferias:'Provisão de férias — 11,11%',decimo:'Provisão de 13º salário — 8,33%'};
- const linhas=list.map(r=>({r,k:plano,valor:parcelaFpg(r,plano).saldo}));
- const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
+ const linhas=list.map(r=>({r,k:plano,valor:Number(r[plano]??0),saldo:parcelaFpg(r,plano).saldo}));
+ const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,saldo})=>s+(!natureza||r.natureza===natureza?Math.round(saldo*100):0),0)/100;
  const total=totalProvisao();
- const aberto=linhas.reduce((sum,{r,valor})=>sum+(r.quitacao_confirmada_em?0:Math.max(0,Math.round(valor*100))),0)/100;
+ const aberto=linhas.reduce((sum,{r,saldo})=>sum+(r.quitacao_confirmada_em?0:Math.max(0,Math.round(saldo*100))),0)/100;
  const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
  const resumoMensal=Array.from(porMes.values()).reduce((s,v)=>s+Math.round(v*100),0)/100;
  const resumo=[
@@ -501,7 +501,7 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
    link.download='AngloGold-'+plano+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
  }
  return <section className="space-y-3">
- <p className="text-sm text-slate-600">Competência da folha • Sem efeito no caixa. {labels[plano]}</p>
+ <p className="text-sm text-slate-600">Competência da folha • Débito original da FPG, inclusive nas parcelas já baixadas. Sem efeito no caixa. {labels[plano]}</p>
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-live="polite">
  {resumo.map(([titulo,valor])=><div key={titulo} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
    <p className="text-sm text-slate-500">{titulo}</p>
