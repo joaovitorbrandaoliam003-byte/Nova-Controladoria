@@ -53,6 +53,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const [mapping,setMapping]=useState<Record<string,string>>({});
  const categories=Array.from(new Set<string>([...COST_CATEGORIES,...COST_CATEGORIES.map(category => resolveCashCostNature(obra, category)),...customCategories,...Object.keys(obra.approvedBudget??{}),...obra.costCenters.map(c=>c.category),...obra.lancamentos.map(l=>l.costCategory||'').filter(Boolean),'Recebimento contratual','Multa','Indenização']));
  const budgetItems = [...new Set([...Object.keys(obra.approvedBudget ?? {}),
+  ...obra.lancamentos.flatMap(l=>l.type==='custo_previsto' && l.amount===0 && l.costCategory?.trim() ? [l.costCategory.trim()] : []),
   ...computeCategoryBreakdown([obra]).filter(row => row.previsto !== 0).map(row => row.category)])]
   .sort((a,b) => a.localeCompare(b,'pt-BR'));
  const [rows,setRows]=useState<FinancialRow[]>([]),[batches,setBatches]=useState<Batch[]>([]),[preview,setPreview]=useState<{rows:FinancialRow[];warnings:string[];hash:string;name:string}|null>(null);
