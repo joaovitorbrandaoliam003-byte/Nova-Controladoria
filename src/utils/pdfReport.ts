@@ -1417,14 +1417,14 @@ export async function createObraReportPdf(params: ObraReportOptions) {
   let accruals: BudgetAccrual[] = [];
   if (report.obra.id === 'obra-17b2805f') {
     const result = await db.from('obra_provisoes_conciliadas')
-      .select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,natureza,ferias,decimo,item_ferias,item_decimo')
+      .select('data_ferias,data_decimo,pago_ferias,pago_decimo,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,natureza,ferias,decimo,item_ferias,item_decimo')
       .eq('obra_id', report.obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30');
     if (result.error || !result.data || new Set(result.data.map(r => r.competencia)).size !== 13)
       throw new Error('Provisões incompletas. Verifique as 13 competências da folha antes de exportar.');
     accruals = result.data.map(r => {
-      if (!r.baixa || (report.range.to && r.baixa > report.range.to)) return r;
-      return {...r, ferias:(Math.round(Number(r.ferias)*100)-Math.round(Number(r.vinc_ferias)*100))/100,
-        decimo:(Math.round(Number(r.decimo)*100)-Math.round(Number(r.vinc_decimo)*100))/100};
+      const pagoAte=(data:string|null,valor:number)=>data&&(!report.range.to||data<=report.range.to)?Math.round(Number(valor)*100):0;
+      return {...r, ferias:Math.max(0,Math.round(Number(r.ferias)*100)-pagoAte(r.baixa,r.vinc_ferias)-pagoAte(r.data_ferias,r.pago_ferias))/100,
+        decimo:Math.max(0,Math.round(Number(r.decimo)*100)-pagoAte(r.baixa,r.vinc_decimo)-pagoAte(r.data_decimo,r.pago_decimo))/100};
     });
   }
   return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals, params.visibleBudget).output('blob') };
