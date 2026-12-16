@@ -1416,12 +1416,16 @@ export async function createObraReportPdf(params: ObraReportOptions) {
   if (revisions.error) throw new Error('Não foi possível consultar as revisões do orçamento. ' + revisions.error.message);
   let accruals: BudgetAccrual[] = [];
   if (report.obra.id === 'obra-17b2805f') {
-    const result = await db.from('obra_encargos_fpg')
-      .select('competencia,natureza,ferias,decimo,item_ferias,item_decimo')
+    const result = await db.from('obra_provisoes_conciliadas')
+      .select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,natureza,ferias,decimo,item_ferias,item_decimo')
       .eq('obra_id', report.obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30');
     if (result.error || !result.data || new Set(result.data.map(r => r.competencia)).size !== 13)
       throw new Error('Provisões incompletas. Verifique as 13 competências da folha antes de exportar.');
-    accruals = result.data;
+    accruals = result.data.map(r => {
+      if (!r.baixa || (report.range.to && r.baixa > report.range.to)) return r;
+      return {...r, ferias:(Math.round(Number(r.ferias)*100)-Math.round(Number(r.vinc_ferias)*100))/100,
+        decimo:(Math.round(Number(r.decimo)*100)-Math.round(Number(r.vinc_decimo)*100))/100};
+    });
   }
   return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals, params.visibleBudget).output('blob') };
 }
