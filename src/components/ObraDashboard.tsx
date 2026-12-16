@@ -273,7 +273,7 @@ export function ObraDashboard({
     (async()=>{
       const db=await planningClient();
       const {data,error}=await db.from('obra_provisoes_conciliadas')
-        .select('baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo')
+        .select('data_ferias,data_decimo,pago_ferias,pago_decimo,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo')
         .eq('obra_id',obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30')
         .order('competencia').order('funcionario');
       if(error||!data||new Set(data.map(row=>row.competencia)).size!==13) throw new Error('FPG incompleta');
@@ -281,7 +281,9 @@ export function ObraDashboard({
       data.forEach((row,i)=>{
         for(const kind of ['ferias','decimo'] as const){
           const linked = row.baixa && (!dateRange.to || row.baixa <= dateRange.to) ? Number(kind==='ferias'?row.vinc_ferias:row.vinc_decimo) : 0;
-          const cents=Math.round(Number(row[kind])*100)-Math.round(linked*100);
+          const dataPagamento=kind==='ferias'?row.data_ferias:row.data_decimo;
+          const pago=dataPagamento&&(!dateRange.to||dataPagamento<=dateRange.to)?Number(kind==='ferias'?row.pago_ferias:row.pago_decimo):0;
+          const cents=Math.max(0,Math.round(Number(row[kind]??0)*100)-Math.round(linked*100)-Math.round(pago*100));
           if(!cents)continue;
           const category=(kind==='ferias'?row.item_ferias:row.item_decimo)||row.natureza;
           entries.push({id:'provision-fpg:'+i+':'+kind,costCenterId:null,costCategory:category,
