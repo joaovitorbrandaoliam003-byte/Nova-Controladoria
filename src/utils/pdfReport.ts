@@ -1237,12 +1237,31 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
   const { rows, total } = budgetRows(report, revisions, accruals);
   // Only the parent rows contribute to the budget totals.
   const compactRow = (r: string[]) => [r[0], r[3], r[5], r[8]];
-  const comparison = rows.filter(r => r[3] !== '0,00' || r[5] !== '0,00').map(compactRow);
+  const projectBudget = report.obra.id === 'obra-17b2805f';
+  const plannedItems = new Map<string,string>();
+  for (const entry of report.obra.lancamentos) {
+    if (entry.type !== 'custo_previsto') continue;
+    const category = entry.costCategory?.trim() || report.obra.costCenters.find(c => c.id === entry.costCenterId)?.category;
+    if (category) plannedItems.set(normalizePdfText(category),normalizePdfText(entry.description || category));
+  }
+  const order = new Map<string,number>([["Mão de Obra Direta",1],["Mão de Obra Indireta",2],["EPIs e Segurança do Trabalho",3],["Ferramentas",4],["Veiculo",5],["Transporte de Pessoal",6],["Insumo",7],["Segurança e Medicina do Trabalho",8],["Seguro de Vida",9],["Vale Transporte",10],["EQUIPAMENTO PROTEÇÃO COLETIVA",11],["Hospedagem, Viagens e Deslocamentos",12],["Alimentação",13],["Canteiro de Obras e Utilidades",14],["Mobilização",15],["Desmobilização",16],["Projetos, Laudos e Consultorias",17],["Equipamentos",18],["Fornecimento de Materiais",19],["Equipamentos Especiais",20],["Seguros e Garantias",21],["Comissionamento",22],["Terceiros",25],["Fabricação",26],["BDI",28],["DARF - Impostos de nota fiscal",29]]);
+  const selected = rows.filter(r => r[3] !== '0,00' || plannedItems.has(r[0]));
+  if (projectBudget) selected.sort((a,b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99));
+  const comparison = selected.map(r => {
+    const item = compactRow(r);
+    const n = projectBudget ? order.get(r[0]) : undefined;
+    item[0] = (n ? n + '. ' : '') + (plannedItems.get(r[0]) || r[0]);
+    return item;
+  });
+  const missingSmt = projectBudget && !selected.some(r => order.get(r[0]) === 8);
+  const sumColumn = (index:number) => (selected.reduce((sum,r) => sum + Number(r[index].replace(/[.,]/g,'')),0)/100)
+    .toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const subtotal = ['Total das verbas',sumColumn(3),sumColumn(5),''];
   doc.addPage('a4','portrait');
   autoTable(doc, {
-    startY:34, margin:{top:34, bottom:18, left:MARGIN_X, right:MARGIN_X},
+    startY:39, margin:{top:39, bottom:18, left:MARGIN_X, right:MARGIN_X},
     head:[['ITEM DO ORÇAMENTO','PREVISTO','REALIZADO','STATUS']],
-    body:comparison, foot:[compactRow(total)], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
+    body:comparison, foot:[subtotal], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
     theme:'striped',
     styles:{font:'helvetica', fontSize:8.5, cellPadding:1.7, valign:'middle', overflow:'linebreak'},
     headStyles:{fillColor:PALETTE.navy, textColor:255, fontStyle:'bold'},
@@ -1250,10 +1269,11 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     columnStyles:{1:{cellWidth:33},2:{cellWidth:33},3:{cellWidth:41}},
     willDrawPage: () => {
       doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
-      doc.text('Previsto e realizado por item do orçamento', MARGIN_X, 14);
+      doc.text(projectBudget ? 'Verbas do orçamento - previsto e realizado' : 'Previsto e realizado por item do orçamento', MARGIN_X, 14);
       doc.setFont('helvetica','normal').setFontSize(9);
       doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
-      doc.text('O previsto corresponde ao orçamento vigente. O realizado inclui pagamentos e provisões de férias e 13º.', MARGIN_X, 27);
+      doc.text('Previsto vigente e realizado com provisões. Gastos sem verba aparecem no controle detalhado.', MARGIN_X, 27);
+      if (missingSmt) doc.setFontSize(8).text('Item 8: a planilha indica R$ 32.288,40 para SMT. Valor sem previsão cadastrada, fora do total previsto.', MARGIN_X, 33);
     },
     didParseCell: ({section, column, cell}) => {
       if (column.index === 1 || column.index === 2) cell.styles.halign = 'right';
