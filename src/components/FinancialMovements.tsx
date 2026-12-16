@@ -492,16 +492,19 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  const centro='9 — ANGLOGOLD (150)';
  const labels=planosFpg;
  const linhas=list.map(r=>({r,k:plano,valor:Number(r[plano]??0),saldo:saldoFpg(r,plano)}));
- const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,saldo})=>s+(!natureza||r.natureza===natureza?Math.round(saldo*100):0),0)/100;
+ const totalProvisao=(natureza?:string)=>linhas.reduce((s,{r,valor})=>s+(!natureza||r.natureza===natureza?Math.round(valor*100):0),0)/100;
  const total=totalProvisao();
+ const vinculado=linhas.reduce((sum,{valor,saldo})=>sum+Math.round(valor*100)-Math.round(saldo*100),0)/100;
+ const foraRescisao=Math.round((total-vinculado)*100)/100;
  const aberto=linhas.reduce((sum,{r,saldo})=>sum+(r.quitacao_confirmada_em?0:Math.max(0,Math.round(saldo*100))),0)/100;
  const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
  const resumoMensal=Array.from(porMes.values()).reduce((s,v)=>s+Math.round(v*100),0)/100;
  const resumo=[
-   [plano==='inss'?'INSS individual':plano==='ferias'?'Custo de férias fora das rescisões':'Custo de 13º fora das rescisões',formatCurrency(total)],
-   ...(plano==='inss'?[]:[['Saldo a pagar',formatCurrency(aberto)] as const]),
+   [plano==='inss'?'INSS individual':plano==='ferias'?'Férias + 1/3 na FPG':'13º salário na FPG',formatCurrency(total)],
+   
    ['Mão de Obra Direta',formatCurrency(totalProvisao('Mão de Obra Direta'))],
    ['Mão de Obra Indireta',formatCurrency(totalProvisao('Mão de Obra Indireta'))],
+   ...(plano==='inss'?[]:[['Incluído nas rescisões',formatCurrency(vinculado)] as const,['Custo fora das rescisões',formatCurrency(foraRescisao)] as const,['Saldo a pagar',formatCurrency(aberto)] as const]),
    ['Funcionários distintos',new Set(linhas.map(({r})=>norm(r.funcionario.trim().replace(/^João Batista dos Santos — Topógrafo$/, "João Batista dos Santos")))).size],
    ['Competências',new Set(linhas.map(({r})=>r.competencia)).size],
    ['Lançamentos',linhas.length]
