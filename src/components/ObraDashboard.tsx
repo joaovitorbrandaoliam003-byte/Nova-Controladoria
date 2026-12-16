@@ -511,7 +511,21 @@ export function ObraDashboard({
     setExporting(format);
     try {
       const options = { obra, dateFrom, dateTo, customCategories, expectedImportedCount: importedRows.length };
-      if (format === 'pdf') setPdfPreview(await createObraReportPdf(options));
+      if (format === 'pdf') setPdfPreview(await createObraReportPdf({
+        ...options,
+        visibleBudget: {
+          rows: filteredEntries.map(entry => [
+            [entry.description, [entry.supplierOrClient, entry.documentNumber].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+            formatCurrency(entry.amount),
+            gastoPorPrevisto.has(entry.id) ? formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100) : '—',
+          ]),
+          subtotal: [
+            'Subtotal (' + filteredEntries.length + (filteredEntries.length === 1 ? ' registro)' : ' registros)'),
+            formatCurrency(filteredEntriesTotals.previsto),
+            formatCurrency(filteredEntriesTotals.realizado),
+          ],
+        },
+      }));
       else await exportObraReportToExcel(options);
     } catch (error) {
       setPdfError(error instanceof Error ? error.message : 'Não foi possível gerar o relatório da obra.');
