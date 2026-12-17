@@ -1357,9 +1357,24 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     if (!/\bFGTS\b/i.test(label || '') || /multa/i.test(source?.categoria_controladoria || '') || /multa/i.test(label || '')) continue;
     fgtsTotal += Math.round(entry.amount * 100);
   }
+  // Tax provisions are existing financial costs, not new accruals.
+  // Match the same identifiers as the Provisão de impostos consultation.
+  const normTax = (v: string | null | undefined) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const taxProvision = (nature: string) => report.periodCosts.reduce((sum, entry) => {
+    const category = entry.costCategory?.trim() || report.obra.costCenters.find(c => c.id === entry.costCenterId)?.category?.trim() || 'Geral';
+    if (category !== nature) return sum;
+    const source = importedById.get(entry.id);
+    const supplier = source?.contraparte ?? entry.supplierOrClient;
+    const doc = source?.documento ?? entry.documentNumber;
+    const description = source?.descricao_controladoria ?? entry.description;
+    const matches = normTax(supplier) === 'provisaodeimpostos'
+      || normTax(doc).startsWith('provimpostos')
+      || normTax(description).startsWith('provisaodeimpostos');
+    return sum + (matches ? Math.round(entry.amount * 100) : 0);
+  }, 0);
   const composition = byNature.map((items, i) => [
     items[0], items[1], fpgTotal(laborNames[i], 'ferias'),
-    fpgTotal(laborNames[i], 'decimo'), items[2] + items[3], items[4],
+    fpgTotal(laborNames[i], 'decimo'), taxProvision(laborNames[i]), items[4],
   ]);
   const laborTop = getFinalY(doc, 37) + 11;
   const top = laborTop > 116 ? (doc.addPage('a4','landscape'), 20) : laborTop;
@@ -1367,11 +1382,11 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
   doc.text('Composição da mão de obra', MARGIN_X, top);
   doc.setFont('helvetica','normal').setFontSize(8.5);
   doc.text('Férias e 13º: total apurado nas FPGs por competência.', MARGIN_X, top+6);
-  doc.text('Férias e 13º são demonstrativos informativos; não somar novamente ao valor gasto.', MARGIN_X, top+11);
+  doc.text('Férias, 13º e provisão de impostos são demonstrativos informativos; não somar novamente ao valor gasto.', MARGIN_X, top+11);
   const moneyRow = (items:number[]) => items.map(v => normalizePdfText(formatCurrency(v / 100)));
   autoTable(doc, {
     startY:top+15, margin:{left:MARGIN_X,right:MARGIN_X,bottom:25},
-    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias (FPG)','Provisão de 13º (FPG)','Provisões em aberto','Valor gasto']],
+    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias (FPG)','Provisão de 13º (FPG)','Provisão de impostos','Valor gasto']],
     body:composition.map((items,i) => [laborNames[i],...moneyRow(items)]),
     foot:[['Total direto e indireto',...moneyRow(composition[0].map((v,i) => v+composition[1][i]))]],
     styles:{fontSize:8,halign:'right',cellPadding:2,overflow:'linebreak',valign:'middle'},
