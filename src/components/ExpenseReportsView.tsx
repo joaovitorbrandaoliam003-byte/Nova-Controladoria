@@ -911,19 +911,19 @@ export function ExpenseReportsView({
 
         <div key={activeTab} className="tab-panel-enter">
           {activeTab === 'por_obra' && (
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-left border-collapse">
+            <div className="overflow-x-auto overscroll-x-contain" role="region" aria-label="Tabela por obra e centro de custo" tabIndex={0}>
+              <table className="w-full min-w-[1530px] table-fixed text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th className="py-3 pl-4 pr-2">Obra & CC Único</th>
-                    <th className="w-[100px] py-3 px-2 text-right">Contrato</th>
-                    <th className="hidden xl:table-cell w-[96px] py-3 px-2 text-right">Medido</th>
-                    <th className="w-[96px] py-3 px-2 text-right">Previsto</th>
-                    <th className="w-[100px] py-3 px-2 text-right">Valor Gasto</th>
-                    <th className="w-[96px] py-3 px-2 text-right">Saldo</th>
-                    <th className="w-[114px] py-3 px-2 text-right">Apuração</th>
-                    <th className="hidden xl:table-cell w-[98px] py-3 px-2">Situação</th>
-                    <th className="no-print w-[68px] py-3 pl-2 pr-4 text-right">Ação</th>
+                    <th className="w-[340px] py-4 pl-5 pr-3">Obra & CC Único</th>
+                    <th className="w-[150px] py-4 px-3 text-right">Contrato</th>
+                    <th className="w-[150px] py-4 px-3 text-right">Medido</th>
+                    <th className="w-[150px] py-4 px-3 text-right">Previsto</th>
+                    <th className="w-[160px] py-4 px-3 text-right">Valor Gasto</th>
+                    <th className="w-[160px] py-4 px-3 text-right">Saldo</th>
+                    <th className="w-[180px] py-4 px-3 text-right">Apuração</th>
+                    <th className="w-[140px] py-4 px-3 text-center">Situação</th>
+                    <th className="no-print w-[100px] py-4 pl-3 pr-5 text-right">Ação</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -931,17 +931,17 @@ export function ExpenseReportsView({
                     const isProfit = row.statusResultado === 'lucro';
                     const isLoss = row.statusResultado === 'prejuizo';
                     return (
-                      <tr key={row.obraId} className="hover:bg-blue-50/35 transition-colors align-top">
-                        <td className="py-3 pl-4 pr-2 min-w-0">
+                      <tr key={row.obraId} className="hover:bg-blue-50/35 transition-colors align-middle">
+                        <td className="py-4 pl-5 pr-3 min-w-0">
                           <button
                             type="button"
                             onClick={() => onSelectObra(row.obraId)}
                             className="text-left group block w-full min-w-0"
                           >
-                            <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-700 transition-colors truncate" title={row.obraName}>
+                            <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-700 transition-colors break-words" title={row.obraName}>
                               {row.obraName}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5 truncate" title={`${row.obraCode} · ${row.client} · ${row.ccCode} — ${row.ccName}`}>
+                            <div className="text-[11px] text-slate-500 mt-1 leading-relaxed break-words" title={`${row.obraCode} · ${row.client} · ${row.ccCode} — ${row.ccName}`}>
                               <span className="font-mono">{row.obraCode}</span>
                               <span aria-hidden="true"> · </span>
                               <span>{row.client}</span>
@@ -952,34 +952,31 @@ export function ExpenseReportsView({
                             </div>
                           </button>
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                        <td className="py-4 px-3 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
                           <div>{formatCurrency(row.receitaContratada)}</div>
-                          <div className="xl:hidden text-[10px] text-emerald-700">
-                            Med.: {formatCurrency(row.receitaMedida)}
-                          </div>
                         </td>
-                        <td className="hidden xl:table-cell py-3 px-2 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
+                        <td className="py-4 px-3 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
                           {formatCurrency(row.receitaMedida)}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
+                        <td className="py-4 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
                           {formatCurrency(row.previstoTotal)}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold text-slate-950 whitespace-nowrap">
+                        <td className="py-4 px-3 text-right font-mono text-xs tabular-nums font-semibold text-slate-950 whitespace-nowrap">
                           {formatCurrency(row.realizadoTotal)}
                           <span className="block font-normal text-[10px] text-slate-500">
                             {formatPercent(row.percentualExecutado)} exec.
                           </span>
                         </td>
                         <td
-                          className={`py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
+                          className={`py-4 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
                             row.desvio >= 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
                           {formatSignedCurrency(row.desvio)}
                         </td>
-                        <td className="py-3 px-2 text-right whitespace-nowrap">
+                        <td className="py-4 px-3 text-right whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center gap-1 font-mono text-xs tabular-nums font-semibold ${
+                            className={`flex flex-col items-end gap-0.5 font-mono text-xs tabular-nums font-semibold ${
                               isProfit
                                 ? 'text-emerald-700'
                                 : isLoss
@@ -987,15 +984,14 @@ export function ExpenseReportsView({
                                 : 'text-slate-700'
                             }`}
                           >
-                            {isProfit ? 'Lucro' : isLoss ? 'Prejuízo' : 'Equil.'}
-                            <span aria-hidden="true">·</span>
-                            {formatSignedCurrency(row.resultadoRealizado)}
+                            <span>{isProfit ? 'Lucro' : isLoss ? 'Prejuízo' : 'Equil.'}</span>
+                            <span>{formatSignedCurrency(row.resultadoRealizado)}</span>
                           </span>
                           <span className="block font-mono text-[10px] tabular-nums text-slate-500">
                             Margem {formatPercent(row.margemRealizadaPercent)}
                           </span>
                         </td>
-                        <td className="hidden xl:table-cell py-3 px-2 whitespace-nowrap">
+                        <td className="py-4 px-3 text-center whitespace-nowrap">
                           {row.situacao === 'estourado' ? (
                             <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
                               <AlertTriangle className="h-3.5 w-3.5" />
@@ -1013,7 +1009,7 @@ export function ExpenseReportsView({
                             </span>
                           )}
                         </td>
-                        <td className="no-print py-3 pl-2 pr-4 text-right whitespace-nowrap">
+                        <td className="no-print py-4 pl-3 pr-5 text-right whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => onSelectObra(row.obraId)}
@@ -1029,31 +1025,31 @@ export function ExpenseReportsView({
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
-                    <td className="py-3 pl-4 pr-2 truncate">
+                    <td className="py-4 pl-5 pr-3 truncate">
                       Total ({report.totalObras}{' '}
                       {report.totalObras === 1 ? 'obra' : 'obras'})
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                    <td className="py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                       {formatCurrency(report.receitaContratadaTotal)}
                     </td>
-                    <td className="hidden xl:table-cell py-3 px-2 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                    <td className="py-4 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                       {formatCurrency(report.receitaMedidaTotal)}
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                    <td className="py-4 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
                       {formatCurrency(report.previstoTotal)}
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                    <td className="py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                       {formatCurrency(report.realizadoTotal)}
                     </td>
                     <td
-                      className={`py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                      className={`py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
                         report.desvioTotal >= 0 ? 'text-emerald-700' : 'text-rose-700'
                       }`}
                     >
                       {formatSignedCurrency(report.desvioTotal)}
                     </td>
                     <td
-                      className={`py-3 px-2 text-right font-mono tabular-nums whitespace-nowrap ${
+                      className={`py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
                         isResultProfit
                           ? 'text-emerald-700'
                           : isResultLoss
@@ -1063,8 +1059,8 @@ export function ExpenseReportsView({
                     >
                       {formatSignedCurrency(report.resultadoRealizadoTotal)}
                     </td>
-                    <td className="hidden xl:table-cell py-3 px-2" />
-                    <td className="py-3 pl-2 pr-4" />
+                    <td className="py-4 px-3" />
+                    <td className="py-4 pl-3 pr-5" />
                   </tr>
                 </tfoot>
               </table>
