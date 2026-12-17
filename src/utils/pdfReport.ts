@@ -1193,7 +1193,12 @@ function measurementBalance(row: ObraReport['measurements'][number]): number | n
 }
 
 type BudgetRevision = { natureza: string; original: number; revisado: number; aprovacao?: string };
-type BudgetAccrual = { competencia: string; natureza: string; ferias: number; decimo: number; item_ferias?: string; item_decimo?: string };
+type BudgetAccrual = {
+  competencia: string; natureza: string; ferias: number; decimo: number;
+  item_ferias?: string; item_decimo?: string;
+  // Full FPG values before deducting amounts already settled in the ledger.
+  feriasOriginal?: number; decimoOriginal?: number;
+};
 
 function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[]) {
   const original = new Map<string, number>(report.baseBudget.map(r => [r.category, r.previsto]));
@@ -1334,21 +1339,51 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     },
   });
   if (report.obra.id !== 'obra-17b2805f') return;
+  // Show the complete FPG provisions (including settled portions) as
+  // informative subtotals, without adding them again to the financial result.
+  const fpgTotal = (name: string, kind: 'ferias' | 'decimo') => accruals.reduce((sum, r) => {
+    const item = (kind === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
+    if (item !== name || (report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) return sum;
+    const amount = kind === 'ferias' ? r.feriasOriginal ?? r.ferias : r.decimoOriginal ?? r.decimo;
+    return sum + Math.round(Number(amount || 0) * 100);
+  }, 0);
+  const importedById = new Map(report.imported.map(row => ['imported-cash:' + row.id + ':debito', row]));
+  const fgtsByNature = new Map<string, number>();
+  for (const entry of report.periodCosts) {
+    const source = importedById.get(entry.id);
+    const label = source ? source.plano_financeiro : entry.description;
+    const nature = entry.costCategory?.trim() || report.obra.costCenters.find(c => c.id === entry.costCenterId)?.category?.trim() || 'Geral';
+    // The FGTS rescisory fines classified as Multa 40% are a distinct
+    // nature, and must not be confused with ordinary FGTS.
+    if (!/\bFGTS\b/i.test(label || '') || /multa/i.test(source?.categoria_controladoria || '') || /multa/i.test(label || '')) continue;
+    fgtsByNature.set(nature, (fgtsByNature.get(nature) ?? 0) + Math.round(entry.amount * 100));
+  }
+  const unallocatedFgts = [...fgtsByNature.entries()].reduce((sum, [name, value]) => laborNames.includes(name) ? sum : sum + value, 0);
+  const composition = byNature.map((items, i) => [
+    items[0], items[1], fpgTotal(laborNames[i], 'ferias'), fgtsByNature.get(laborNames[i]) ?? 0,
+    fpgTotal(laborNames[i], 'decimo'), items[2] + items[3], items[4],
+  ]);
   const laborTop = getFinalY(doc, 37) + 11;
-  const top = laborTop > 139 ? (doc.addPage('a4','landscape'), 20) : laborTop;
+  const top = laborTop > 116 ? (doc.addPage('a4','landscape'), 20) : laborTop;
   doc.setFont('helvetica','bold').setFontSize(12).setTextColor(...PALETTE.navy);
   doc.text('Composição da mão de obra', MARGIN_X, top);
   doc.setFont('helvetica','normal').setFontSize(8.5);
-  doc.text('Valores já incluídos no controle por natureza. MOD = mão de obra direta. MOI = mão de obra indireta.', MARGIN_X, top+6);
+  doc.text('Férias e 13º: total apurado nas FPGs por competência. FGTS: baixas vinculadas à mão de obra, sem multa de 40%.', MARGIN_X, top+6);
+  doc.text('Férias, FGTS e 13º são demonstrativos informativos; não somar novamente ao valor gasto.', MARGIN_X, top+11);
   const moneyRow = (items:number[]) => items.map(v => normalizePdfText(formatCurrency(v / 100)));
   autoTable(doc, {
-    startY:top+10, margin:{left:MARGIN_X,right:MARGIN_X,bottom:18},
-    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias','Provisão de 13º','Valor gasto']],
-    body:byNature.map((items,i) => [laborNames[i],...moneyRow(items)]),
-    foot:[['Total direto e indireto',...moneyRow(byNature[0].map((v,i) => v+byNature[1][i]))]],
-    styles:{fontSize:8.5,halign:'right',cellPadding:2},columnStyles:{0:{halign:'left'}},
+    startY:top+15, margin:{left:MARGIN_X,right:MARGIN_X,bottom:25},
+    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias (FPG)','FGTS vinculado','Provisão de 13º (FPG)','Provisões em aberto','Valor gasto']],
+    body:composition.map((items,i) => [laborNames[i],...moneyRow(items)]),
+    foot:[['Total direto e indireto',...moneyRow(composition[0].map((v,i) => v+composition[1][i]))]],
+    styles:{fontSize:8,halign:'right',cellPadding:2,overflow:'linebreak',valign:'middle'},
+    columnStyles:{0:{halign:'left',cellWidth:41}},
     headStyles:{fillColor:PALETTE.navy},footStyles:{fillColor:PALETTE.navy}
   });
+  if (unallocatedFgts !== 0) {
+    doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.navy);
+    doc.text(normalizePdfText('FGTS sem rateio MOD/MOI: ' + formatCurrency(unallocatedFgts / 100) + ' — já contabilizado em outras naturezas; fora do subtotal acima.'), MARGIN_X, getFinalY(doc, top+15)+6);
+  }
 }
 
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget) {
@@ -1425,7 +1460,8 @@ export async function createObraReportPdf(params: ObraReportOptions) {
       throw new Error('Provisões incompletas. Verifique as 13 competências da folha antes de exportar.');
     accruals = result.data.map(r => {
       const pagoAte=(data:string|null,valor:number)=>data&&(!report.range.to||data<=report.range.to)?Math.round(Number(valor)*100):0;
-      return {...r, ferias:Math.max(0,Math.round(Number(r.ferias)*100)-pagoAte(r.baixa,r.vinc_ferias)-pagoAte(r.data_ferias,r.pago_ferias))/100,
+      return {...r, feriasOriginal: Number(r.ferias || 0), decimoOriginal: Number(r.decimo || 0),
+        ferias:Math.max(0,Math.round(Number(r.ferias)*100)-pagoAte(r.baixa,r.vinc_ferias)-pagoAte(r.data_ferias,r.pago_ferias))/100,
         decimo:Math.max(0,Math.round(Number(r.decimo)*100)-pagoAte(r.baixa,r.vinc_decimo)-pagoAte(r.data_decimo,r.pago_decimo))/100};
     });
   }
