@@ -68,6 +68,7 @@ interface ObraDashboardProps {
   onAddEntry: (defaultCcId?: string | null, defaultType?: LancamentoType) => void;
   onEditEntry: (entry: Lancamento) => void;
   onToggleEntryStatus?: (entry: Lancamento) => Promise<void>;
+  onRemoveManual?: (id:string)=>Promise<void>;
   onDeleteEntry: (entryId: string, description: string) => void;
   onViewReport: (obraId: string) => void;
   onOpenSettings?: () => void;
@@ -87,7 +88,7 @@ export function ObraDashboard({
   onAddEntry,
   onEditEntry,
   onToggleEntryStatus,
-  onDeleteEntry,
+  onDeleteEntry,onRemoveManual,
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
@@ -732,7 +733,7 @@ export function ObraDashboard({
         {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Movimentações Financeiras'],['measurements','Medições'],['dre','DRE Geral'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>{if(id==='ledger')setFinancialNature(undefined);setObraTab(id);}} className="project-tab">{label}</button>)}
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
-      {obraTab==='ledger' && <FinancialMovements key={obra.id} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
+      {obraTab==='ledger' && <FinancialMovements onRemoveManual={onRemoveManual} key={obra.id} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
       {awaitingResults && ['summary','dre'].includes(obraTab) && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed||importedError?'Resultado indisponível. Confira a carga das 13 competências e dos pagamentos.':'Carregando pagamentos e provisões das 13 competências…'} <button className="underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></p>}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
