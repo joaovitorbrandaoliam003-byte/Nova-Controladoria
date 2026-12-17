@@ -1348,19 +1348,17 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
     return sum + Math.round(Number(amount || 0) * 100);
   }, 0);
   const importedById = new Map(report.imported.map(row => ['imported-cash:' + row.id + ':debito', row]));
-  const fgtsByNature = new Map<string, number>();
+  let fgtsTotal = 0;
   for (const entry of report.periodCosts) {
     const source = importedById.get(entry.id);
     const label = source ? source.plano_financeiro : entry.description;
-    const nature = entry.costCategory?.trim() || report.obra.costCenters.find(c => c.id === entry.costCenterId)?.category?.trim() || 'Geral';
     // The FGTS rescisory fines classified as Multa 40% are a distinct
     // nature, and must not be confused with ordinary FGTS.
     if (!/\bFGTS\b/i.test(label || '') || /multa/i.test(source?.categoria_controladoria || '') || /multa/i.test(label || '')) continue;
-    fgtsByNature.set(nature, (fgtsByNature.get(nature) ?? 0) + Math.round(entry.amount * 100));
+    fgtsTotal += Math.round(entry.amount * 100);
   }
-  const unallocatedFgts = [...fgtsByNature.entries()].reduce((sum, [name, value]) => laborNames.includes(name) ? sum : sum + value, 0);
   const composition = byNature.map((items, i) => [
-    items[0], items[1], fpgTotal(laborNames[i], 'ferias'), fgtsByNature.get(laborNames[i]) ?? 0,
+    items[0], items[1], fpgTotal(laborNames[i], 'ferias'),
     fpgTotal(laborNames[i], 'decimo'), items[2] + items[3], items[4],
   ]);
   const laborTop = getFinalY(doc, 37) + 11;
@@ -1368,21 +1366,21 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
   doc.setFont('helvetica','bold').setFontSize(12).setTextColor(...PALETTE.navy);
   doc.text('Composição da mão de obra', MARGIN_X, top);
   doc.setFont('helvetica','normal').setFontSize(8.5);
-  doc.text('Férias e 13º: total apurado nas FPGs por competência. FGTS: baixas vinculadas à mão de obra, sem multa de 40%.', MARGIN_X, top+6);
-  doc.text('Férias, FGTS e 13º são demonstrativos informativos; não somar novamente ao valor gasto.', MARGIN_X, top+11);
+  doc.text('Férias e 13º: total apurado nas FPGs por competência.', MARGIN_X, top+6);
+  doc.text('Férias e 13º são demonstrativos informativos; não somar novamente ao valor gasto.', MARGIN_X, top+11);
   const moneyRow = (items:number[]) => items.map(v => normalizePdfText(formatCurrency(v / 100)));
   autoTable(doc, {
     startY:top+15, margin:{left:MARGIN_X,right:MARGIN_X,bottom:25},
-    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias (FPG)','FGTS vinculado','Provisão de 13º (FPG)','Provisões em aberto','Valor gasto']],
+    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias (FPG)','Provisão de 13º (FPG)','Provisões em aberto','Valor gasto']],
     body:composition.map((items,i) => [laborNames[i],...moneyRow(items)]),
     foot:[['Total direto e indireto',...moneyRow(composition[0].map((v,i) => v+composition[1][i]))]],
     styles:{fontSize:8,halign:'right',cellPadding:2,overflow:'linebreak',valign:'middle'},
     columnStyles:{0:{halign:'left',cellWidth:41}},
     headStyles:{fillColor:PALETTE.navy},footStyles:{fillColor:PALETTE.navy}
   });
-  if (unallocatedFgts !== 0) {
+  if (fgtsTotal !== 0) {
     doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.navy);
-    doc.text(normalizePdfText('FGTS sem rateio MOD/MOI: ' + formatCurrency(unallocatedFgts / 100) + ' — já contabilizado em outras naturezas; fora do subtotal acima.'), MARGIN_X, getFinalY(doc, top+15)+6);
+    doc.text(normalizePdfText('FGTS global, sem multa de 40%: ' + formatCurrency(fgtsTotal / 100) + ' — já contabilizado no gasto da obra.'), MARGIN_X, getFinalY(doc, top+15)+6);
   }
 }
 
