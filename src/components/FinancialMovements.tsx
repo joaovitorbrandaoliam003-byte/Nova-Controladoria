@@ -589,10 +589,8 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
 
 
 
- const porMes=new Map(linhas.map(({r})=>[r.competencia,Number(r.total_inss_competencia)]));
- const resumoMensal=Array.from(porMes.values()).reduce((s,v)=>s+Math.round(v*100),0)/100;
  const resumo=[
-   [plano==='inss'?'INSS individual':plano==='ferias'?'Férias + 1/3 na FPG':'13º salário na FPG',formatCurrency(total)],
+   [plano==='inss'?'INSS patronal':plano==='ferias'?'Férias + 1/3 na FPG':'13º salário na FPG',formatCurrency(total)],
    
    ['Mão de Obra Direta',formatCurrency(totalProvisao('Mão de Obra Direta'))],
    ['Mão de Obra Indireta',formatCurrency(totalProvisao('Mão de Obra Indireta'))],
@@ -608,21 +606,31 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
    const ExcelJS=(await import('exceljs')).default;
    const book=new ExcelJS.Workbook();
    const sheet=book.addWorksheet(plano==='inss'?'INSS':plano==='ferias'?'Férias':'13º salário',{views:[{state:'frozen',ySplit:1}]});
-   sheet.columns=headers.map((header,i)=>({header,width:[16,44,17,39,26,17,19,11,40,23,29][i]}));
-   sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
-   sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}};
-   for(const {r,valor} of linhas)sheet.addRow([new Date(r.competencia+'T00:00:00Z'),r.funcionario,documento(r),labels[plano],r.natureza,0,valor,r[linha],r[item]||"A classificar",origem(r),centro]);
-   sheet.autoFilter='A1:K'+sheet.rowCount;
-   sheet.getColumn(1).numFmt='dd/mm/yyyy';
-   sheet.getColumn(6).numFmt='"R$" #,##0.00';
-   sheet.getColumn(7).numFmt='"R$" #,##0.00';
-   sheet.addRow(['Total',null,null,null,null,0,{formula:'SUBTOTAL(109,G2:G'+sheet.rowCount+')',result:total}]).font={bold:true};
+   if(plano==='inss'){
+     sheet.columns=[{header:'FPG',width:15},{header:'NOME',width:44},{header:'MÃO DE OBRA',width:20},{header:'INSS PATRONAL',width:22}];
+     for(const {r,valor} of linhas)sheet.addRow([r.competencia.slice(2,7).replace('-','.'),r.funcionario,r.natureza==='Mão de Obra Direta'?'Direta':r.natureza==='Mão de Obra Indireta'?'Indireta':r.natureza,valor]);
+     sheet.autoFilter='A1:D'+sheet.rowCount;
+     sheet.getColumn(4).numFmt='"R$" #,##0.00';
+     sheet.addRow(['TOTAL',null,null,{formula:'SUBTOTAL(109,D2:D'+sheet.rowCount+')',result:total}]).font={bold:true};
+     sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+     sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}};
+   }else{
+     sheet.columns=headers.map((header,i)=>({header,width:[16,44,17,39,26,17,19,11,40,23,29][i]}));
+     sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
+     sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1E293B'}};
+     for(const {r,valor} of linhas)sheet.addRow([new Date(r.competencia+'T00:00:00Z'),r.funcionario,documento(r),labels[plano],r.natureza,0,valor,r[linha],r[item]||"A classificar",origem(r),centro]);
+     sheet.autoFilter='A1:K'+sheet.rowCount;
+     sheet.getColumn(1).numFmt='dd/mm/yyyy';
+     sheet.getColumn(6).numFmt='"R$" #,##0.00';
+     sheet.getColumn(7).numFmt='"R$" #,##0.00';
+     sheet.addRow(['Total',null,null,null,null,0,{formula:'SUBTOTAL(109,G2:G'+sheet.rowCount+')',result:total}]).font={bold:true};
+   }
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
    link.download='AngloGold-'+plano+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
  }
  return <section className="space-y-3">
- <p className="text-sm text-slate-600">Competência da folha • Débito original da FPG, inclusive nas parcelas já baixadas. {labels[plano]}</p>
+ {plano!=='inss'&&<p className="text-sm text-slate-600">Competência da folha • Débito original da FPG, inclusive nas parcelas já baixadas. {labels[plano]}</p>}
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-live="polite">
  {resumo.map(([titulo,valor])=><div key={titulo} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
    <p className="text-sm text-slate-500">{titulo}</p>
@@ -637,9 +645,13 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  <button className={button} disabled={!linhas.length} onClick={()=>void exportar().catch(e=>window.alert(String(e)))}>Exportar Excel</button>
  </div>
  {msg&&<p role="status" className="text-sm font-semibold">{msg}</p>}
- {plano==='inss'&&!nome&&!tipo&&!filtro&&<div className="rounded-lg bg-amber-50 p-3 text-sm">Total da linha TOTAL das folhas selecionadas <b>{formatCurrency(resumoMensal)}</b> • Diferença frente à soma individual <b>{formatCurrency(resumoMensal-total)}</b>. Ajustes da folha não foram rateados entre funcionários.</div>}
- <p className="text-xs text-slate-600">{plano==='inss'?'Folha individual':plano==='decimo'?'Seção 4 • Provisão de 13º salário':'Seção 3 • Férias com 1/3 constitucional'} — a coluna Linha indica a posição na aba FPG de origem.</p>
- <div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
+
+ {plano!=='inss'&&<p className="text-xs text-slate-600">{plano==='decimo'?'Seção 4 • Provisão de 13º salário':'Seção 3 • Férias com 1/3 constitucional'} — a coluna Linha indica a posição na aba FPG de origem.</p>}
+ {plano==='inss'?<div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
+ <thead className="sticky top-0 z-10 bg-slate-800 text-white"><tr><th className="p-3">FPG</th><th className="p-3">NOME</th><th className="p-3">MÃO DE OBRA</th><th className="p-3 text-right">INSS PATRONAL</th></tr></thead>
+ <tbody>{linhas.map(({r,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario}><td className="p-3">{r.competencia.slice(2,7).replace('-','.')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza==='Mão de Obra Direta'?'Direta':r.natureza==='Mão de Obra Indireta'?'Indireta':r.natureza}</td><td className="p-3 text-right font-semibold tabular-nums">{valor===0?'—':formatCurrency(valor)}</td></tr>)}</tbody>
+ <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={3} className="p-3">TOTAL</td><td className="p-3 text-right">{formatCurrency(total)}</td></tr></tfoot>
+ </table></div>:<div className="max-h-[65vh] overflow-auto"><table className="w-full whitespace-nowrap text-sm text-left">
  <thead className="sticky top-0 z-10 bg-slate-800 text-white"><tr>{[...headers,'Ações'].map((s,i)=><th key={s} className={[5,6,7].includes(i)?'p-3 text-right':'p-3'}>{s}</th>)}</tr></thead>
  <tbody>{linhas.map(({r,k,valor})=><tr className="border-b even:bg-slate-50" key={r.competencia+r.funcionario+k}>
  <td className="p-3">{r.competencia.split('-').reverse().join('/')}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{documento(r)}</td><td className="p-3">{labels[k]}</td><td className="p-3">{r.natureza}</td>
@@ -649,5 +661,5 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  <td className="p-3">{edit===r?<div className="flex gap-2"><button className={button} disabled={saving} onClick={()=>void salvar(r)}>{saving?'Salvando…':'Salvar'}</button><button className={button} disabled={saving} onClick={()=>setEdit(null)}>Cancelar</button></div>:<button className={button} disabled={saving} onClick={()=>{setMsg('');setDraft(r[item]||'');setEdit(r)}}>{r[item]?'Editar vínculo':'Vincular'}</button>}</td>
  </tr>)}</tbody>
  <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(0)}</td><td className="p-3 text-right">{formatCurrency(total)}</td><td colSpan={5}/></tr></tfoot>
- </table></div></section>;
+ </table></div>}</section>;
 }
