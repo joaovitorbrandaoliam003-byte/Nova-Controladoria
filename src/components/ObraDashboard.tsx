@@ -544,11 +544,6 @@ export function ObraDashboard({
 
   const hasImportedCash = importedRows.length > 0;
   const displayedSpend = hasImportedCash ? cashflowBreakdown.totalPago + provisionCost : summary.totalRealizado;
-  // Same 304 → 231 credits shown separately in FinancialMovements. Signed debits already reduce displayedSpend.
-  const warehouseCreditCents = obra.id === 'obra-17b2805f' ? importedRows.reduce((sum,row) =>
-    Number(row.credito) === 0 && Number(row.debito) < 0 && /^origem\s*304\s*[-–—]\s*destino\s*231$/i.test((row.contraparte ?? '').trim())
-      ? sum - Math.round(Number(row.debito)*100) : sum, 0) : 0;
-  const beforeWarehouseCredits = (Math.round(displayedSpend * 100) + warehouseCreditCents) / 100;
   const displayedBudgetBalance = summary.totalPrevisto - displayedSpend;
   const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
   const usePaidMeasurements = isAngloGold && hasImportedCash && paidMeasurements.length > 0 &&
@@ -896,7 +891,7 @@ export function ObraDashboard({
             className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>Valor Gasto{warehouseCreditCents ? ' · antes dos estornos 304 → 231' : provisionCost ? ' · com provisões' : hasImportedCash ? ' · pagamentos' : ''}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>{isAngloGold ? 'Gasto líquido' : provisionCost ? 'Valor Gasto · com provisões' : hasImportedCash ? 'Valor Gasto · pagamentos' : 'Valor Gasto'}</span></span>
               {obra.costCenters[0] && (
                 <button
                   type="button"
@@ -908,17 +903,11 @@ export function ObraDashboard({
               )}
             </div>
             <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
-              {formatCurrency(beforeWarehouseCredits)}{provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Inclui {formatCurrency(provisionCost)} de férias e 13º</span>}
+              {formatCurrency(displayedSpend)}{!isAngloGold&&provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Inclui {formatCurrency(provisionCost)} de férias e 13º</span>}
             </p>
-            {warehouseCreditCents > 0 && (
-              <div className="mt-2 space-y-1 text-xs tabular-nums">
-                <div className="flex flex-wrap justify-between gap-1 text-emerald-700"><span>Créditos de estorno 304 → 231</span><strong>− {formatCurrency(warehouseCreditCents/100)}</strong></div>
-                <div className="flex flex-wrap justify-between gap-1 font-semibold text-slate-800"><span>Gasto líquido</span><span>{formatCurrency(displayedSpend)}</span></div>
-              </div>
-            )}
             <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                <span className="text-slate-500">{warehouseCreditCents ? 'Previsto − gasto líquido' : 'Saldo (Prev. − Gasto)'}</span>
+              {!isAngloGold && (<div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                <span className="text-slate-500">Saldo (Prev. − Gasto)</span>
                 <span
                   className={`font-mono font-semibold whitespace-nowrap ${
                     displayedBudgetBalance >= 0 ? 'text-emerald-700' : 'text-rose-700'
@@ -926,7 +915,7 @@ export function ObraDashboard({
                 >
                   {formatSignedCurrency(displayedBudgetBalance)}
                 </span>
-              </div>
+              </div>)}
               <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
