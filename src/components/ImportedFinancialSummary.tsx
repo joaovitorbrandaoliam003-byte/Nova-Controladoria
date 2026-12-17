@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import type {FinancialRow} from '../utils/financialImport';
 import type {Obra} from '../types/construction';
-import {manualCashRows,resolveImportedCostNature} from '../utils/cashProjection';
+import {paidMeasurementRows,manualCashRows,resolveImportedCostNature} from '../utils/cashProjection';
 import {computeCategoryBreakdown,formatCurrency} from '../utils/finance';
 export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature,obra,paidSummary}:{rows:FinancialRow[];mode:string;paidSummary?:{count:number;revenue:number;spend:number;result:number;balance:number};contract:number;budget:number;obra:Obra;onViewNature?:(nature:string)=>void}){
  const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
  const [filter,setFilter]=useState('Todos');
  if(!imported.length)return null;
- const rows:FinancialRow[] = [...imported,...manualCashRows(obra,imported)];
+ const rows:FinancialRow[] = [...paidMeasurementRows(obra,imported),...manualCashRows(obra,imported)];
  const sum=(k:'credito'|'debito')=>rows.reduce((a,r)=>a+Math.round(Number(r[k])*100),0)/100;
  const credit=sum('credito'),debit=sum('debito');
  const by=(key:(r:FinancialRow)=>string, source = rows)=>{const m=new Map<string,{credit:number;debit:number}>();for(const r of source){const k=key(r)||'Não classificado';const x=m.get(k)||{credit:0,debit:0};x.credit+=Math.round(Number(r.credito)*100);x.debit+=Math.round(Number(r.debito)*100);m.set(k,x);}return [...m].map(([k,v])=>({k,credit:v.credit/100,debit:v.debit/100}));};
@@ -42,7 +42,7 @@ export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature
    .sort((a, b) => a.k.localeCompare(b.k, 'pt-BR', { numeric: true }));
  const suppliers=by(r=>r.contraparte).filter(r=>r.debit!==0).sort((a,b)=>b.debit-a.debit);
  const money=formatCurrency;
- const table=(items:{k:string;credit:number;debit:number}[],abc=false)=>{let running=0;return <div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Item</th>{!abc&&<th className="text-right">Recebimentos</th>}<th className="text-right">Pagamentos</th><th className="text-right">{abc?'Classe / participação':'Saldo'}</th></tr></thead><tbody>{items.map(x=>{const before=running;const share=debit?x.debit/debit*100:0;running+=share;return <tr key={x.k} className="border-t"><td className="p-2">{x.k}</td>{!abc&&<td className="text-right">{money(x.credit)}</td>}<td className="text-right">{money(x.debit)}</td><td className="text-right">{abc?(before<80?'A':before<95?'B':'C')+' · '+share.toFixed(2)+'%':money(x.credit-x.debit)}</td></tr>})}</tbody></table></div>};
+ const table=(items:{k:string;credit:number;debit:number}[],abc=false)=>{let running=0;return <div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Item</th>{!abc&&<th className="text-right">{obra.id==='obra-17b2805f'?'Medições pagas':'Recebimentos'}</th>}<th className="text-right">Pagamentos</th><th className="text-right">{abc?'Classe / participação':'Saldo'}</th></tr></thead><tbody>{items.map(x=>{const before=running;const share=debit?x.debit/debit*100:0;running+=share;return <tr key={x.k} className="border-t"><td className="p-2">{x.k}</td>{!abc&&<td className="text-right">{money(x.credit)}</td>}<td className="text-right">{money(x.debit)}</td><td className="text-right">{abc?(before<80?'A':before<95?'B':'C')+' · '+share.toFixed(2)+'%':money(x.credit-x.debit)}</td></tr>})}</tbody></table></div>};
  const collapsible = (title: string, items: { k: string; credit: number; debit: number }[], content?: React.ReactNode) => (
    <details className="group rounded-lg border border-slate-200">
      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
@@ -101,12 +101,12 @@ export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature
  const paid = mode==='summary' ? paidSummary : undefined;
  const indicators = paid ? [
    ['Medições já pagas',paid.revenue],['Gasto líquido',paid.spend],['Resultado das medições pagas',paid.result],['Previsto − gasto líquido',paid.balance]
- ] : [[obra.id==='obra-17b2805f'?'Créditos do Sienge':'Receitas recebidas',credit],['Despesas pagas',debit],['Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]];
-  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{paid?'Financeiro realizado — medições pagas':mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — caixa consolidado'}</h2><p className="text-sm text-slate-500">{paid ? <>Base de cálculo de {paid.count} medições já pagas. O fluxo de caixa considera os créditos registrados no Sienge.</> : <>{rows.length} movimentações por data de baixa. Inclui pagamentos manuais conciliados e desconta devoluções.</>}</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{indicators.map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
+ ] : [[obra.id==='obra-17b2805f'?'Medições já pagas':'Receitas recebidas',credit],['Despesas pagas',debit],[obra.id==='obra-17b2805f'?'Resultado das medições pagas':'Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]];
+  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{paid?'Financeiro realizado — medições pagas':mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash' && obra.id==='obra-17b2805f'?'Medições pagas e despesas por mês':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — caixa consolidado'}</h2><p className="text-sm text-slate-500">{paid ? <>Base de cálculo de {paid.count} medições já pagas.</> : <>{rows.length} movimentações por data de baixa. Inclui pagamentos manuais conciliados e desconta devoluções.</>}</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{indicators.map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
  {(mode === 'cash' || mode === 'dre') && collapsible('Fechamento mensal realizado', monthly)}
  {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', classifiedPayments, classifiedTable)}
- {(mode === 'dre' || mode === 'summary') && collapsible(paid?'Movimentações de caixa por plano financeiro':'Movimentações por plano financeiro', plans)}
+ {(mode === 'dre' || mode === 'summary') && collapsible(paid?'Medições e despesas por plano financeiro':'Movimentações por plano financeiro', plans)}
 
 
  </section>;
