@@ -546,8 +546,8 @@ export function ObraDashboard({
   const displayedSpend = hasImportedCash ? cashflowBreakdown.totalPago + provisionCost : summary.totalRealizado;
   const displayedBudgetBalance = summary.totalPrevisto - displayedSpend;
   const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
-  const usePaidMeasurements = isAngloGold && hasImportedCash && paidMeasurements.length > 0 &&
-    paidMeasurements.every(entry => measuredAmount(entry) > 0);
+  const usePaidMeasurements = isAngloGold;
+
   const displayedRevenue = usePaidMeasurements ? measurementTotal(paidMeasurements) : cashflowBreakdown.receitaRecebida;
   const displayedResult = hasImportedCash
     ? (Math.round(displayedRevenue * 100) - Math.round(displayedSpend * 100)) / 100
@@ -737,8 +737,8 @@ export function ObraDashboard({
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
-      {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={cashflowBreakdown.receitaRecebida} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
-      {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
+      {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={displayedRevenue} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
+      {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries.filter(e=>!usePaidMeasurements||e.type!=='receita'),...(usePaidMeasurements?paidMeasurements.map(e=>({...e,amount:measuredAmount(e),receivedAmount:measuredAmount(e)})):[]),...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
         const paid = paidMeasurements;
         const open = measurements.filter(entry => entry.status === 'Pendente');
@@ -1006,10 +1006,10 @@ export function ObraDashboard({
           <div className="px-5 py-3 border-b border-slate-200 bg-slate-50"><h3 className="text-sm font-semibold text-slate-800">Fluxo de caixa e economia</h3></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-px bg-slate-200">
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Créditos do Sienge e valores a receber' : 'Receita Recebida vs. A Receber'}</p>
+              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Medições pagas e a receber' : 'Receita Recebida vs. A Receber'}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p className="font-display text-lg font-bold tabular-nums text-emerald-700 whitespace-nowrap">
-                  {formatCurrency(cashflowBreakdown.receitaRecebida)}
+                  {formatCurrency(displayedRevenue)}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
                   A rec.: {formatCompactCurrency(cashflowBreakdown.receitaAReceber)}
@@ -1030,17 +1030,17 @@ export function ObraDashboard({
             </div>
 
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">Saldo de caixa</p>
+              <p className="text-xs text-slate-500">{usePaidMeasurements?'Resultado das medições pagas':'Saldo de caixa'}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${
-                    (cashflowBreakdown.receitaRecebida-cashflowBreakdown.totalPago) >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    (displayedRevenue-(usePaidMeasurements?displayedSpend:cashflowBreakdown.totalPago)) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
-                  {formatSignedCurrency((cashflowBreakdown.receitaRecebida-cashflowBreakdown.totalPago))}
+                  {formatSignedCurrency((displayedRevenue-(usePaidMeasurements?displayedSpend:cashflowBreakdown.totalPago)))}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
-                  Medido: {formatSignedCurrency(totalMeasured - summary.totalRealizado)}
+                  {usePaidMeasurements ? paidMeasurements.length + ' medições pagas' : 'Medido: ' + formatSignedCurrency(totalMeasured - summary.totalRealizado)}
                 </span>
               </div>
             </div>
