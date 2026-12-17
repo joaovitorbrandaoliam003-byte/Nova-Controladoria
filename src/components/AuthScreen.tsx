@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Eye, EyeOff, Lock, Mail, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { ArrowRight, AlertTriangle, Eye, EyeOff, Lock, Mail, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 type AuthMode = 'login' | 'register' | 'reset';
@@ -7,7 +7,7 @@ type AuthMode = 'login' | 'register' | 'reset';
 export function AuthScreen() {
   const {
     provider,
-    supabaseHost,
+
     missingEnv,
     configError,
     authUrlError,
@@ -37,6 +37,7 @@ export function AuthScreen() {
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
+    setShowPassword(false);
     setError('');
     setInfoMessage('');
     setPendingConfirmationEmail(null);
@@ -53,7 +54,7 @@ export function AuthScreen() {
     try {
       await resendConfirmation(trimmedEmail);
       setInfoMessage(
-        'Novo link de confirmação enviado pelo Supabase! Verifique sua caixa de entrada ou spam.'
+        'Novo link de confirmação enviado! Verifique sua caixa de entrada ou spam.'
       );
     } catch (err) {
       setError(
@@ -83,7 +84,7 @@ export function AuthScreen() {
       try {
         await resetPassword(trimmedEmail);
         setInfoMessage(
-          'Se o e-mail estiver cadastrado no Supabase, enviamos as instruções de redefinição de senha.'
+          'Se o e-mail estiver cadastrado, enviamos as instruções de redefinição de senha.'
         );
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Erro ao solicitar redefinição.');
@@ -115,12 +116,12 @@ export function AuthScreen() {
           setPendingConfirmationEmail(trimmedEmail);
           setInfoMessage(
             res.message ||
-              'Acesso criado no autenticador do Supabase. Confirme o link enviado ao seu e-mail para entrar.'
+              'Acesso criado. Confirme o link enviado ao seu e-mail para entrar.'
           );
         }
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Não foi possível criar sua conta no Supabase.'
+          err instanceof Error ? err.message : 'Não foi possível criar sua conta.'
         );
       } finally {
         setSubmitting(false);
@@ -167,132 +168,55 @@ export function AuthScreen() {
   const isInvalidCredentialsError =
     provider === 'supabase' && error.toLowerCase().includes('e-mail ou senha inválidos');
 
-  const titleText =
-    mode === 'login'
-      ? 'Acessar Controladoria'
-      : mode === 'register'
-      ? 'Criar Conta no Supabase'
-      : 'Recuperar Senha';
-
-  const subtitleText =
-    mode === 'login'
-      ? 'Entre com suas credenciais do Supabase para gerenciar obras e custos.'
-      : mode === 'register'
-      ? 'Cadastre seu usuário diretamente no autenticador do Supabase.'
-      : 'Informe seu e-mail cadastrado para receber o link de recuperação.';
-
+  const titleText = mode === 'login' ? 'Boas-vindas' : mode === 'register' ? 'Criar conta' : 'Recuperar senha';
+  const subtitleText = mode === 'login' ? 'Entre para acessar a Controladoria Projetele.' : mode === 'register' ? 'Preencha seus dados para acessar a Controladoria.' : 'Informe seu e-mail para receber o link de recuperação.';
+  const levels = [0,1,2,3,4];
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F6F7F9]">
-      {/* Left Architectural Brand & Pillar Panel */}
-      <aside className="lg:col-span-5 auth-blueprint-grid text-slate-100 px-6 py-5 lg:px-14 lg:py-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800/80">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-blue-600 flex items-center justify-center font-mono text-xs font-bold tracking-tight text-white">
-              CP
-            </div>
-            <span className="font-display text-lg font-bold tracking-tight text-white">
-              Controladoria Projetele
-            </span>
-          </div>
-
-          <h1 className="mt-4 lg:mt-12 text-xl sm:text-2xl lg:text-[34px] font-bold tracking-tight text-white leading-[1.2] lg:leading-[1.15] text-balance max-w-md">
-            Controladoria financeira precisa para cada obra.
-          </h1>
-          <p className="hidden lg:block mt-4 text-[15px] text-slate-300 leading-relaxed max-w-md">
-            Separe com clareza o teto contratual, o custo previsto e o valor gasto real para acompanhar margens e caixa sem distorções.
-          </p>
-
-          <dl className="hidden lg:block mt-10 divide-y divide-slate-800/90 border-y border-slate-800/90">
-            <div className="py-4">
-              <dt className="flex items-baseline gap-2.5 text-sm font-semibold text-white">
-                <span className="font-mono text-xs text-blue-400 tabular-nums">01.</span>
-                <span>Valor Global do Contrato</span>
-              </dt>
-              <dd className="mt-1 pl-7 text-xs text-slate-400 leading-relaxed">
-                Teto fixo da obra com controle mensal de medições pagas e a receber.
-              </dd>
-            </div>
-            <div className="py-4">
-              <dt className="flex items-baseline gap-2.5 text-sm font-semibold text-white">
-                <span className="font-mono text-xs text-blue-400 tabular-nums">02.</span>
-                <span>Valor Previsto e Valor Gasto</span>
-              </dt>
-              <dd className="mt-1 pl-7 text-xs text-slate-400 leading-relaxed">
-                Custos discriminados por natureza e fornecedor, subtraídos diretamente do contrato.
-              </dd>
-            </div>
-            <div className="py-4">
-              <dt className="flex items-baseline gap-2.5 text-sm font-semibold text-white">
-                <span className="font-mono text-xs text-blue-400 tabular-nums">03.</span>
-                <span>Apuração Real e Curva S</span>
-              </dt>
-              <dd className="mt-1 pl-7 text-xs text-slate-400 leading-relaxed">
-                Indicadores de lucro ou prejuízo, radar de desvios e exportação em CSV ou PDF.
-              </dd>
-            </div>
-          </dl>
+    <div className="grid grid-rows-[auto_1fr] lg:grid-rows-1 min-h-screen bg-white text-slate-950 lg:grid-cols-2" style={{minHeight:'100dvh'}}>
+      <aside className="relative isolate flex flex-col overflow-hidden text-white" style={{background:'radial-gradient(ellipse at 75% 85%, #124e86, transparent 63%), linear-gradient(145deg,#081931,#0c2b55)'}}>
+        <div aria-hidden="true" className="absolute inset-0 opacity-[0.06]" style={{backgroundImage:'linear-gradient(#afdfff 1px,transparent 1px),linear-gradient(90deg,#afdfff 1px,transparent 1px)',backgroundSize:'44px 44px'}}/>
+        <div className="relative flex items-center gap-3 px-6 py-6 lg:px-[10%] lg:pt-12">
+          <svg aria-hidden="true" width="44" height="46" viewBox="0 0 44 46" fill="none">
+            <path d="M3 12L22 1l19 11v11L22 12 3 23Z" fill="#60ddff"/>
+            <path d="M3 27l9-5v18l-9 5zm13-7 6-3.5 16 9L16 38V28l6-3.5-6-3.4Z" fill="white"/>
+          </svg>
+          <div><div className="font-display text-xl font-bold tracking-[.1em] leading-tight">PROJETELE</div><div className="mt-1 text-[10px] font-medium tracking-[.36em] text-blue-100">ENGENHARIA</div></div>
         </div>
-
-        <div className="hidden lg:flex mt-10 items-center gap-2.5 text-xs text-slate-400">
-          <ShieldCheck
-            className={`h-4 w-4 shrink-0 ${
-              provider === 'supabase' ? 'text-emerald-400' : 'text-amber-400'
-            }`}
-            aria-hidden="true"
-          />
-          <span>
-            {provider === 'supabase'
-              ? `Autenticador Supabase ativo${supabaseHost ? ` (${supabaseHost})` : ''}.`
-              : 'Autenticador Supabase aguardando variáveis de ambiente neste servidor.'}
-          </span>
+        <div className="relative hidden lg:block px-[10%] mt-[6vh]">
+          <h1 className="font-display font-bold tracking-[-.045em]" style={{fontSize:'clamp(42px,4.15vw,82px)',lineHeight:1.07}}>Controladoria<br/><span style={{color:'#78dcff'}}>de obras</span></h1>
+          <p className="mt-5 max-w-sm text-base leading-relaxed text-blue-100">Acompanhe contratos, medições e custos de cada obra em um só lugar.</p>
         </div>
+        <svg aria-hidden="true" className="relative mt-auto hidden w-full lg:block" viewBox="0 0 760 448" style={{maxHeight:'55vh'}} fill="none" stroke="#82d6ff" strokeWidth="1">
+          <defs>
+            <linearGradient id="glassCP" x2="0" y2="1"><stop stopColor="#308cc3"/><stop offset="1" stopColor="#103d70"/></linearGradient>
+            <pattern id="windowsCP" width="14" height="38" patternUnits="userSpaceOnUse"><rect width="14" height="38" fill="url(#glassCP)" stroke="#78cfff" strokeWidth=".65"/><path d="M3 0v38M0 29h14" opacity=".52"/></pattern>
+            <g id="craneCP"><path d="M0 0h27v304H0z"/>{Array.from({length:11},(_,i)=><path key={i} transform={'translate(0 '+i*27+')'} d="M0 0h27L0 27h27L0 0" />)}</g>
+          </defs>
+          <g opacity=".38" strokeDasharray="6 6"><path d="M-10 236L650 490M-40 411L740 111M100 480L780 218M20 181L720 450M130 75v390M405 80v390M618 105v360"/></g>
+          <g transform="translate(552 90)" stroke="#83ceff" opacity=".85">
+            <use href="#craneCP"/><path d="M-330 0H149V-15H-330zM-305 -15L13 -74l119 59M-149 -15L13 -74L75 -15M0 -15L13 -74l14 59M-22 0v26h22M-22 16h22M-11 0v16"/>
+            {Array.from({length:23},(_,i)=><path key={i} transform={'translate('+(-330+i*20)+' 0)'} d="M0 0l10 -15L20 0"/>)}
+            <path d="M98 2h43v33H98zM-253 0v69l5 7 5-7V0M-248 76v8q7 7 8-2" fill="#134574"/>
+          </g>
+          <g transform="translate(342 446)">
+            {levels.map(i=><g key={i} transform={'translate(0 '+(-i*45)+')'}>
+              <path d="M-224 -86L50 -191L274 -105L0 0Z" fill="#113b68"/>
+              {Array.from({length:6},(_,j)=><path key={j} transform={'translate('+(j*54.8)+' '+(-21*j)+')'} d="M0 0l-224 -86M0 0v-45M-4 -2v-45M-224 -86v-45" />)}
+              {levels.map(j=><path key={j} transform={'translate('+(-56*j)+' '+(-21.5*j)+')'} d="M0 0L274 -105M0 0v-45M274 -105v-45"/>)}
+              <path d="M-224 -86L0 0L274 -105v5L0 5L-224 -81Z" fill="#63b9ee"/>
+              {i<4 && <rect transform="skewY(21)" x="-224" y="-44" width="224" height="42" fill="url(#windowsCP)"/>}
+              {i<3 && <rect transform="skewY(-21)" y="-44" width="274" height="42" fill="url(#windowsCP)" opacity=".65"/>}
+            </g>)}
+            <path d="M-224 -311L50 -416L274 -330L0 -225Z" strokeWidth="2"/>
+            {levels.map(j=><path key={j} transform={'translate('+(-56*j)+' '+(-21.5*j)+')'} d="M0 -225L274 -330"/>)}
+            <path d="M-248 -95v-225m-7 0h15m-15 225h15M22 5l274 -105m-278 98 8 14m266 -119 8 14" stroke="#aff3ff"/>
+          </g>
+        </svg>
       </aside>
-
-      {/* Right Authentication Form Panel */}
-      <main className="lg:col-span-7 flex items-start lg:items-center justify-center px-4 py-6 sm:px-12 sm:py-10">
-        <div className="w-full max-w-[440px] rounded-2xl surface-card p-6 sm:p-10 view-transition-enter">
-          {mode !== 'reset' && (
-            <div
-              role="tablist"
-              aria-label="Modo de acesso"
-              className="mb-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'login'}
-                onClick={() => switchMode('login')}
-                className={`h-9 rounded-md text-xs font-semibold transition-all ${
-                  mode === 'login'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Entrar
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'register'}
-                onClick={() => switchMode('register')}
-                className={`h-9 rounded-md text-xs font-semibold transition-all ${
-                  mode === 'register'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Criar Conta
-              </button>
-            </div>
-          )}
-
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-              {titleText}
-            </h2>
-            <p className="mt-1.5 text-sm text-slate-500">{subtitleText}</p>
-          </div>
-
+      <main className="flex items-center justify-center px-6 py-10 sm:px-12">
+        <div className="w-full max-w-[412px]">
+          <h2 className="font-display text-[34px] leading-tight font-bold tracking-tight text-slate-950">{titleText}</h2>
+          <p className="mt-2 text-[15px] leading-relaxed text-slate-500">{subtitleText}</p>
           {!isSupabaseReady && (
             <div
               role="alert"
@@ -346,7 +270,7 @@ export function AuthScreen() {
             </div>
           )}
 
-          <form key={mode} onSubmit={handleSubmit} className="mt-6 space-y-4 tab-panel-enter">
+          <form key={mode} onSubmit={handleSubmit} className="mt-9 space-y-6 tab-panel-enter">
             {error && (
               <div
                 role="alert"
@@ -416,7 +340,7 @@ export function AuthScreen() {
               <div>
                 <label
                   htmlFor="auth-name"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Nome completo
                 </label>
@@ -429,7 +353,7 @@ export function AuthScreen() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Seu nome ou empresa"
-                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                    className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   />
                 </div>
               </div>
@@ -438,7 +362,7 @@ export function AuthScreen() {
             <div>
               <label
                 htmlFor="auth-email"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
+                className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
                 E-mail corporativo
               </label>
@@ -450,8 +374,8 @@ export function AuthScreen() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="controladoria@construtora.com.br"
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                  placeholder="nome@empresa.com.br"
+                  className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                 />
               </div>
             </div>
@@ -461,7 +385,7 @@ export function AuthScreen() {
                 <div className="flex items-center justify-between mb-1.5">
                   <label
                     htmlFor="auth-password"
-                    className="block text-xs font-semibold text-slate-700"
+                    className="block text-sm font-semibold text-slate-800"
                   >
                     Senha
                   </label>
@@ -469,7 +393,7 @@ export function AuthScreen() {
                     <button
                       type="button"
                       onClick={() => switchMode('reset')}
-                      className="text-xs font-medium text-blue-700 hover:underline"
+                      className="text-sm font-medium text-blue-700 hover:underline"
                     >
                       Esqueci minha senha
                     </button>
@@ -483,8 +407,8 @@ export function AuthScreen() {
                     autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
-                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                    placeholder={mode === 'login' ? 'Digite sua senha' : 'Mínimo de 6 caracteres'}
+                    className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   />
                   <button
                     type="button"
@@ -506,7 +430,7 @@ export function AuthScreen() {
               <div>
                 <label
                   htmlFor="auth-confirm-password"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-800 mb-1.5"
                 >
                   Confirmar senha
                 </label>
@@ -519,7 +443,7 @@ export function AuthScreen() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repita a senha"
-                    className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+                    className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                   />
                 </div>
               </div>
@@ -528,17 +452,18 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={submitting || !isSupabaseReady}
-              className="h-11 w-full rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+              className="flex h-[52px] w-full items-center justify-center gap-3 rounded-xl bg-blue-700 shadow-lg shadow-blue-700/15 px-4 text-base font-semibold text-white hover:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
             >
               {submitting
                 ? mode === 'register'
-                  ? 'Criando conta no Supabase...'
+                  ? 'Criando conta...'
                   : 'Autenticando...'
                 : mode === 'login'
-                ? 'Entrar no Sistema'
+                ? 'Entrar'
                 : mode === 'register'
-                ? 'Criar Conta no Supabase'
-                : 'Enviar Link de Recuperação'}
+                ? 'Criar conta'
+                : 'Enviar link de recuperação'}
+              {!submitting && <ArrowRight size={19} aria-hidden="true"/>}
             </button>
 
             {mode === 'reset' && (
@@ -551,6 +476,11 @@ export function AuthScreen() {
               </button>
             )}
           </form>
+          {mode !== 'reset' && <p className="mt-7 text-center text-sm text-slate-600">
+            {mode === 'login' ? 'Ainda não tem conta? ' : 'Já tem uma conta? '}
+            <button type="button" className="font-semibold text-blue-700 hover:underline" onClick={()=>switchMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Criar conta' : 'Entrar'}</button>
+          </p>}
+          {isSupabaseReady && <div className="mt-10 flex items-center justify-center gap-2 border-t border-slate-100 pt-6 text-xs text-slate-500"><ShieldCheck size={16} aria-hidden="true"/> Acesso à Controladoria Projetele</div>}
 
           {configError && (
             <p className="mt-6 border-t border-slate-100 pt-4 text-xs text-rose-700 leading-relaxed">
