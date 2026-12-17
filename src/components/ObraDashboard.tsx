@@ -246,7 +246,9 @@ export function ObraDashboard({
   const measuredAmount = (entry: Lancamento) => entry.id.startsWith('imported-cash:')
     ? Number(importedMeasurements.get(entry.id) ?? 0)
     : entry.amount;
-  const totalMeasured = measurements.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100;
+  const measurementTotal = (entries: Lancamento[]) => entries.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100;
+  const totalMeasured = measurementTotal(measurements);
+  const paidMeasurements = measurements.filter(entry => entry.status === 'Pago');
   const percentMeasured = obra.contractValue > 0 ? totalMeasured / obra.contractValue * 100 : 0;
 
   const paidByCategory = useMemo(() => {
@@ -549,8 +551,13 @@ export function ObraDashboard({
   const beforeWarehouseCredits = (Math.round(displayedSpend * 100) + warehouseCreditCents) / 100;
   const displayedBudgetBalance = summary.totalPrevisto - displayedSpend;
   const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
-  const displayedResult = hasImportedCash ? cashflowBreakdown.receitaRecebida - displayedSpend : summary.resultadoRealizado;
-  const displayedRevenue = cashflowBreakdown.receitaRecebida;
+  const usePaidMeasurements = isAngloGold && hasImportedCash && paidMeasurements.length > 0 &&
+    paidMeasurements.every(entry => measuredAmount(entry) > 0);
+  const displayedRevenue = usePaidMeasurements ? measurementTotal(paidMeasurements) : cashflowBreakdown.receitaRecebida;
+  const displayedResult = hasImportedCash
+    ? (Math.round(displayedRevenue * 100) - Math.round(displayedSpend * 100)) / 100
+    : summary.resultadoRealizado;
+
   const displayedMargin = hasImportedCash
     ? (displayedRevenue > 0 ? displayedResult / displayedRevenue * 100 : null)
     : summary.margemRealizadaPercent;
@@ -738,7 +745,7 @@ export function ObraDashboard({
       {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={cashflowBreakdown.receitaRecebida} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
       {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
-        const paid = measurements.filter(entry => entry.status === 'Pago');
+        const paid = paidMeasurements;
         const open = measurements.filter(entry => entry.status === 'Pendente');
         const groups = [
           {id:'all' as const, label:'Lançadas', entries:measurements},
@@ -754,7 +761,7 @@ export function ObraDashboard({
           <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
             {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
               <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
-              <strong>{formatCurrency(group.entries.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100)}</strong>
+              <strong>{formatCurrency(measurementTotal(group.entries))}</strong>
             </button>)}
           </div>
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
@@ -949,7 +956,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado das medições pagas' : provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -988,11 +995,12 @@ export function ObraDashboard({
               }`}
             >
               {formatSignedCurrency(displayedResult)}{provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Após dedução de {formatCurrency(provisionCost)} em provisões</span>}
+              {usePaidMeasurements && <span className="block mt-1 text-xs font-medium tracking-normal text-slate-600">{paidMeasurements.length} medições · {formatCurrency(displayedRevenue)} − {formatCurrency(displayedSpend)}</span>}
             </p>
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
               <span>
-                {hasImportedCash ? 'Margem sobre recebimentos' : 'Margem real'}{' '}
+                {usePaidMeasurements ? 'Margem sobre medições pagas' : hasImportedCash ? 'Margem sobre recebimentos' : 'Margem real'}{' '}
                 <strong className="font-mono text-slate-900">
                   {displayedMargin === null ? '—' : formatPercent(displayedMargin)}
                 </strong>
