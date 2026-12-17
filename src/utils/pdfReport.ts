@@ -1173,7 +1173,9 @@ export function prepareObraReport(
     obra, categories, measurements, settledIds, range,
     baseBudget: computeCategoryBreakdown([{ ...obra, approvedBudget: undefined }], customCategories).filter(r => r.previsto || r.realizado),
     periodCosts: cashObra.lancamentos.filter(e => e.type === 'custo_realizado'),
-    received: cashTotal('receita'),
+    received: obra.id==='obra-17b2805f'
+      ? measurements.reduce((s,m)=>s+(m.status==='Já paga'?Math.round((m.measured??0)*100):0),0)/100
+      : cashTotal('receita'),
     budget: totals.totalPrevisto,
     paid: cashTotal('custo_realizado'),
     period: range.isActive
@@ -1386,8 +1388,8 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
     { label: 'Valor Previsto', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
     { label: 'Valor gasto com provisões', value: formatCurrency(spentCents / 100), detail: 'Pago ' + formatCurrency(paid) + ' + provisões ' + formatCurrency(provisionCents / 100), tone: 'neutral' },
     { label: 'Valor Medido', value: measurements.some(row => row.measured !== null) ? formatCurrency(measured) : '—', detail: 'Medições com valor cadastrado', tone: 'neutral' },
-    { label: 'Valor Recebido', value: formatCurrency(received), detail: 'Recebimentos no período', tone: 'neutral' },
-    { label: 'Lucro gerencial', value: formatSignedCurrency(profit), detail: 'Saldo de caixa antes das provisões ' + formatCurrency(received - paid), tone: profit < 0 ? 'rose' : 'emerald' },
+    { label: obra.id==='obra-17b2805f'?'Medições pagas':'Valor Recebido', value: formatCurrency(received), detail: obra.id==='obra-17b2805f'?'Valor medido das já pagas':'Recebimentos no período', tone: 'neutral' },
+    { label: 'Lucro gerencial', value: formatSignedCurrency(profit), detail: 'Resultado antes das provisões ' + formatCurrency(received - paid), tone: profit < 0 ? 'rose' : 'emerald' },
   ]);
 
   y = ensureSpace(doc, y + 6, 36);
