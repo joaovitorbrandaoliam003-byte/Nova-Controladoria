@@ -135,7 +135,14 @@ export async function fetchObrasState(): Promise<ObrasStateResponse> {
     setupMessage?: string;
   }>(res);
   return {
-    obras: data.obras ?? [],
+    obras: (data.obras ?? []).map(obra => obra.id !== 'obra-17b2805f' ? obra : ({
+      ...obra,
+      lancamentos: obra.lancamentos.map(entry =>
+        entry.costCategory?.trim() === 'Canteiro de Obras e Utilidades'
+          ? { ...entry, costCategory: 'Despesas com Canteiro de Obras' }
+          : entry
+      ),
+    })),
     schemaSetupRequired: Boolean(data.schemaSetupRequired),
     setupMessage: data.setupMessage,
   };
