@@ -62,7 +62,7 @@ function asMovement(row: FinancialRow, obraId: string) {
     : row;
 }
 
-export function FinancialMovements({obra,customCategories=[],selectedFile,onFileConsumed,onChanged,natureFilter,onClearNature,onEditEntry,onAddEntry}:{obra:Obra;onEditEntry:(entry:Lancamento)=>void;onAddEntry?:()=>void;customCategories?:string[];selectedFile?:File|null;onFileConsumed?:()=>void;onChanged?:()=>void;natureFilter?:string;onClearNature?:()=>void}){
+export function FinancialMovements({onRemoveManual,obra,customCategories=[],selectedFile,onFileConsumed,onChanged,natureFilter,onClearNature,onEditEntry,onAddEntry}:{onRemoveManual?:(id:string)=>Promise<void>;obra:Obra;onEditEntry:(entry:Lancamento)=>void;onAddEntry?:()=>void;customCategories?:string[];selectedFile?:File|null;onFileConsumed?:()=>void;onChanged?:()=>void;natureFilter?:string;onClearNature?:()=>void}){
  const obraId=obra.id;
  const [folha,setFolha]=useState<{competencia:string;funcionario:string;natureza:string;valor:number}[]>([]);
  const [folhaErro,setFolhaErro]=useState('');
@@ -99,7 +99,29 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
  const duplicates=useMemo(()=>{const keys=new Set(rows.map(rowKey));return preview?.rows.filter(r=>keys.has(rowKey(r))).length??0;},[rows,preview]);
  const manualMatches=useMemo(()=>preview?.rows.filter(r=>obra.lancamentos.some(l=>l.type!=='custo_previsto' && Math.round(l.amount*100)===Math.round(Math.abs(r.credito||r.debito)*100) && ((r.credito!==0)===(l.type==='receita')) && ((r.documento&&l.documentNumber===r.documento)||(l.date===r.data_baixa&&l.supplierOrClient.trim().toLowerCase()===r.contraparte.trim().toLowerCase())))).length??0,[preview,obra.lancamentos]);
  const confirm=async()=>{if(!preview||!preview.rows.length||!loaded||Object.values(mapping).some(v=>!v))return;if(!window.confirm('Importar '+preview.rows.length+' lançamentos individuais? '+duplicates+' coincidem com lotes anteriores; confira antes de prosseguir. '+preview.warnings.length+' inconsistências sinalizadas; confira os ajustes excluídos e vencimentos inválidos.'))return;setBusy(true);setError('');try{const db=await planningClient();const r=await db.rpc('importar_movimentacoes',{p_obra:obraId,p_nome:preview.name,p_hash:preview.hash,p_rows:preview.rows.map(r=>({...r,categoria_controladoria:resolveCashCostNature(obra, mapping[r.plano_financeiro], r.codigo_plano)}))});if(r.error)throw r.error;setPreview(null);await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
- const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
+ const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}}; 
+ async function removeMovement(r:ConsultaRow,manual?:Lancamento){
+   if(busy||preview||r.fpgTipo)return;
+   const source=rows.find(row=>(row as MovementRow).id===r.id);
+   if(!source&&!manual)return;
+   const amount=Number(r.pendingAmount??r.debito)||Number(r.credito);
+   if(!window.confirm(['Excluir somente este lançamento?',formatDateBR(r.data_baixa),r.contraparte,r.documento,r.plano_financeiro,formatCurrency(amount),'A exclusão altera os totais da obra.'].join('\\n')))return;
+   setBusy(true); setError('');
+   try{
+     const db=await planningClient();
+     if(source && r.id){
+       if(manual)throw new Error('Este lançamento está conciliado com um registro manual. Revise o vínculo primeiro.');
+       const result=await db.rpc('excluir_movimento_individual',{p_obra:obraId,p_id:r.id,p_linha:source});
+       if(result.error||result.data!==true)throw new Error(result.error?.message||'Não foi possível excluir.');
+     }else if(manual&&onRemoveManual){
+       const linked=await db.from('obra_rescisoes_fpg').select('pagamento_id').eq('obra_id',obraId).eq('pagamento_id',manual.id).limit(1);
+       if(linked.error)throw linked.error;
+       if(linked.data?.length||manual.id.startsWith('quit-fpg-'))throw new Error('Baixa vinculada à folha. Revise o vínculo antes de excluir.');
+       await onRemoveManual(manual.id);
+     }else return;
+     onChanged?.();await refresh();
+   }catch(err){fail(err);}finally{setBusy(false);}
+ }
  const normalizeSearch = (value: string) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
  const searchText = normalizeSearch(search);
  const [valueFilter, setValueFilter] = useState('');
@@ -356,7 +378,7 @@ export function FinancialMovements({obra,customCategories=[],selectedFile,onFile
              <td className="text-right text-xs tabular-nums text-slate-600">{r.fpgTipo&&!r.linha_origem?'—':id?.startsWith('manual:') ? '—' : r.linha_origem}</td>
              {!preview && <td className="[overflow-wrap:anywhere] text-sm text-slate-700">{budgetItemOf(r)}</td>}
              {!preview && <td className="text-xs font-semibold">{r.fpgTipo?(r.pagamentoFpg?'FPG / Manual':r.linha_origem?'FPG':'Ajuste FPG'):manualId ? (id?.startsWith('manual:')?'Manual':'Sienge / Manual') : 'Sienge'}</td>}
-             {!preview && <td className="whitespace-nowrap">{r.fpgTipo?<button type="button" className={button} onClick={()=>{if(r.fpgTipo)setModo(r.fpgTipo)}}>Ver na FPG</button>:manualEntry ? <button type="button" className={button} onClick={()=>onEditEntry(manualEntry)}>Editar lançamento</button> : id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(displayCredit).toFixed(2).replace('.',','),debito:Number(debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar lançamento</button>}</td>}
+             {!preview && <td className="whitespace-nowrap">{r.fpgTipo?<button type="button" className={button} onClick={()=>{if(r.fpgTipo)setModo(r.fpgTipo)}}>Ver na FPG</button>:manualEntry ? <button type="button" className={button} onClick={()=>onEditEntry(manualEntry)}>Editar lançamento</button> : id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(displayCredit).toFixed(2).replace('.',','),debito:Number(debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar lançamento</button>}{!r.fpgTipo && (manualEntry ? !!onRemoveManual : !!id) && <button type="button" className="ml-2 rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50" disabled={busy} onClick={()=>void removeMovement(r,manualEntry)}>Excluir</button>}</td>}
            </tr>;
          })}
        </tbody>
