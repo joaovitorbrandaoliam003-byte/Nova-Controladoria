@@ -83,3 +83,20 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
  }
  return [...result,...paid.map(r=>({...r,status:'Pago' as const}))].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa));
 }
+
+// Receitas gerenciais da PR 2024 273. O crédito importado permanece intacto no extrato.
+export function paidMeasurementRows(obra: Obra, imported: FinancialRow[]): FinancialRow[] {
+  if (obra.id !== 'obra-17b2805f') return imported;
+  const rows = imported.map(r => Number(r.credito) > 0
+    ? {...r, credito: Number(r.valor_medicao ?? 0)}
+    : r);
+  const original = new Map(obra.lancamentos.map(l => [l.id,l]));
+  for (const e of obraFromCash(obra, imported).lancamentos) {
+    const m = original.get(e.id);
+    if (!m || m.type !== 'receita' || m.status !== 'Pago') continue;
+    rows.push({data_baixa:m.date, vencimento:null, contraparte:m.supplierOrClient || m.description,
+      titulo_parcela:'', documento:m.documentNumber || '', codigo_plano:'', plano_financeiro:'Medição paga',
+      credito:m.amount, debito:0, saldo_origem:null, pagina_pdf:null, linha_origem:0});
+  }
+  return rows;
+}
