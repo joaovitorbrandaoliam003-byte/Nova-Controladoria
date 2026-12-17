@@ -46,6 +46,7 @@ const planosFpg={ferias:'Férias',decimo:'13º salário',inss:'INSS'};
 function descricaoCurta(r:ConsultaRow){
  const d=(r.descricao_controladoria||'').trim();
  const p=(r.plano_financeiro||'').trim();
+ if(p.startsWith('IPVA /') && d.startsWith('IPVA') && d.includes(' • integral R$')) return d.split(' • integral R$')[0];
  if(r.fpgTipo)return planosFpg[r.fpgTipo];
  if(/^Rescisão líquida/i.test(d)||p==='Rescisões')return 'Rescisão';
  if(/^Baixa gerencial pela planilha.*FPG|^Salário líquido.*FPG/i.test(d)||p==='Salários e Ordenados')return 'Salário';
@@ -93,7 +94,26 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[descricaoFiltro,setDescricaoFiltro]=useState(''),[budgetFilter,setBudgetFilter]=useState(''),[page,setPage]=useState(0),[pageSize,setPageSize]=useState('100');
  const refresh=async()=>{setLoaded(false);const db=await planningClient();const b=await db.from('obra_importacoes_financeiras').select('*').eq('obra_id',obraId).order('created_at',{ascending:false});if(b.error)throw b.error;const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}setRows(all);setBatches(b.data);setLoaded(true);};
  const fail=(e:unknown)=>setError((e as {message?:string})?.message||String(e));
- useEffect(()=>{setPreview(null);setError('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]);
+ useEffect(()=>{setPreview(null);setError('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]); 
+ useEffect(()=>{
+   if(!loaded||busy||preview||editing)return;
+   let live=true;
+   const sync=async()=>{
+     try{
+       const db=await planningClient();
+       const fresh:FinancialRow[]=[];
+       for(let start=0;live;start+=500){
+         const result=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);
+         if(result.error)throw result.error;
+         fresh.push(...result.data);
+         if(result.data.length<500)break;
+       }
+       if(live && JSON.stringify(fresh)!==JSON.stringify(rows))setRows(fresh);
+     }catch(e){if(live)fail(e);}
+   };
+   window.addEventListener('focus',sync);
+   return ()=>{live=false;window.removeEventListener('focus',sync);};
+ },[obraId,loaded,busy,preview,editing,rows]);
  const choose=async(file:File)=>{setBusy(true);setError('');setPreview(null);try{if(file.size>20*1024*1024)throw new Error('Arquivo acima de 20 MB');const buffer=await file.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');if(batches.some(b=>b.hash_arquivo===hash))throw new Error('Este arquivo já foi importado nesta obra.');const p=await parseFinancial(buffer);setMapping(Object.fromEntries([...new Set(p.rows.map(r=>r.plano_financeiro))].map(plan=>[plan, resolveCashCostNature(obra,suggestCategory(plan,categories), p.rows.find(row => row.plano_financeiro === plan)?.codigo_plano)])));setPreview({...p,hash,name:file.name});}catch(e){fail(e);}finally{setBusy(false);}};
  useEffect(()=>{if(selectedFile&&loaded&&!busy){onFileConsumed?.();void choose(selectedFile);}},[selectedFile,loaded,busy]);
  const duplicates=useMemo(()=>{const keys=new Set(rows.map(rowKey));return preview?.rows.filter(r=>keys.has(rowKey(r))).length??0;},[rows,preview]);
