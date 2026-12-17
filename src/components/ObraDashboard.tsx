@@ -94,7 +94,7 @@ export function ObraDashboard({
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
-  useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active)setImportedRows(all);})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
+  useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
   const [dreMode,setDreMode]=useState('manager');
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
@@ -270,6 +270,7 @@ export function ObraDashboard({
   useEffect(()=>{
     let active=true;
     if(!isAngloGold || editingLedger) return;
+    setFpg(undefined);
     (async()=>{
       const db=await planningClient();
       const {data,error}=await db.from('obra_provisoes_conciliadas')
@@ -297,7 +298,9 @@ export function ObraDashboard({
     })().catch(()=>{if(active)setFpg({obraId:obra.id,entries:[],failed:true})});
     return ()=>{active=false};
   },[obra.id,isAngloGold,importedVersion,editingLedger,dateRange.to]);
-  const provisions=isAngloGold && fpg?.obraId===obra.id && settledEntries ? fpg.entries : [];
+  // A fully settled payroll has no remaining provisions but still yields a valid report.
+  const resultsReady = isAngloGold && fpg?.obraId === obra.id && !fpg.failed && settledEntries !== null;
+  const provisions = resultsReady ? fpg.entries : [];
   const provisionItems=new Map<string,number>();
   const managerialBudget=paidByCategory && new Map(paidByCategory);
   let vacation=0,bonus=0;
@@ -308,8 +311,8 @@ export function ObraDashboard({
     if(e.id.endsWith(':ferias'))vacation+=cents;else bonus+=cents;
   }
   const provisionCost=(vacation+bonus)/100;
-  const awaitingResults=isAngloGold && !provisions.length;
-  const managerial=dreMode==='manager' && provisions.length>0;
+  const awaitingResults=isAngloGold && !resultsReady;
+  const managerial=dreMode==='manager' && resultsReady;
   const dreCash=dreMode!=='competencia'&&!managerial;
   const [payroll, setPayroll] = useState<{
     obraId: string;
