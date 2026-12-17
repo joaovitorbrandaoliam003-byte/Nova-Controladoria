@@ -87,7 +87,7 @@ export const COST_CATEGORY_GROUPS = [
       'Ensaios Tecnológicos e Topografia',
       'Taxas, Licenças e ART/RRT',
       'Seguros e Garantias',
-      'Canteiro de Obras e Utilidades',
+      'Despesas com Canteiro de Obras',
       'Hospedagem, Viagens e Deslocamentos',
       'Despesas Administrativas',
       'Impostos e Tributos',
