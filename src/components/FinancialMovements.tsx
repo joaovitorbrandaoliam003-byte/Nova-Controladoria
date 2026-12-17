@@ -384,23 +384,23 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
        <option value="za">Contraparte de Z a A</option>
      </select>
    </label>}
-   <div className="max-h-[65vh] overflow-auto" role="region" aria-label="Tabela de movimentações financeiras" tabIndex={0}>
-     <table className="w-full min-w-[1900px] table-fixed border-separate border-spacing-0 text-sm">
-       <colgroup>
-         <col className="w-27" />
-         <col className="w-[13%]" />
-         <col className="w-32" />
-         <col className="w-[12%]" />
-         <col className="w-[12%]" />
-         <col className="w-27" />
-         <col className="w-27" />
-         <col className="w-16" />
-         {!preview && <><col className="w-[12%]" /><col className="w-28" /><col className="w-40" /></>}
-       </colgroup>
-       <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-700">
-         <tr>
+   <div className="max-h-[65vh] min-w-0 overflow-auto overscroll-x-contain border-t border-slate-200 bg-white focus-visible:outline-2 focus-visible:outline-blue-500" role="region" aria-label="Tabela de movimentações financeiras" tabIndex={0}>
+      <table className={'w-full table-fixed border-separate border-spacing-0 text-sm '+(preview?'min-w-[1200px]':'min-w-[1660px]')}>
+        <colgroup>
+          <col style={{width:104}} />
+          <col style={{width:220}} />
+          <col style={{width:136}} />
+          <col />
+          <col style={{width:170}} />
+          <col style={{width:115}} />
+          <col style={{width:120}} />
+          <col style={{width:64}} />
+          {!preview && <><col style={{width:172}} /><col style={{width:96}} /><col style={{width:166}} /></>}
+        </colgroup>
+        <thead className="sticky top-0 z-20 bg-slate-100 text-xs text-slate-700">
+          <tr>
            {['Data','Contraparte','Documento','Descrição / plano financeiro','Natureza','Crédito','Débito','Linha',...(!preview ? ['Item do orçamento','Origem','Ações'] : [])].map((label,index)=>
-             <th key={label} scope="col" className={'border-b border-slate-200 px-4 py-3 font-semibold whitespace-nowrap '+(index>=5&&index<=7?'text-right':'text-left')}>{label}</th>
+             <th key={label} scope="col" className={'border-b border-slate-200 px-3 py-3.5 font-semibold leading-4 whitespace-normal '+(index>=5&&index<=7?'text-right':index===10?'text-center':'text-left')+(index===0?' lg:sticky lg:left-0 lg:z-30 lg:bg-slate-100':index===1?' lg:sticky lg:left-[104px] lg:z-30 lg:bg-slate-100 lg:border-r lg:border-slate-200':'')}>{label}</th>
            )}
          </tr>
        </thead>
@@ -413,9 +413,9 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
            const {credito: displayCredit,debito}=display(r);
            const displayDebit=r.fpgValor ?? r.pendingAmount ?? debito;
            const manualEntry=manualId ? obra.lancamentos.find(l=>l.id===manualId) : undefined;
-           return <tr key={id ?? index} className="bg-white even:bg-slate-50/70 hover:bg-blue-50/60 [&>td]:border-b [&>td]:border-slate-100 [&>td]:px-4 [&>td]:py-3 [&>td]:align-top [&>td]:leading-5">
-             <td className="whitespace-nowrap tabular-nums text-slate-700">{formatDateBR(r.data_baixa)}</td>
-             <td className="[overflow-wrap:anywhere] font-semibold text-slate-900">{r.contraparte || '—'}</td>
+           return <tr key={id ?? index} className="bg-white even:bg-slate-50 hover:bg-blue-50 [&>td]:border-b [&>td]:border-slate-200/70 [&>td]:px-3 [&>td]:py-3.5 [&>td]:align-middle [&>td]:leading-5">
+             <td className="whitespace-nowrap tabular-nums text-slate-700 lg:sticky lg:left-0 lg:z-[2] lg:bg-inherit">{formatDateBR(r.data_baixa)}</td>
+             <td className="[overflow-wrap:anywhere] font-semibold text-slate-900 lg:sticky lg:left-[104px] lg:z-[2] lg:border-r lg:border-slate-200 lg:bg-inherit">{r.contraparte || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{display(r).documento || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-slate-700">{descricaoCurta(r)}</td>
              <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
@@ -425,7 +425,7 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
              <td className="text-right text-xs tabular-nums text-slate-600">{r.fpgTipo&&!r.linha_origem?'—':id?.startsWith('manual:') ? '—' : r.linha_origem}</td>
              {!preview && <td className="[overflow-wrap:anywhere] text-sm text-slate-700">{budgetItemOf(r)}</td>}
              {!preview && <td className="text-xs font-semibold">{r.fpgTipo?(r.pagamentoFpg?'FPG / Manual':r.linha_origem?'FPG':'Ajuste FPG'):manualId ? (id?.startsWith('manual:')?'Manual':'Sienge / Manual') : 'Sienge'}</td>}
-             {!preview && <td className="whitespace-nowrap">{r.fpgTipo?<button type="button" className={button} onClick={()=>{if(r.fpgTipo)setModo(r.fpgTipo)}}>Ver na FPG</button>:manualEntry ? <button type="button" className={button} onClick={()=>onEditEntry(manualEntry)}>Editar lançamento</button> : id && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(displayCredit).toFixed(2).replace('.',','),debito:Number(debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar lançamento</button>}{!r.fpgTipo && (manualEntry ? !!onRemoveManual : !!id) && <button type="button" className="ml-2 rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50" disabled={busy} onClick={()=>void removeMovement(r,manualEntry)}>Excluir</button>}</td>}
+             {!preview && <td><div className="flex items-center justify-center gap-2 whitespace-nowrap">{r.fpgTipo?<button type="button" className="rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={()=>{if(r.fpgTipo)setModo(r.fpgTipo)}}>Ver na FPG</button>:manualEntry ? <button type="button" aria-label="Editar lançamento" title="Editar lançamento" className="rounded-md border border-blue-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50" onClick={()=>onEditEntry(manualEntry)}>Editar</button> : id && <button type="button" aria-label="Editar lançamento" title="Editar lançamento" className="rounded-md border border-blue-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(displayCredit).toFixed(2).replace('.',','),debito:Number(debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar</button>}{!r.fpgTipo && (manualEntry ? !!onRemoveManual : !!id) && <button type="button" className="rounded-md border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50" disabled={busy} onClick={()=>void removeMovement(r,manualEntry)}>Excluir</button>}</div></td>}
            </tr>;
          })}
        </tbody>
