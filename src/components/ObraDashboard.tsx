@@ -1006,7 +1006,7 @@ export function ObraDashboard({
           <div className="px-5 py-3 border-b border-slate-200 bg-slate-50"><h3 className="text-sm font-semibold text-slate-800">Fluxo de caixa e economia</h3></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-px bg-slate-200">
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">Receita Recebida vs. A Receber</p>
+              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Créditos do Sienge e valores a receber' : 'Receita Recebida vs. A Receber'}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p className="font-display text-lg font-bold tabular-nums text-emerald-700 whitespace-nowrap">
                   {formatCurrency(cashflowBreakdown.receitaRecebida)}
@@ -1067,7 +1067,7 @@ export function ObraDashboard({
           </div>
         </div>
       </section>
-      {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" contract={obra.contractValue} budget={summary.totalPrevisto} />}
+      {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" paidSummary={usePaidMeasurements ? {count:paidMeasurements.length,revenue:displayedRevenue,spend:displayedSpend,result:displayedResult,balance:displayedBudgetBalance} : undefined} contract={obra.contractValue} budget={summary.totalPrevisto} />}
       <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={managerialBudget} provisions={provisions.length?provisionItems:undefined} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && paidByCategory ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
