@@ -3,7 +3,7 @@ import type {FinancialRow} from '../utils/financialImport';
 import type {Obra} from '../types/construction';
 import {manualCashRows,resolveImportedCostNature} from '../utils/cashProjection';
 import {computeCategoryBreakdown,formatCurrency} from '../utils/finance';
-export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature,obra}:{rows:FinancialRow[];mode:string;contract:number;budget:number;obra:Obra;onViewNature?:(nature:string)=>void}){
+export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature,obra,paidSummary}:{rows:FinancialRow[];mode:string;paidSummary?:{count:number;revenue:number;spend:number;result:number;balance:number};contract:number;budget:number;obra:Obra;onViewNature?:(nature:string)=>void}){
  const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
  const [filter,setFilter]=useState('Todos');
  if(!imported.length)return null;
@@ -98,11 +98,15 @@ export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature
      </div>
    </section>;
  }
- return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — caixa consolidado'}</h2><p className="text-sm text-slate-500">Fonte: {rows.length} movimentações por data de baixa. Inclui pagamentos manuais conciliados e desconta devoluções. Saldo financeiro não representa lucro contábil.</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Receitas recebidas',credit],['Despesas pagas',debit],['Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
+ const paid = mode==='summary' ? paidSummary : undefined;
+ const indicators = paid ? [
+   ['Medições já pagas',paid.revenue],['Gasto líquido',paid.spend],['Resultado das medições pagas',paid.result],['Previsto − gasto líquido',paid.balance]
+ ] : [[obra.id==='obra-17b2805f'?'Créditos do Sienge':'Receitas recebidas',credit],['Despesas pagas',debit],['Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]];
+  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{paid?'Financeiro realizado — medições pagas':mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — caixa consolidado'}</h2><p className="text-sm text-slate-500">{paid ? <>Base de cálculo de {paid.count} medições já pagas. O fluxo de caixa considera os créditos registrados no Sienge.</> : <>{rows.length} movimentações por data de baixa. Inclui pagamentos manuais conciliados e desconta devoluções.</>}</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{indicators.map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
  {(mode === 'cash' || mode === 'dre') && collapsible('Fechamento mensal realizado', monthly)}
  {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', classifiedPayments, classifiedTable)}
- {(mode === 'dre' || mode === 'summary') && collapsible('Movimentações por plano financeiro', plans)}
+ {(mode === 'dre' || mode === 'summary') && collapsible(paid?'Movimentações de caixa por plano financeiro':'Movimentações por plano financeiro', plans)}
 
 
  </section>;
