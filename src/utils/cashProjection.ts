@@ -52,7 +52,13 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
  const references=new Set<string>(); const settlements=new Set<string>();
  for(const e of [...entries,...rows.filter(r=>r.credito_original!=null).map(r=>({type:'receita',amount:Number(r.credito_original),documentNumber:r.documento,date:r.data_baixa,supplierOrClient:r.contraparte}))]){const base=e.type+'|'+cents(e.amount)+'|';const doc=normalize(e.documentNumber), name=normalize(e.supplierOrClient);if(doc)references.add(base+doc);if(name)settlements.add(base+e.date+'|'+name);}
  const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;const received=l.type==='receita'?l.receivedAmount:undefined;if(l.status!=='Pago'&&!(received&&received>0))return false;const base=l.type+'|'+cents(received??l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+l.date+'|'+name));});
- return {...obra,lancamentos:[...manual.map(l=>l.type==='receita'&&l.receivedAmount!==undefined?{...l,amount:l.receivedAmount,status:'Pago' as const}:l),...entries]};
+ const projectedManual = manual.map(l => {
+  if (l.type === 'receita' && l.receivedAmount !== undefined) return {...l, amount:l.receivedAmount, status:'Pago' as const};
+  if (l.type !== 'custo_realizado') return l;
+  const nature = l.costCategory?.trim() || obra.costCenters.find(c => c.id === l.costCenterId)?.category?.trim() || 'Geral';
+  return {...l, costCategory:resolveCashCostNature(obra, nature)};
+ });
+ return {...obra,lancamentos:[...projectedManual,...entries]};
 }
 
 /** Read-only display projection: same duplicate reconciliation as every cash indicator. */

@@ -96,7 +96,13 @@ export function ObraDashboard({
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
   useEffect(()=>{let active=true;setImportedRows(prev=>prev[0]?.obra_id===obra.id?prev:[]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
-  useEffect(()=>{const sync=()=>setImportedVersion(v=>v+1);window.addEventListener('focus',sync);return()=>window.removeEventListener('focus',sync);},[]);
+  useEffect(() => {
+    const sync = () => { if (document.visibilityState === 'visible') setImportedVersion(v => v + 1); };
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    const timer = window.setInterval(sync, 30000);
+    return () => { window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); window.clearInterval(timer); };
+  }, []);
   const [dreMode,setDreMode]=useState('manager');
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
@@ -254,10 +260,10 @@ export function ObraDashboard({
   const percentMeasured = obra.contractValue > 0 ? totalMeasured / obra.contractValue * 100 : 0;
 
   const paidByCategory = useMemo(() => {
-    if (!settledEntries) return undefined;
+    const paidEntries = settledEntries ?? obraFromCash(obra, []).lancamentos;
     const centsByCategory = new Map<string, number>();
-    for (const entry of settledEntries) {
-      if (entry.type !== 'custo_realizado') continue;
+    for (const entry of paidEntries) {
+      if (entry.type !== 'custo_realizado' || entry.status !== 'Pago') continue;
       const category = entry.costCategory?.trim()
         || obra.costCenters.find(center => center.id === entry.costCenterId)?.category?.trim()
         || 'Geral';
@@ -265,7 +271,7 @@ export function ObraDashboard({
       centsByCategory.set(category, (centsByCategory.get(category) ?? 0) + cents);
     }
     return centsByCategory;
-  }, [settledEntries, obra.costCenters]);
+  }, [settledEntries, obra]);
 
   const isAngloGold = obra.id === 'obra-17b2805f';
   // Reporting projection only. No artificial payment or manual ledger entry.
@@ -274,7 +280,7 @@ export function ObraDashboard({
   useEffect(()=>{
     let active=true;
     if(!isAngloGold || editingLedger) return;
-    setFpg(undefined);
+    setFpg(prev => prev?.obraId === obra.id ? prev : undefined);
     (async()=>{
       const db=await planningClient();
       const {data,error}=await db.from('obra_provisoes_conciliadas')
@@ -1070,7 +1076,7 @@ export function ObraDashboard({
         </div>
       </section>
       {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" paidSummary={usePaidMeasurements ? {count:paidMeasurements.length,revenue:displayedRevenue,spend:displayedSpend,result:displayedResult,balance:displayedBudgetBalance} : undefined} contract={obra.contractValue} budget={summary.totalPrevisto} />}
-      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={managerialBudget} provisions={provisions.length?provisionItems:undefined} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && paidByCategory ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
+      <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={managerialBudget} provisions={provisions.length?provisionItems:undefined} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && settledEntries ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
       </div>

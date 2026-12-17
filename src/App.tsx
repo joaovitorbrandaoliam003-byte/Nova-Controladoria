@@ -76,7 +76,12 @@ type ActiveRoute =
 export default function App() {
   const { user, supabaseHost, initializing, signOut } = useAuth();
   const userId = user?.id;
-  const [rawObras, setObras] = useState<Obra[]>([]);
+  const [rawObras, setRawObras] = useState<Obra[]>([]);
+  const obrasRevision = useRef(0);
+  const setObras = useCallback<React.Dispatch<React.SetStateAction<Obra[]>>>(next => {
+    obrasRevision.current += 1;
+    setRawObras(next);
+  }, []);
   const [approved, setApproved] = useState<Record<string, Record<string,number>>>({});
   const [budgetWarning, setBudgetWarning] = useState('');
   const obras = useMemo(() => rawObras.map(o => ({...o, approvedBudget: approved[o.id]})), [rawObras, approved]);
@@ -199,6 +204,39 @@ export default function App() {
     setSavedCustomCategories(loadSavedCustomCategories(userId));
     loadData();
   }, [userId, loadData]);
+
+  // Reconcile writes made by another tab, user, or through the database without
+  // clearing the current view or overwriting a more recent local mutation.
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (!active || inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      const revision = obrasRevision.current;
+      try {
+        const state = await fetchObrasState();
+        if (active && revision === obrasRevision.current && !state.schemaSetupRequired) {
+          setObras(previous => JSON.stringify(previous) === JSON.stringify(state.obras) ? previous : state.obras);
+        }
+      } catch {
+        // Keep the last confirmed data on a transient network failure.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 30000);
+    const sync = () => { void refresh(); };
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [userId, setObras]);
 
   const mergedCustomCategories = useMemo(
     () => mergeCustomCostCategories(obras, savedCustomCategories),
