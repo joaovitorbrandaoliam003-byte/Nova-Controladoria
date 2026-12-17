@@ -94,26 +94,49 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[kind,setKind]=useState(''),[plan,setPlan]=useState(''),[descricaoFiltro,setDescricaoFiltro]=useState(''),[budgetFilter,setBudgetFilter]=useState(''),[page,setPage]=useState(0),[pageSize,setPageSize]=useState('100');
  const refresh=async()=>{setLoaded(false);const db=await planningClient();const b=await db.from('obra_importacoes_financeiras').select('*').eq('obra_id',obraId).order('created_at',{ascending:false});if(b.error)throw b.error;const all:FinancialRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}setRows(all);setBatches(b.data);setLoaded(true);};
  const fail=(e:unknown)=>setError((e as {message?:string})?.message||String(e));
- useEffect(()=>{setPreview(null);setError('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]); 
+ useEffect(()=>{setPreview(null);setError('');setSyncedAt('');setRows([]);setBatches([]);refresh().catch(fail);},[obraId]); 
+ const [syncVersion,setSyncVersion]=useState(0);
+ const [syncedAt,setSyncedAt]=useState('');
+ const latestRows=useRef(rows);
+ latestRows.current=rows;
+ const notifyDashboard=useRef(onChanged);
+ notifyDashboard.current=onChanged;
  useEffect(()=>{
    if(!loaded||busy||preview||editing)return;
-   let live=true;
+   let live=true, running=false;
    const sync=async()=>{
+     if(running||document.hidden)return;
+     running=true;
      try{
        const db=await planningClient();
        const fresh:FinancialRow[]=[];
        for(let start=0;live;start+=500){
-         const result=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);
+         const result=await db.from('obra_movimentacoes_financeiras').select('*',{count:'exact'}).eq('obra_id',obraId).order('data_baixa').order('id').range(start,start+499);
          if(result.error)throw result.error;
          fresh.push(...result.data);
-         if(result.data.length<500)break;
+         if(result.data.length<500){
+           if(result.count!=null&&fresh.length!==result.count)throw new Error('Dados incompletos. Atualize a tabela.');
+           break;
+         }
        }
-       if(live && JSON.stringify(fresh)!==JSON.stringify(rows))setRows(fresh);
-     }catch(e){if(live)fail(e);}
+       if(!live)return;
+       if(JSON.stringify(fresh)!==JSON.stringify(latestRows.current)){
+         setRows(fresh);
+         notifyDashboard.current?.();
+       }
+       setSyncedAt(new Date().toLocaleTimeString('pt-BR'));
+     }catch(e){if(live)fail(e);}finally{running=false;}
    };
+   const timer=window.setInterval(sync,60000);
+   const immediate=window.setTimeout(sync,0);
    window.addEventListener('focus',sync);
-   return ()=>{live=false;window.removeEventListener('focus',sync);};
- },[obraId,loaded,busy,preview,editing,rows]);
+   return ()=>{live=false;window.clearInterval(timer);window.clearTimeout(immediate);window.removeEventListener('focus',sync);};
+ },[obraId,loaded,busy,preview,editing,syncVersion]);
+ useEffect(()=>{
+   if(!loaded||preview||search.trim().length<5)return;
+   const timer=window.setTimeout(()=>setSyncVersion(v=>v+1),550);
+   return ()=>window.clearTimeout(timer);
+ },[search,loaded,preview]);
  const choose=async(file:File)=>{setBusy(true);setError('');setPreview(null);try{if(file.size>20*1024*1024)throw new Error('Arquivo acima de 20 MB');const buffer=await file.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),x=>x.toString(16).padStart(2,'0')).join('');if(batches.some(b=>b.hash_arquivo===hash))throw new Error('Este arquivo já foi importado nesta obra.');const p=await parseFinancial(buffer);setMapping(Object.fromEntries([...new Set(p.rows.map(r=>r.plano_financeiro))].map(plan=>[plan, resolveCashCostNature(obra,suggestCategory(plan,categories), p.rows.find(row => row.plano_financeiro === plan)?.codigo_plano)])));setPreview({...p,hash,name:file.name});}catch(e){fail(e);}finally{setBusy(false);}};
  useEffect(()=>{if(selectedFile&&loaded&&!busy){onFileConsumed?.();void choose(selectedFile);}},[selectedFile,loaded,busy]);
  const duplicates=useMemo(()=>{const keys=new Set(rows.map(rowKey));return preview?.rows.filter(r=>keys.has(rowKey(r))).length??0;},[rows,preview]);
@@ -346,6 +369,10 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
  {showFolha ? <section className="rounded-xl border border-slate-200 overflow-hidden"><div className="p-4"><h3 className="font-bold">Folha líquida por competência — PDF/Excel</h3><p className="text-xs text-slate-600">Valores da coluna Salário líquido; não representam baixas financeiras e não são somados novamente ao caixa. O período filtra a competência mensal.</p></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{['Competência','Funcionário','Item do orçamento','Salário líquido','Ações'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{folhaVisivel.map(r=><tr key={r.competencia+'|'+r.funcionario} className="border-t border-slate-100"><td className="p-3">{r.competencia.slice(5,7)}/{r.competencia.slice(0,4)}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3 font-semibold">{formatCurrency(Number(r.valor))}</td><td className="p-3"><button type="button" className={button} onClick={()=>{setFolhaErro('');setFolhaEdit({...r,valor:Number(r.valor).toFixed(2)});}}>Editar</button></td></tr>)}</tbody></table>{!folhaVisivel.length&&<p className="p-4 text-slate-500">Nenhum registro de folha neste filtro.</p>}</div></section> : <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
           <span>Tabela de movimentações financeiras</span>
+          {!preview && <span className="ml-auto flex items-center gap-2 text-xs text-slate-500" aria-live="polite">
+            {syncedAt && 'Conferido às '+syncedAt}
+            <button type="button" disabled={busy||!!editing} className={button} onClick={e=>{e.preventDefault();e.stopPropagation();setError('');setSyncedAt('');if(!loaded)void refresh().catch(fail);else setSyncVersion(v=>v+1);}}>Atualizar dados</button>
+          </span>}
           <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
           <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
         </summary>
