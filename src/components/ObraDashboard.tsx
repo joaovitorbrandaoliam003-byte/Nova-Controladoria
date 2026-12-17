@@ -95,7 +95,8 @@ export function ObraDashboard({
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
-  useEffect(()=>{let active=true;setImportedRows([]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
+  useEffect(()=>{let active=true;setImportedRows(prev=>prev[0]?.obra_id===obra.id?prev:[]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
+  useEffect(()=>{const sync=()=>setImportedVersion(v=>v+1);window.addEventListener('focus',sync);return()=>window.removeEventListener('focus',sync);},[]);
   const [dreMode,setDreMode]=useState('manager');
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
