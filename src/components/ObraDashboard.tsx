@@ -61,6 +61,8 @@ import { exportObraReportToExcel, createObraReportPdf } from '../utils/pdfReport
 
 interface ObraDashboardProps {
   obra: Obra;
+  costIntelligenceOnly?: boolean;
+  onOpenCostMovement?: (nature: string) => void;
   customCategories?: string[];
   onBack: () => void;
   onEditObra: (obra: Obra) => void;
@@ -81,6 +83,8 @@ interface ObraDashboardProps {
 
 export function ObraDashboard({
   obra,
+  costIntelligenceOnly = false,
+  onOpenCostMovement,
   customCategories: savedCustomCategories = [],
   onBack,
   onEditObra,
@@ -640,6 +644,9 @@ export function ObraDashboard({
   const isProfit = hasImportedCash ? displayedResult > 0.005 : summary.statusResultado === 'lucro';
   const isLoss = hasImportedCash ? displayedResult < -0.005 : summary.statusResultado === 'prejuizo';
 
+  const renderCostIntelligence = () => (awaitingResults || importedError ? <div className="surface-card p-5 text-sm text-amber-800" role="status"><p>{fpg?.failed || importedError ? 'Não foi possível confirmar os dados financeiros. Recarregue antes de analisar os custos.' : 'Conciliando pagamentos e provisões para a análise de eficiência…'}</p>{(fpg?.failed || importedError) && <button type="button" className="mt-2 font-semibold underline" onClick={() => setImportedVersion(v => v + 1)}>Recarregar dados</button>}</div> : <CostIntelligence key={obra.id} obra={obra} entries={[...(settledEntries ?? obraFromCash(obra, []).lancamentos), ...provisions]} onViewCategory={nature => {if (costIntelligenceOnly && onOpenCostMovement) onOpenCostMovement(nature); else {setFinancialNature(nature);setObraTab('ledger');}}} />);
+  if (costIntelligenceOnly) return renderCostIntelligence();
+
   return (
     <div className="space-y-8">
       <dialog ref={pdfDialog} aria-labelledby="obra-pdf-title"
@@ -818,7 +825,7 @@ export function ObraDashboard({
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
-      {obraTab==='cost-intelligence' && (awaitingResults || importedError ? <div className="surface-card p-5 text-sm text-amber-800" role="status"><p>{fpg?.failed || importedError ? 'Não foi possível confirmar os dados financeiros. Recarregue antes de analisar os custos.' : 'Conciliando pagamentos e provisões para a análise de eficiência…'}</p>{(fpg?.failed || importedError) && <button type="button" className="mt-2 font-semibold underline" onClick={() => setImportedVersion(v => v + 1)}>Recarregar dados</button>}</div> : <CostIntelligence key={obra.id} obra={obra} entries={[...(settledEntries ?? obraFromCash(obra, []).lancamentos), ...provisions]} onViewCategory={nature => {setFinancialNature(nature);setObraTab('ledger');}} />)}
+      {obraTab==='cost-intelligence' && renderCostIntelligence()}
       {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={displayedRevenue} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
       {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='cost-intelligence'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&(dreCash||managerial)&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {

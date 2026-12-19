@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart2,
+  Target,
   Building2,
   Download,
   FileSpreadsheet,
@@ -69,7 +70,8 @@ type ActiveRoute =
   | { view: 'portfolio' }
   | { view: 'reports'; obraId?: string }
   | { view: 'ledger' }
-  | { view: 'movements'; obraId?: string }
+  | { view: 'movements'; obraId?: string; nature?: string }
+  | { view: 'cost-intelligence'; obraId?: string }
   | { view: 'settings' }
   | { view: 'obra'; obraId: string };
 
@@ -269,6 +271,7 @@ export default function App() {
   }, [route]);
 
   const activeObra = useMemo(() => {
+    if (route.view === 'cost-intelligence') return obras.find(o => o.id === route.obraId) ?? obras[0] ?? null;
     if (route.view !== 'obra') return null;
     return obras.find((o) => o.id === route.obraId) ?? null;
   }, [obras, route]);
@@ -593,6 +596,20 @@ export default function App() {
 
           <button
             type="button"
+            title="Inteligência de Custos"
+            aria-current={route.view === 'cost-intelligence' ? 'page' : undefined}
+            onClick={() => {
+              setRoute({ view: 'cost-intelligence', obraId: activeObra?.id ?? obras[0]?.id });
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 ${collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} ${route.view === 'cost-intelligence' ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}
+          >
+            <Target className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>Inteligência de Custos</span>}
+          </button>
+
+          <button
+            type="button"
             title="Configurações"
             onClick={() => {
               setRoute({ view: 'settings' });
@@ -884,6 +901,7 @@ export default function App() {
               )}
 
               {route.view === 'movements' && <span className="font-semibold text-slate-900 truncate">Movimentações Financeiras</span>}
+              {route.view === 'cost-intelligence' && <span className="font-semibold text-slate-900 truncate">Inteligência de Custos</span>}
               {route.view === 'settings' && (
                 <span className="font-semibold text-slate-900 truncate">
                   Configurações do Sistema (Categorias de Custo)
@@ -897,7 +915,7 @@ export default function App() {
             </nav>
           </div>
 
-          {!schemaSetupMessage && (
+          {!schemaSetupMessage && route.view !== 'cost-intelligence' && (
             <div className="flex items-center gap-3 shrink-0">
               {route.view === 'obra' && activeObra ? (
                 <button
@@ -986,7 +1004,7 @@ export default function App() {
             </div>
           ) : (
             <div
-              key={route.view === 'obra' ? `obra-${route.obraId}` : route.view}
+              key={route.view === 'obra' ? `obra-${route.obraId}` : route.view === 'cost-intelligence' ? `cost-intelligence-${activeObra?.id ?? 'empty'}` : route.view}
               className="view-transition-enter"
             >
               {route.view === 'portfolio' ? (
@@ -1043,7 +1061,7 @@ export default function App() {
                   </div>
                   {(() => {
                     const selected = obras.find(o => o.id === route.obraId) ?? obras[0];
-                    return selected ? <FinancialMovements onRemoveManual={async id=>{replaceObraInState(await deleteEntry(selected.id,id));}} key={selected.id} obra={selected} customCategories={mergedCustomCategories} onAddEntry={()=>openEntryModal("custo_realizado",selected.id)} onEditEntry={entry=>{setEditingEntry(entry);setEntryDefaults({obraId:selected.id,ccId:entry.costCenterId,type:entry.type});setEntryModalOpen(true);}}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
+                    return selected ? <FinancialMovements onRemoveManual={async id=>{replaceObraInState(await deleteEntry(selected.id,id));}} key={selected.id} obra={selected} natureFilter={route.nature} onClearNature={()=>setRoute({view:'movements',obraId:selected.id})} customCategories={mergedCustomCategories} onAddEntry={()=>openEntryModal("custo_realizado",selected.id)} onEditEntry={entry=>{setEditingEntry(entry);setEntryDefaults({obraId:selected.id,ccId:entry.costCenterId,type:entry.type});setEntryModalOpen(true);}}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
                   })()}
                 </div>
               ) : route.view === 'settings' ? (
@@ -1057,9 +1075,23 @@ export default function App() {
                   onRemoveCustomCategory={handleRemoveCustomCategory}
                   onBackToPortfolio={() => setRoute({ view: 'portfolio' })}
                 />
+              ) : route.view === 'cost-intelligence' && !activeObra ? (
+                <div className="surface-card p-6 text-sm text-slate-600">Nenhuma obra cadastrada para análise.</div>
               ) : activeObra ? (
+                <div className="space-y-4">
+                  {route.view === 'cost-intelligence' && <div className="surface-card p-4 flex flex-wrap items-end justify-between gap-3">
+                    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Obra analisada
+                      <select className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm" value={activeObra.id} onChange={e=>setRoute({view:'cost-intelligence',obraId:e.target.value})}>
+                        {obras.map(o=><option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
+                      </select>
+                    </label>
+                    <button type="button" className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" onClick={()=>setRoute({view:'obra',obraId:activeObra.id})}>Ver obra</button>
+                  </div>}
                 <ObraDashboard
+                  key={activeObra.id}
                   obra={activeObra}
+                  costIntelligenceOnly={route.view === 'cost-intelligence'}
+                  onOpenCostMovement={nature=>setRoute({view:'movements',obraId:activeObra.id,nature})}
                   customCategories={mergedCustomCategories}
                   onBack={() => setRoute({ view: 'portfolio' })}
                   onOpenSettings={() => setRoute({ view: 'settings' })}
@@ -1138,6 +1170,7 @@ export default function App() {
                   }
                   onViewReport={(obraId) => setRoute({ view: 'reports', obraId })}
                 />
+                </div>
               ) : (
                 <PortfolioDashboard
                   obras={obras}
