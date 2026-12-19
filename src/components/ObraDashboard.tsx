@@ -425,10 +425,34 @@ export function ObraDashboard({
     [chartObra, customCategories]
   );
 
-  const billingSeries = useMemo(
-    () => computeMonthlyBillingSeries([chartObra]),
-    [chartObra]
-  );
+  const billingSeries = useMemo(() => {
+    if (!settledEntries) return isAngloGold ? [] : computeMonthlyBillingSeries([chartObra]);
+    // The monthly result must use the same reconciled ledger and remaining
+    // payroll provisions as the headline result, never the legacy-only ledger.
+    // Open measurements are listed separately, and never added to cash receita.
+    const openMeasurements = obra.lancamentos
+      .filter(entry => entry.type === 'receita' && entry.status === 'Pendente')
+      .map(entry => ({
+        ...entry,
+        amount: Math.max(0, Math.round(entry.amount * 100) - Math.round((entry.receivedAmount ?? 0) * 100)) / 100,
+        receivedAmount: 0,
+      }))
+      .filter(entry => entry.amount > 0);
+    const reconciled = buildDateFilteredObra({
+      ...obra,
+      lancamentos: [...settledEntries, ...provisions, ...openMeasurements],
+    }, dateFrom, dateTo);
+    let receivedCents = 0;
+    return computeMonthlyBillingSeries([reconciled]).map(point => {
+      receivedCents += Math.round(point.faturamentoPago * 100);
+      return {
+        ...point,
+        faturamentoMedido: point.faturamentoPago,
+        faturamentoAcumulado: receivedCents / 100,
+        saldoMes: (Math.round(point.faturamentoPago * 100) - Math.round(point.custoRealizado * 100)) / 100,
+      };
+    });
+  }, [settledEntries, provisions, obra, chartObra, dateFrom, dateTo, isAngloGold]);
 
   const ccMap = useMemo(
     () => new Map(obra.costCenters.map((cc) => [cc.id, cc])),
@@ -1190,10 +1214,21 @@ export function ObraDashboard({
 
       {/* 3. Gráfico de Receita vs. Custo Mensal */}
       <div data-pdf-chart="obra-monthly-billing">
-        <MonthlyBillingChart
-          series={billingSeries}
-          onAddMeasurement={() => onAddEntry(null, 'receita')}
-        />
+        {awaitingResults ? (
+          <section className="rounded-xl surface-card px-6 py-5">
+            <h2 className="text-base font-semibold text-slate-900">Receita recebida vs. custo mensal</h2>
+            <p className="mt-2 text-sm text-slate-600" role="status">
+              {importedError || fpg?.failed ? 'Não foi possível conciliar os dados mensais. Atualize a página para tentar novamente.' : 'Conciliando os recebimentos, custos e provisões da obra…'}
+            </p>
+          </section>
+        ) : (
+          <MonthlyBillingChart
+            series={billingSeries}
+            cashMode={settledEntries !== null}
+            managerialMode={resultsReady}
+            onAddMeasurement={() => onAddEntry(null, 'receita')}
+          />
+        )}
       </div>
 
       {/* Cost Center: 1 Obra = 1 Centro de Custo */}

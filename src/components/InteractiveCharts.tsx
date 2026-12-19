@@ -16,6 +16,7 @@ import {
 interface MonthlyBillingChartProps {
   series: MonthlyBillingPoint[];
   cashMode?:boolean;
+  managerialMode?: boolean;
   onAddMeasurement?: () => void;
 }
 
@@ -24,6 +25,7 @@ type BillingChartView = 'mensal' | 'acumulado' | 'tabela';
 export function MonthlyBillingChart({
   series,
   cashMode=false,
+  managerialMode=false,
   onAddMeasurement,
 }: MonthlyBillingChartProps) {
   const [view, setView] = useState<BillingChartView>('mensal');
@@ -31,10 +33,10 @@ export function MonthlyBillingChart({
 
   const visibleSeries = useMemo(() => {
     const active = series.filter(
-      (m) => m.faturamentoMedido > 0 || m.custoRealizado > 0 || m.custoPrevisto > 0
+      (m) => m.faturamentoMedido !== 0 || m.custoRealizado !== 0 || m.custoPrevisto > 0 || (cashMode && m.faturamentoPendente > 0)
     );
     return active.length > 0 ? active : series.slice(0, 6);
-  }, [series]);
+  }, [series, cashMode]);
 
   const totals = useMemo(
     () =>
@@ -124,10 +126,10 @@ export function MonthlyBillingChart({
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Gráfico de Receita vs. Custo Mensal
+              {cashMode ? 'Receita recebida vs. custo mensal' : 'Gráfico de Receita vs. Custo Mensal'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {cashMode?'Recebimentos e pagamentos por data de baixa.':'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
+              {managerialMode ? 'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.' : cashMode ? 'Recebimentos e custos por data de baixa. Valores a receber não entram no resultado.' : 'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
             </p>
           </div>
           {onAddMeasurement && (
@@ -181,10 +183,10 @@ export function MonthlyBillingChart({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Gráfico de Receita vs. Custo Mensal
+            {cashMode ? 'Receita recebida vs. custo mensal' : 'Gráfico de Receita vs. Custo Mensal'}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {cashMode?'Recebimentos e pagamentos por data de baixa.':'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
+            {managerialMode ? 'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.' : cashMode ? 'Recebimentos e custos por data de baixa. Valores a receber não entram no resultado.' : 'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
           </p>
         </div>
 
@@ -251,7 +253,7 @@ export function MonthlyBillingChart({
           <div>
             <span className="text-slate-500 inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-xs bg-emerald-600 shrink-0" aria-hidden="true" />
-              <span>{view === 'acumulado' ? 'Faturado Acum.' : cashMode?'Recebimentos do mês':'Medições do Mês'}</span>
+              <span>{view === 'acumulado' ? (cashMode ? 'Recebido Acum.' : 'Faturado Acum.') : cashMode?'Recebimentos do mês':'Medições do Mês'}</span>
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-emerald-700 whitespace-nowrap">
               {formatCurrency(
@@ -262,7 +264,7 @@ export function MonthlyBillingChart({
           <div>
             <span className="text-slate-500 inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-xs bg-blue-700 shrink-0" aria-hidden="true" />
-              <span>{view === 'acumulado' ? 'Valor Gasto Acum.' : 'Valor Gasto'}</span>
+              <span>{view === 'acumulado' ? (managerialMode ? 'Custo Gerencial Acum.' : 'Valor Gasto Acum.') : managerialMode ? 'Custo Gerencial' : 'Valor Gasto'}</span>
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
               {formatCurrency(
@@ -302,10 +304,10 @@ export function MonthlyBillingChart({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <th className="py-2.5 pl-6 pr-3">Mês</th>
-                <th className="py-2.5 px-3 text-right">Faturamento</th>
-                <th className="py-2.5 px-3 text-right">Pago / Pend.</th>
-                <th className="py-2.5 px-3 text-right">Valor Gasto</th>
-                <th className="py-2.5 pl-3 pr-6 text-right">Saldo Mês</th>
+                <th className="py-2.5 px-3 text-right">{cashMode ? 'Valor recebido' : 'Faturamento'}</th>
+                <th className="py-2.5 px-3 text-right">{cashMode ? 'A receber' : 'Pago / Pend.'}</th>
+                <th className="py-2.5 px-3 text-right">{managerialMode ? 'Custo gerencial' : 'Valor Gasto'}</th>
+                <th className="py-2.5 pl-3 pr-6 text-right">{cashMode ? 'Resultado do mês' : 'Saldo Mês'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
@@ -318,13 +320,17 @@ export function MonthlyBillingChart({
                     {formatCurrency(row.faturamentoMedido)}
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                    <span className="text-slate-700">
-                      {formatCompactCurrency(row.faturamentoPago)}
-                    </span>
-                    {row.faturamentoPendente > 0 && (
-                      <span className="block text-[11px] text-amber-700">
-                        Pend: {formatCompactCurrency(row.faturamentoPendente)}
-                      </span>
+                    {cashMode ? (
+                      <span className={row.faturamentoPendente > 0 ? 'text-amber-700' : 'text-slate-500'}>{formatCurrency(row.faturamentoPendente)}</span>
+                    ) : (
+                      <>
+                        <span className="text-slate-700">{formatCompactCurrency(row.faturamentoPago)}</span>
+                        {row.faturamentoPendente > 0 && (
+                          <span className="block text-[11px] text-amber-700">
+                            Pend: {formatCompactCurrency(row.faturamentoPendente)}
+                          </span>
+                        )}
+                      </>
                     )}
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-800 whitespace-nowrap">
@@ -347,7 +353,7 @@ export function MonthlyBillingChart({
                   {formatCurrency(totals.faturamentoMedido)}
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                  {formatCompactCurrency(totals.faturamentoPago)}
+                  {cashMode ? formatCurrency(totals.faturamentoPendente) : formatCompactCurrency(totals.faturamentoPago)}
                 </td>
                 <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                   {formatCurrency(totals.custoRealizado)}
@@ -537,7 +543,7 @@ export function MonthlyBillingChart({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-blue-600" aria-hidden="true" />
-                Custos Realizados (Valor Gasto)
+                {managerialMode ? 'Custos gerenciais (pagamentos e provisões)' : 'Custos Realizados (Valor Gasto)'}
               </span>
             </div>
             <span className="font-mono text-[11px] text-slate-500 tabular-nums">
