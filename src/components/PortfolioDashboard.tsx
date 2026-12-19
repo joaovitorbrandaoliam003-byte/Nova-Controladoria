@@ -140,12 +140,7 @@ export function PortfolioDashboard({
     () =>
       effectiveScopeObras.map((obra) => ({
         obra,
-        summary: (() => {
-          const summary = computeObraSummary(obra);
-          if (!cashMode) return summary;
-          const result = summary.receitaMedida - summary.totalRealizado;
-          return {...summary, resultadoRealizado: result, margemRealizadaPercent: summary.receitaMedida>0?result/summary.receitaMedida*100:0, statusResultado: result>0.005?'lucro' as const:result< -0.005?'prejuizo' as const:'equilibrio' as const};
-        })(),
+        summary: computeObraSummary(obra),
       })),
     [effectiveScopeObras,cashMode]
   );

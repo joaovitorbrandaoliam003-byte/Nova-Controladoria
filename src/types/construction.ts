@@ -194,6 +194,8 @@ export interface Lancamento {
 }
 
 export interface Obra {
+  /** Read-only reporting projection; never persisted. */
+  financialBasis?: 'cash';
   id: string;
   code: string;
   name: string;

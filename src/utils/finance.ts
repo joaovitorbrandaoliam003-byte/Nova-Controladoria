@@ -196,15 +196,16 @@ export function computeObraSummary(obra: Obra): ObraSummary {
     receitaContratada > 0 ? (receitaMedida / receitaContratada) * 100 : 0;
 
   const resultadoPrevisto = receitaContratada - totalPrevisto;
-  const resultadoRealizado = receitaContratada - totalRealizado;
+  const resultadoBase = obra.financialBasis === 'cash' ? receitaMedida : receitaContratada;
+  const resultadoRealizado = Math.round((resultadoBase - totalRealizado) * 100) / 100;
   const saldoCaixa = receitaMedida - totalRealizado;
 
   const margemPrevistaPercent =
     receitaContratada > 0 ? (resultadoPrevisto / receitaContratada) * 100 : 0;
 
   const margemRealizadaPercent =
-    receitaContratada > 0
-      ? (resultadoRealizado / receitaContratada) * 100
+    resultadoBase > 0
+      ? (resultadoRealizado / resultadoBase) * 100
       : resultadoRealizado < 0
       ? -100
       : 0;
@@ -264,11 +265,12 @@ export function computePortfolioSummary(obras: Obra[]): PortfolioSummary {
   );
   const custoTotalComprometido = custoTotalRealizado;
   const desvioTotalOrcamentario = Math.round((custoTotalPrevisto - custoTotalRealizado) * 100) / 100;
-  const resultadoTotalRealizado = receitaTotalContratada - custoTotalRealizado;
+  const resultadoTotalRealizado = Math.round(summaries.reduce((acc, s) => acc + s.resultadoRealizado, 0) * 100) / 100;
+  const resultadoBaseConsolidado = summaries.reduce((acc, s, i) => acc + (obras[i].financialBasis === 'cash' ? s.receitaMedida : s.receitaContratada), 0);
 
   const margemConsolidadaPercent =
-    receitaTotalContratada > 0
-      ? (resultadoTotalRealizado / receitaTotalContratada) * 100
+    resultadoBaseConsolidado > 0
+      ? (resultadoTotalRealizado / resultadoBaseConsolidado) * 100
       : 0;
 
   return {
@@ -1197,6 +1199,7 @@ export function computeExpenseReport(
   let receitaContratadaTotal = 0;
   let receitaMedidaTotal = 0;
   let receitaRecebidaTotal = 0;
+  let resultadoBaseTotal = 0;
   let orcamentoBaseTotal = 0;
   let aditivosPrevistosTotal = 0;
   let realizadoTotal = 0;
@@ -1232,6 +1235,8 @@ export function computeExpenseReport(
     }
 
     const obraReceitaContratada = Math.max(0, obra.contractValue);
+    const obraResultadoBase = obra.financialBasis === 'cash' ? obraReceitaRecebida : obraReceitaContratada;
+    resultadoBaseTotal += obraResultadoBase;
     receitaContratadaTotal += obraReceitaContratada;
     receitaMedidaTotal += obraReceitaMedida;
     receitaRecebidaTotal += obraReceitaRecebida;
@@ -1348,10 +1353,10 @@ export function computeExpenseReport(
         : 0;
 
     const obraResultadoRealizado =
-      Math.round((obraReceitaContratada - obraRealizadoRounded) * 100) / 100;
+      Math.round((obraResultadoBase - obraRealizadoRounded) * 100) / 100;
     const obraMargemRealizada =
-      obraReceitaContratada > 0
-        ? Math.round((obraResultadoRealizado / obraReceitaContratada) * 1000) / 10
+      obraResultadoBase > 0
+        ? Math.round((obraResultadoRealizado / obraResultadoBase) * 1000) / 10
         : obraResultadoRealizado < 0
         ? -100
         : 0;
@@ -1567,14 +1572,14 @@ export function computeExpenseReport(
   const resultadoPrevistoTotal =
     Math.round((receitaContratadaRounded - previstoTotal) * 100) / 100;
   const resultadoRealizadoTotal =
-    Math.round((receitaContratadaRounded - realizadoRounded) * 100) / 100;
+    Math.round((resultadoBaseTotal - realizadoRounded) * 100) / 100;
   const margemPrevistaPercent =
     receitaContratadaRounded > 0
       ? Math.round((resultadoPrevistoTotal / receitaContratadaRounded) * 1000) / 10
       : 0;
   const margemRealizadaPercent =
-    receitaContratadaRounded > 0
-      ? Math.round((resultadoRealizadoTotal / receitaContratadaRounded) * 1000) / 10
+    resultadoBaseTotal > 0
+      ? Math.round((resultadoRealizadoTotal / resultadoBaseTotal) * 1000) / 10
       : resultadoRealizadoTotal < 0
       ? -100
       : 0;

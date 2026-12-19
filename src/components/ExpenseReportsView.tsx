@@ -700,7 +700,7 @@ export function ExpenseReportsView({
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-slate-600">
-                {cashMode?'Contrato menos pagamentos':'Apuração (Contrato − Gasto)'}
+                {cashMode?'Valor recebido − gasto líquido':'Apuração (Contrato − Gasto)'}
               </p>
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
@@ -741,7 +741,7 @@ export function ExpenseReportsView({
               {formatSignedCurrency(report.resultadoRealizadoTotal)}
             </p>
             <p className="mt-4 text-xs text-slate-600 tabular-nums">
-              Margem real {formatPercent(report.margemRealizadaPercent)} · Previsto:{' '}
+              {cashMode?'Margem sobre recebimentos':'Margem real'} {formatPercent(report.margemRealizadaPercent)} · Previsto:{' '}
               {formatPercent(report.margemPrevistaPercent)}
             </p>
           </div>

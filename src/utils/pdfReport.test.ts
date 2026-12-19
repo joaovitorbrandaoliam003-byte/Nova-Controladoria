@@ -283,3 +283,16 @@ test('executive PDF stays at two pages and counts every signed cash movement in 
   assert.deepEqual(workbook.worksheets.map(sheet => sheet.name), ['Lançamentos', 'Medições', 'Orçamento por natureza']);
   assert.ok((await workbook.xlsx.writeBuffer()).byteLength > 0);
 });
+
+
+test('executive report for PR 2024 273 uses the received amount, not the gross measurement', () => {
+ const obra = {...sampleObra,id:'obra-17b2805f',code:'PR 2024 273',lancamentos:[]};
+ const report=prepareObraReport(obra,[{
+  id:'receipt',obra_id:obra.id,data_baixa:'2026-01-26',vencimento:null,contraparte:'Cliente',
+  titulo_parcela:'',documento:'NF.TEST',codigo_plano:'',plano_financeiro:'Recebimento',
+  credito:900,valor_medicao:1000,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:1
+ }]);
+ assert.equal(report.received,900);
+ assert.equal(report.measurements[0].measured,1000);
+ assert.equal(report.measurements[0].received,900);
+});

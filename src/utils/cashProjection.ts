@@ -1,6 +1,14 @@
 import type {Lancamento,Obra} from '../types/construction';
 import type {FinancialRow} from './financialImport';
 export type CashRow=FinancialRow & {id:string;obra_id:string};
+
+// The explicit received amount (including zero) takes precedence over the gross measurement.
+export function measurementReceivedAmount(entry: Pick<Lancamento, 'amount' | 'receivedAmount' | 'status'>): number {
+ return entry.receivedAmount ?? (entry.status === 'Pago' ? entry.amount : 0);
+}
+export function measurementReceivedTotal(entries: Pick<Lancamento, 'amount' | 'receivedAmount' | 'status'>[]): number {
+ return entries.reduce((sum, entry) => sum + Math.round(measurementReceivedAmount(entry) * 100), 0) / 100;
+}
 const pr2024273CostNatures = new Map([
  ['Materiais de Construção', 'Fornecimento de Materiais'],
 ]);
@@ -68,7 +76,7 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[],includeTaxPassThrough
  });
  // Preserve all entries for duplicate reconciliation; remove only cost projection after reconciliation.
  const reconciled = [...projectedManual,...entries];
- return {...obra,lancamentos:includeTaxPassThrough ? reconciled : reconciled.filter(
+ return {...obra,financialBasis:'cash',lancamentos:includeTaxPassThrough ? reconciled : reconciled.filter(
   entry => entry.type !== 'custo_realizado' || !isTaxPassThroughNature(entry.costCategory)
  )};
 }
@@ -102,19 +110,17 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
  return [...result,...paid.map(r=>({...r,status:'Pago' as const}))].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa));
 }
 
-// Receitas gerenciais da PR 2024 273. O crédito importado permanece intacto no extrato.
+// Recebimentos da PR 2024 273: preservar o crédito efetivo; a medição bruta fica em valor_medicao.
 export function paidMeasurementRows(obra: Obra, imported: FinancialRow[]): FinancialRow[] {
   if (obra.id !== 'obra-17b2805f') return imported;
-  const rows = imported.map(r => Number(r.credito) > 0
-    ? {...r, credito: Number(r.valor_medicao ?? 0)}
-    : r);
+  const rows = [...imported];
   const original = new Map(obra.lancamentos.map(l => [l.id,l]));
   for (const e of obraFromCash(obra, imported).lancamentos) {
     const m = original.get(e.id);
-    if (!m || m.type !== 'receita' || m.status !== 'Pago') continue;
+    if (!m || m.type !== 'receita' || e.amount === 0) continue;
     rows.push({data_baixa:m.date, vencimento:null, contraparte:m.supplierOrClient || m.description,
       titulo_parcela:'', documento:m.documentNumber || '', codigo_plano:'', plano_financeiro:'Medição paga',
-      credito:m.amount, debito:0, saldo_origem:null, pagina_pdf:null, linha_origem:0});
+      credito:e.amount, valor_medicao:m.amount, debito:0, saldo_origem:null, pagina_pdf:null, linha_origem:0});
   }
   return rows;
 }

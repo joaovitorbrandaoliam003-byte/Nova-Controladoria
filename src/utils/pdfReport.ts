@@ -472,6 +472,7 @@ export function buildConsolidatedPdfReportModel(
       ? obras[0]
       : undefined;
 
+  const cashBasis = (singleObra ? [singleObra] : obras).every(o => o.financialBasis === 'cash');
   const filenameBase = singleObra
     ? `${singleObra.code}-relatorio-gerencial`
     : 'relatorio-consolidado-obras';
@@ -486,7 +487,7 @@ export function buildConsolidatedPdfReportModel(
     {
       label: 'Valor Global do Contrato',
       value: formatCurrency(report.receitaContratadaTotal),
-      detail: `Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
+      detail: cashBasis ? `Recebido: ${formatCurrency(report.receitaRecebidaTotal)}` : `Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
       tone: 'neutral',
     },
     {
@@ -502,9 +503,9 @@ export function buildConsolidatedPdfReportModel(
       tone: report.desvioTotal < -0.005 ? 'rose' : 'neutral',
     },
     {
-      label: `Apuração (Contrato - Gasto) · ${getResultadoLabel(report.statusResultadoTotal)}`,
+      label: cashBasis ? 'Resultado (Recebido - Gasto)' : `Apuração (Contrato - Gasto) · ${getResultadoLabel(report.statusResultadoTotal)}`,
       value: formatSignedCurrency(report.resultadoRealizadoTotal),
-      detail: `Margem real: ${formatPercent(report.margemRealizadaPercent)}`,
+      detail: `${cashBasis ? 'Margem sobre recebimentos' : 'Margem real'}: ${formatPercent(report.margemRealizadaPercent)}`,
       tone:
         report.statusResultadoTotal === 'lucro'
           ? 'emerald'
@@ -1173,9 +1174,7 @@ export function prepareObraReport(
     obra, categories, measurements, settledIds, range,
     baseBudget: computeCategoryBreakdown([{ ...obra, approvedBudget: undefined }], customCategories).filter(r => r.previsto || r.realizado),
     periodCosts: cashObra.lancamentos.filter(e => e.type === 'custo_realizado'),
-    received: obra.id==='obra-17b2805f'
-      ? measurements.reduce((s,m)=>s+(m.status==='Já paga'?Math.round((m.measured??0)*100):0),0)/100
-      : cashTotal('receita'),
+    received: cashTotal('receita'),
     budget: totals.totalPrevisto,
     paid: cashTotal('custo_realizado'),
     period: range.isActive
@@ -1436,7 +1435,7 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
     { label: 'Valor Previsto', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
     { label: 'Valor gasto com provisões', value: formatCurrency(spentCents / 100), detail: 'Pago ' + formatCurrency(paid) + ' + provisões ' + formatCurrency(provisionCents / 100), tone: 'neutral' },
     { label: 'Valor Medido', value: measurements.some(row => row.measured !== null) ? formatCurrency(measured) : '—', detail: 'Medições com valor cadastrado', tone: 'neutral' },
-    { label: obra.id==='obra-17b2805f'?'Medições pagas':'Valor Recebido', value: formatCurrency(received), detail: obra.id==='obra-17b2805f'?'Valor medido das já pagas':'Recebimentos no período', tone: 'neutral' },
+    { label: 'Valor Recebido', value: formatCurrency(received), detail: 'Recebimentos efetivos no período', tone: 'neutral' },
     { label: 'Lucro gerencial', value: formatSignedCurrency(profit), detail: 'Resultado antes das provisões ' + formatCurrency(received - paid), tone: profit < 0 ? 'rose' : 'emerald' },
   ]);
 

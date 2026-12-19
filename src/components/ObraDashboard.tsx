@@ -1,4 +1,4 @@
-import {obraFromCash, type CashRow} from '../utils/cashProjection';
+import {obraFromCash, measurementReceivedAmount, measurementReceivedTotal, type CashRow} from '../utils/cashProjection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -556,7 +556,7 @@ export function ObraDashboard({
   const displayedExecution = summary.totalPrevisto > 0 ? displayedSpend / summary.totalPrevisto * 100 : displayedSpend > 0 ? 100 : 0;
   const usePaidMeasurements = isAngloGold;
 
-  const displayedRevenue = usePaidMeasurements ? measurementTotal(paidMeasurements) : cashflowBreakdown.receitaRecebida;
+  const displayedRevenue = cashflowBreakdown.receitaRecebida;
   const displayedResult = hasImportedCash
     ? (Math.round(displayedRevenue * 100) - Math.round(displayedSpend * 100)) / 100
     : summary.resultadoRealizado;
@@ -746,7 +746,7 @@ export function ObraDashboard({
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='forecast' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={displayedRevenue} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
-      {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&dreCash&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries.filter(e=>!usePaidMeasurements||e.type!=='receita'),...(usePaidMeasurements?paidMeasurements.map(e=>({...e,amount:measuredAmount(e),receivedAmount:measuredAmount(e)})):[]),...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
+      {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={importedRows.length > 0 ? cashflowBreakdown.totalPago : undefined} cashBasis={obraTab==='dre'&&(dreCash||managerial)&&importedRows.length>0} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&dreCash&&importedRows.length?obraFromCash(obra,importedRows):obra]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
         const paid = paidMeasurements;
         const open = measurements.filter(entry => entry.status === 'Pendente');
@@ -764,7 +764,7 @@ export function ObraDashboard({
           <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
             {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
               <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
-              <strong>{formatCurrency(measurementTotal(group.entries))}</strong>
+              <strong>{formatCurrency(group.id === 'paid' ? measurementReceivedTotal(group.entries) : measurementTotal(group.entries))}</strong>
             </button>)}
           </div>
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
@@ -790,7 +790,7 @@ export function ObraDashboard({
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? (entry.receivedAmount ? 'Parcialmente recebida' : 'Em aberto') : 'Prevista'}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{entry.id.startsWith('imported-cash:') ? (importedMeasurements.get(entry.id) == null ? '—' : formatCurrency(Number(importedMeasurements.get(entry.id)))) : formatCurrency(entry.amount)}</td>
-                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.receivedAmount ?? (entry.status === 'Pago' ? entry.amount : 0))}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(measurementReceivedAmount(entry))}</td>
                 <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
                   <span className="text-slate-500">Recebimento importado</span>
                   {entry.amount > 0 && <button type="button" disabled={savingReceipt} className="text-left font-semibold text-blue-700" onClick={() => {
@@ -953,7 +953,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado das medições pagas' : provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado dos recebimentos' : provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -997,7 +997,7 @@ export function ObraDashboard({
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
               <span>
-                {usePaidMeasurements ? 'Margem sobre medições pagas' : hasImportedCash ? 'Margem sobre recebimentos' : 'Margem real'}{' '}
+                {usePaidMeasurements ? 'Margem sobre recebimentos' : hasImportedCash ? 'Margem sobre recebimentos' : 'Margem real'}{' '}
                 <strong className="font-mono text-slate-900">
                   {displayedMargin === null ? '—' : formatPercent(displayedMargin)}
                 </strong>
@@ -1014,7 +1014,7 @@ export function ObraDashboard({
           <div className="px-5 py-3 border-b border-slate-200 bg-slate-50"><h3 className="text-sm font-semibold text-slate-800">Fluxo de caixa e economia</h3></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-px bg-slate-200">
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Medições pagas e a receber' : 'Receita Recebida vs. A Receber'}</p>
+              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Valor recebido e a receber' : 'Receita Recebida vs. A Receber'}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p className="font-display text-lg font-bold tabular-nums text-emerald-700 whitespace-nowrap">
                   {formatCurrency(displayedRevenue)}
@@ -1038,7 +1038,7 @@ export function ObraDashboard({
             </div>
 
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">{usePaidMeasurements?'Resultado das medições pagas':'Saldo de caixa'}</p>
+              <p className="text-xs text-slate-500">{usePaidMeasurements?'Resultado dos recebimentos':'Saldo de caixa'}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p
                   className={`font-display text-lg font-bold tabular-nums whitespace-nowrap ${

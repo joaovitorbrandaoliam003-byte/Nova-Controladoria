@@ -1242,3 +1242,33 @@ test('retained tax remains a cash movement but is excluded from project expenses
  assert.equal(financialMovementRows(withDuplicate,imported).reduce((s,r)=>s+Math.round(Number(r.debito)*100),0),205952);
  assert.equal(imported[0].debito,1959.52);
 });
+
+
+// Regression: the value received is independent of the gross measurement.
+test('PR 2024 273 sums actual receipts, including explicit zero and partial payments', async () => {
+ const {measurementReceivedAmount,measurementReceivedTotal,paidMeasurementRows,obraFromCash}=await import('./cashProjection');
+ const received = [90,180,270,360,450,540,630,720,810];
+ const measured = [100,200,300,400,500,600,700,800,900];
+ const obra = {...sampleProfitObra,id:'obra-17b2805f',code:'PR 2024 273',lancamentos:[]};
+ const rows=received.map((credito,i)=>({id:'receipt-'+i,data_baixa:'2026-02-25',vencimento:null,
+  contraparte:'Cliente',titulo_parcela:'',documento:'NF-'+i,codigo_plano:'',plano_financeiro:'Recebimento',
+  credito,valor_medicao:measured[i],debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:i}));
+ const cash=obraFromCash(obra,rows).lancamentos.filter(e=>e.type==='receita');
+ assert.equal(measurementReceivedTotal(cash),4050);
+ assert.equal(paidMeasurementRows(obra,rows).reduce((s,r)=>s+Math.round(r.credito*100),0)/100,4050);
+ assert.equal(rows.reduce((s,r)=>s+Math.round(r.valor_medicao*100),0)/100,4500);
+ assert.equal(measurementReceivedAmount({amount:100,receivedAmount:0,status:'Pago'}),0);
+ assert.equal(measurementReceivedAmount({amount:100,receivedAmount:80,status:'Pendente'}),80);
+ assert.equal(measurementReceivedAmount({amount:100,status:'Pendente'}),0);
+ const manual = {...obra,lancamentos:[{id:'partial',type:'receita' as const,date:'2026-01-01',description:'Medição',costCenterId:null,supplierOrClient:'Cliente',documentNumber:'NF-MANUAL',amount:100,receivedAmount:80,status:'Pendente' as const}]};
+ const manualReceipts=paidMeasurementRows(manual,rows).slice(rows.length);
+ assert.equal(manualReceipts[0].credito,80);
+ assert.equal(manualReceipts[0].valor_medicao,100);
+ const expense={...rows[0],id:'expense',credito:0,valor_medicao:null,debito:3000,documento:'COST'};
+ const retained={...expense,id:'tax',documento:'ISS',debito:50,item_orcamento:'IMPOSTO RETIDO'};
+ const projected=obraFromCash({...obra,contractValue:5000},[...rows,expense,retained]);
+ assert.equal(computeObraSummary(projected).resultadoRealizado,1050);
+ assert.equal(computePortfolioSummary([projected]).resultadoTotalRealizado,1050);
+ assert.equal(computeExpenseReport([projected],{}).resultadoRealizadoTotal,1050);
+ assert.equal(Math.round(computeObraSummary(projected).margemRealizadaPercent*100)/100,25.93);
+});
