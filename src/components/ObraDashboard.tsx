@@ -1,3 +1,4 @@
+import { computeBudgetOverruns, formatOverrunPercent, type BudgetOverrunSummary } from '../utils/budgetOverruns';
 import {obraFromCash, measurementReceivedAmount, measurementReceivedTotal, type CashRow} from '../utils/cashProjection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -507,6 +508,14 @@ export function ObraDashboard({
 
 
 
+  const budgetOverruns = useMemo(() => computeBudgetOverruns(filteredEntries.map(entry => ({
+    id: entry.id,
+    description: entry.description,
+    nature: entry.costCategory || (entry.costCenterId ? ccMap.get(entry.costCenterId)?.category : '') || '',
+    plannedCents: Math.round(entry.amount * 100),
+    spentCents: gastoPorPrevisto.get(entry.id) ?? 0,
+  }))), [filteredEntries, gastoPorPrevisto, ccMap]);
+
   // Keep the single-center display aligned with the full reconciled dashboard.
   // Unassigned reporting provisions belong to its sole cost center only.
   const centerSummary = useMemo(() => {
@@ -549,6 +558,7 @@ export function ObraDashboard({
         ...options,
         visibleMonthly: settledEntries && !awaitingResults ? billingSeries : undefined,
         visibleBudget: {
+          overruns: budgetOverruns,
           rows: filteredEntries.map(entry => [
             [entry.description, [entry.supplierOrClient, entry.documentNumber].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
             formatCurrency(entry.amount),
@@ -1600,6 +1610,7 @@ export function ObraDashboard({
         )}
         </div>
       </details>
+      <BudgetOverrunTable summary={budgetOverruns} />
       </div>
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
@@ -1844,6 +1855,59 @@ export function ObraDashboard({
   );
 }
 
+
+/** The breakdown is a display of the same budget rows and cost allocations. */
+function BudgetOverrunTable({ summary }: { summary: BudgetOverrunSummary }) {
+  const percent = (value: number | null) => value === null ? '—' : formatOverrunPercent(value);
+  return (
+    <details open className="group rounded-xl surface-card overflow-hidden">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
+        <span>Itens que ultrapassaram o orçamento <span className="ml-2 rounded-md bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700">{summary.rows.length}</span></span>
+        <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
+        <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
+      </summary>
+      <div className="border-t border-slate-200 px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-slate-600">Total excedido nos itens acima do previsto</p>
+          <p className="text-xl font-bold tabular-nums text-rose-700">{formatCurrency(summary.excessCents / 100)}</p>
+        </div>
+        <p className="text-xs leading-relaxed text-slate-600 max-w-lg">Excesso = gasto − previsto. Percentual = excesso ÷ previsto. A tabela segue os filtros do orçamento; gastos sem verba não têm percentual individual.</p>
+      </div>
+      {summary.rows.length ? (
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Itens que ultrapassaram o orçamento">
+          <table className="w-full min-w-[760px] text-left text-sm border-collapse">
+            <thead><tr className="border-y border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+              <th scope="col" className="py-3 px-4 w-[36%]">Item do orçamento</th>
+              <th scope="col" className="py-3 px-3 text-right">Previsto</th>
+              <th scope="col" className="py-3 px-3 text-right">Gasto</th>
+              <th scope="col" className="py-3 px-3 text-right">Valor excedido</th>
+              <th scope="col" className="py-3 px-4 text-right">% acima do orçado</th>
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {summary.rows.map(row => <tr key={row.id} className="align-middle hover:bg-rose-50/40">
+                <td className="px-4 py-3 whitespace-normal break-words">
+                  <p className="font-semibold text-slate-900">{row.description || row.nature}</p>
+                  {row.nature && row.nature !== row.description && <p className="mt-0.5 text-xs text-slate-500">{row.nature}</p>}
+                </td>
+                <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums text-blue-700">{formatCurrency(row.plannedCents / 100)}</td>
+                <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">{formatCurrency(row.spentCents / 100)}</td>
+                <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums font-semibold text-rose-700">{formatCurrency(row.excessCents / 100)}</td>
+                <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums font-semibold text-rose-700">{row.excessPercent === null ? <span className="text-xs text-amber-800">Sem orçamento</span> : percent(row.excessPercent)}</td>
+              </tr>)}
+            </tbody>
+            <tfoot><tr className="border-t border-slate-300 bg-rose-50 text-sm font-semibold">
+              <td className="px-4 py-3">Total dos itens acima do previsto</td>
+              <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">{formatCurrency(summary.plannedCents / 100)}</td>
+              <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">{formatCurrency(summary.spentCents / 100)}</td>
+              <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums text-rose-800">{formatCurrency(summary.excessCents / 100)}</td>
+              <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums text-rose-800">{percent(summary.excessPercent)}</td>
+            </tr></tfoot>
+          </table>
+        </div>
+      ) : <p className="px-4 pb-5 text-sm text-emerald-700">Nenhum dos itens exibidos ultrapassou o valor previsto.</p>}
+    </details>
+  );
+}
 
 /** Display-only budget status; uses the same cents already shown in Gasto. */
 function BudgetEntryStatus({ amount, expenseCents }: { amount: number; expenseCents: number }) {

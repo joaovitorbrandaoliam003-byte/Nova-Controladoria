@@ -1,3 +1,4 @@
+import { formatOverrunPercent, type BudgetOverrunSummary } from './budgetOverruns';
 import { compareBudgetNatures, LABOR_COST_CATEGORIES } from '../types/construction';
 import { obraFromCash, resolveImportedCostNature, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
@@ -1090,7 +1091,7 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
  * Generates and downloads a polished A4 executive PDF report for an Obra dashboard,
  * embedding rendered Recharts and interactive chart images alongside KPIs and tables.
  */
-type VisibleBudget = { rows: string[][]; subtotal: string[] };
+type VisibleBudget = { rows: string[][]; subtotal: string[]; overruns?: BudgetOverrunSummary };
 interface ObraReportOptions {
   visibleBudget?: VisibleBudget;
   visibleMonthly?: MonthlyBillingPoint[];
@@ -1252,6 +1253,48 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
   return { rows, numericRows, spentCents: totals[4], provisionCents: totals[3], total: cells('Total', totals, '', true) };
 }
 
+function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, summary: BudgetOverrunSummary) {
+  let y = getFinalY(doc,27) + 9;
+  // Prefer the existing budget page when the complete table comfortably fits.
+  if (y + 28 + summary.rows.length * 8 > FOOTER_SAFE_Y) {
+    doc.addPage('a4','portrait');
+    y = 21;
+  }
+  doc.setFont('helvetica','bold').setFontSize(13).setTextColor(...PALETTE.navy);
+  doc.text('Itens que ultrapassaram o orçamento',MARGIN_X,y);
+  doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate500);
+  doc.text(normalizePdfText(report.obra.code + ' | ' + report.period),MARGIN_X,y+5);
+  doc.setTextColor(...PALETTE.rose).setFont('helvetica','bold').setFontSize(10);
+  doc.text(normalizePdfText('Total excedido: '+formatCurrency(summary.excessCents/100)),MARGIN_X,y+11);
+  doc.setFont('helvetica','normal').setFontSize(7.7).setTextColor(...PALETTE.slate700);
+  const note = doc.splitTextToSize('Excesso = gasto menos previsto. % = excesso / previsto. Itens sem verba não têm percentual individual. Mesmos filtros da tabela de orçamento.',CONTENT_W);
+  doc.text(note,MARGIN_X,y+16);
+  const startY=y+17+note.length*3;
+  if(!summary.rows.length) {
+    doc.setTextColor(...PALETTE.emerald).setFontSize(9);
+    doc.text('Nenhum dos itens exibidos ultrapassou o valor previsto.',MARGIN_X,startY+3);
+    return;
+  }
+  const currency = (cents: number) => normalizePdfText(formatCurrency(cents/100));
+  const percent = (value: number | null) => value === null ? 'Sem orçamento' : formatOverrunPercent(value);
+  autoTable(doc,{
+    startY,margin:{top:20,left:MARGIN_X,right:MARGIN_X,bottom:18},
+    head:[['Item do orçamento','Previsto','Gasto','Valor excedido','% acima']],
+    body:summary.rows.map(row=>[normalizePdfText([row.description,row.nature!==row.description?row.nature:''].filter(Boolean).join('\n')),
+      currency(row.plannedCents),currency(row.spentCents),currency(row.excessCents),normalizePdfText(percent(row.excessPercent))]),
+    foot:[['Total dos itens acima',currency(summary.plannedCents),currency(summary.spentCents),currency(summary.excessCents),summary.excessPercent===null?'—':normalizePdfText(formatOverrunPercent(summary.excessPercent))]],
+    showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
+    styles:{font:'helvetica',fontSize:8,cellPadding:1.6,overflow:'linebreak',valign:'middle',halign:'right'},
+    columnStyles:{0:{cellWidth:57,halign:'left'},1:{cellWidth:30},2:{cellWidth:30},3:{cellWidth:34},4:{cellWidth:31}},
+    headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+    footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+    didParseCell:({section,column,cell})=>{
+      if(column.index===0)cell.styles.halign='left';
+      if(section==='body' && column.index>=3){cell.styles.textColor=PALETTE.rose;cell.styles.fontStyle='bold'}
+    }
+  });
+}
+
 function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[], visibleBudget?: VisibleBudget) {
   const { rows, total } = budgetRows(report, revisions, accruals);
   if (visibleBudget) {
@@ -1281,6 +1324,7 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
         doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period), MARGIN_X, 21);
       }
     });
+    if(visibleBudget.overruns) drawVisibleBudgetOverruns(doc,report,visibleBudget.overruns);
   }
   const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
   const byNature = laborNames.map(name => {
