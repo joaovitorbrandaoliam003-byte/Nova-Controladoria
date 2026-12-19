@@ -516,6 +516,8 @@ export function ObraDashboard({
     spentCents: gastoPorPrevisto.get(entry.id) ?? 0,
   }))), [filteredEntries, gastoPorPrevisto, ccMap]);
 
+  const budgetOverrunById = useMemo(() => new Map(budgetOverruns.rows.map(row => [row.id, row])), [budgetOverruns]);
+
   // Keep the single-center display aligned with the full reconciled dashboard.
   // Unassigned reporting provisions belong to its sole cost center only.
   const centerSummary = useMemo(() => {
@@ -559,15 +561,37 @@ export function ObraDashboard({
         visibleMonthly: settledEntries && !awaitingResults ? billingSeries : undefined,
         visibleBudget: {
           overruns: budgetOverruns,
-          rows: filteredEntries.map(entry => [
-            [entry.description, [entry.supplierOrClient, entry.documentNumber].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
-            formatCurrency(entry.amount),
-            gastoPorPrevisto.has(entry.id) ? formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100) : '—',
-          ]),
+          layout: 'dashboard',
+          rows: filteredEntries.map(entry => {
+            const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
+            const unitPrice = entry.unitPrice !== undefined ? entry.unitPrice
+              : entry.quantity && entry.quantity > 0 ? entry.amount / entry.quantity : undefined;
+            const quantity = entry.quantity !== undefined
+              ? [formatQuantity(entry.quantity) + ' ' + (entry.unit || 'un'),
+                unitPrice !== undefined ? formatCurrency(unitPrice) + '/' + (entry.unit || 'un') : ''].filter(Boolean).join('\n')
+              : entry.unit || '—';
+            const cents = gastoPorPrevisto.get(entry.id) ?? 0;
+            const overrun = budgetOverrunById.get(entry.id);
+            return [
+              formatDateBR(entry.date),
+              'Valor Previsto',
+              cc ? [cc.code, cc.name, entry.costCategory || cc.category].filter(Boolean).join('\n') : 'Receita\nFaturamento',
+              [entry.description, [entry.supplierOrClient, entry.documentNumber].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+              quantity,
+              formatCurrency(entry.amount),
+              gastoPorPrevisto.has(entry.id) ? formatCurrency(cents / 100) : '—',
+              overrun ? formatCurrency(overrun.excessCents / 100) : '—',
+              overrun && overrun.excessPercent !== null ? formatOverrunPercent(overrun.excessPercent) : '—',
+              getBudgetEntryStatus(entry.amount, cents).label,
+            ];
+          }),
           subtotal: [
             'Subtotal (' + filteredEntries.length + (filteredEntries.length === 1 ? ' registro)' : ' registros)'),
+            '', '', '', '',
             formatCurrency(filteredEntriesTotals.previsto),
             formatCurrency(filteredEntriesTotals.realizado),
+            formatCurrency(budgetOverruns.excessCents / 100),
+            '—', '',
           ],
         },
       }));
@@ -1337,22 +1361,25 @@ export function ObraDashboard({
         ) : (
           <>
             <div className="hidden md:block min-w-0 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Tabela do orçamento da obra">
-              <table className="w-full min-w-[1220px] table-fixed text-left border-collapse">
+              <table className="w-full min-w-[1480px] table-fixed text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th scope="col" className="w-[8%] py-3 pl-3 pr-2">Data</th>
-                    <th scope="col" className="w-[9%] py-3 px-3">Tipo</th>
-                    <th scope="col" className="w-[17%] py-3 px-3">Centro de Custo</th>
-                    <th scope="col" className="w-[18%] py-3 px-3">Discriminação e Documento</th>
-                    <th scope="col" className="w-[10%] py-3 px-3 text-right">Qtd. / Un.</th>
-                    <th scope="col" className="w-[10%] py-3 px-3 text-right">Previsto</th>
-                    <th scope="col" className="w-[10%] bg-slate-100 px-3 py-3 text-right text-xs font-bold text-slate-900">Gasto</th>
-                    <th scope="col" className="w-[11%] py-3 px-3 text-center">Status</th>
-                    <th scope="col" className="w-[7%] py-3 px-2 text-center">Ação</th>
+                    <th scope="col" className="w-[6.5%] py-3 pl-3 pr-2">Data</th>
+                    <th scope="col" className="w-[7.5%] py-3 px-3">Tipo</th>
+                    <th scope="col" className="w-[14%] py-3 px-3">Centro de Custo</th>
+                    <th scope="col" className="w-[15.5%] py-3 px-3">Discriminação e Documento</th>
+                    <th scope="col" className="w-[9%] py-3 px-3 text-right">Qtd. / Un.</th>
+                    <th scope="col" className="w-[9%] py-3 px-3 text-right">Previsto</th>
+                    <th scope="col" className="w-[9%] bg-slate-100 px-3 py-3 text-right text-xs font-bold text-slate-900">Gasto</th>
+                    <th scope="col" className="w-[9%] bg-rose-50 px-3 py-3 text-right text-rose-800">Valor ultrapassado</th>
+                    <th scope="col" className="w-[7%] bg-rose-50 px-3 py-3 text-right text-rose-800">% ultrapassada</th>
+                    <th scope="col" className="w-[8%] py-3 px-3 text-center">Status</th>
+                    <th scope="col" className="w-[5.5%] py-3 px-2 text-center">Ação</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {filteredEntries.map((entry) => {
+                    const overrun = budgetOverrunById.get(entry.id);
                     const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
                     const typeLabel =
                       entry.type === 'custo_realizado'
@@ -1460,6 +1487,12 @@ export function ObraDashboard({
                             ? (gastoPorPrevisto.has(entry.id) ? formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100) : '—')
                             : formatCurrency(entry.type === 'receita' ? entry.amount : -entry.amount)}
                         </td>
+                        <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap font-semibold text-rose-700">
+                          {overrun ? formatCurrency(overrun.excessCents / 100) : <span className="font-normal text-slate-400">—</span>}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap font-semibold text-rose-700">
+                          {overrun && overrun.excessPercent !== null ? formatOverrunPercent(overrun.excessPercent) : <span title={overrun ? 'Sem orçamento para calcular percentual' : undefined} className="font-normal text-slate-400">—</span>}
+                        </td>
                         <td className="py-3 px-2 text-center">
                           {entry.type === 'custo_previsto' ? (
                             <BudgetEntryStatus amount={entry.amount} expenseCents={gastoPorPrevisto.get(entry.id) ?? 0} />
@@ -1526,6 +1559,8 @@ export function ObraDashboard({
                     <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
                       {formatCurrency(filteredEntriesTotals.realizado)}
                     </td>
+                    <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-rose-700">{formatCurrency(budgetOverruns.excessCents / 100)}</td>
+                    <td className="py-3 px-3 text-right text-slate-400" title="Consulte a tabela de desvios para o percentual dos itens acima do previsto.">—</td>
                     <td colSpan={2} className="py-3 px-2" />
                   </tr>
                 </tfoot>
@@ -1534,6 +1569,7 @@ export function ObraDashboard({
 
             <div className="md:hidden divide-y divide-slate-100">
               {filteredEntries.map((entry) => {
+                const overrun = budgetOverrunById.get(entry.id);
                 const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
                 return (
                   <div key={entry.id} className="px-4 py-3.5 space-y-2">
@@ -1564,6 +1600,7 @@ export function ObraDashboard({
                       </span>
                     </div>
                     {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-bold text-slate-950">Gasto {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
+                    {overrun && <p className="text-xs font-bold text-rose-700">Valor ultrapassado: {formatCurrency(overrun.excessCents / 100)} · {overrun.excessPercent === null ? 'Sem orçamento' : formatOverrunPercent(overrun.excessPercent)}</p>}
                     {entry.type === 'custo_previsto' && <BudgetEntryStatus amount={entry.amount} expenseCents={gastoPorPrevisto.get(entry.id) ?? 0} />}
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="truncate">
@@ -1910,15 +1947,19 @@ function BudgetOverrunTable({ summary }: { summary: BudgetOverrunSummary }) {
 }
 
 /** Display-only budget status; uses the same cents already shown in Gasto. */
-function BudgetEntryStatus({ amount, expenseCents }: { amount: number; expenseCents: number }) {
+function getBudgetEntryStatus(amount: number, expenseCents: number) {
   const plannedCents = Math.round(amount * 100);
-  const status = expenseCents <= 0
+  return expenseCents <= 0
     ? { label: 'Sem gasto', color: 'bg-slate-100 text-slate-600' }
     : plannedCents <= 0
       ? { label: 'Gasto sem orçamento', color: 'bg-amber-50 text-amber-800' }
       : expenseCents > plannedCents
         ? { label: 'Acima do orçamento', color: 'bg-rose-50 text-rose-700' }
         : { label: 'Dentro do orçamento', color: 'bg-emerald-50 text-emerald-800' };
+}
+
+function BudgetEntryStatus({ amount, expenseCents }: { amount: number; expenseCents: number }) {
+  const status = getBudgetEntryStatus(amount, expenseCents);
   return <span className={`inline-block rounded-md px-2 py-1 text-[11px] font-semibold leading-snug ${status.color}`}>{status.label}</span>;
 }
 

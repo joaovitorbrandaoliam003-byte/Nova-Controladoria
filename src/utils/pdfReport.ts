@@ -27,6 +27,8 @@ import {
   formatCurrency,
   formatCompactCurrency,
   formatDateBR,
+  formatMonthLabel,
+  enumerateMonthKeys,
   formatPercent,
   formatQuantity,
   formatSignedCurrency,
@@ -1091,7 +1093,7 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
  * Generates and downloads a polished A4 executive PDF report for an Obra dashboard,
  * embedding rendered Recharts and interactive chart images alongside KPIs and tables.
  */
-type VisibleBudget = { rows: string[][]; subtotal: string[]; overruns?: BudgetOverrunSummary };
+type VisibleBudget = { layout?: 'dashboard'; rows: string[][]; subtotal: string[]; overruns?: BudgetOverrunSummary };
 interface ObraReportOptions {
   visibleBudget?: VisibleBudget;
   visibleMonthly?: MonthlyBillingPoint[];
@@ -1255,9 +1257,12 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
 
 function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, summary: BudgetOverrunSummary) {
   let y = getFinalY(doc,27) + 9;
-  // Prefer the existing budget page when the complete table comfortably fits.
-  if (y + 28 + summary.rows.length * 8 > FOOTER_SAFE_Y) {
-    doc.addPage('a4','portrait');
+  // Keep the same orientation as the preceding detailed budget table.
+  const landscape = doc.internal.pageSize.getWidth() > doc.internal.pageSize.getHeight();
+  const pageSafeY = doc.internal.pageSize.getHeight() - 16;
+  const contentWidth = doc.internal.pageSize.getWidth() - 2*MARGIN_X;
+  if (y + 28 + summary.rows.length * 8 > pageSafeY) {
+    doc.addPage('a4',landscape ? 'landscape' : 'portrait');
     y = 21;
   }
   doc.setFont('helvetica','bold').setFontSize(13).setTextColor(...PALETTE.navy);
@@ -1267,7 +1272,7 @@ function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, 
   doc.setTextColor(...PALETTE.rose).setFont('helvetica','bold').setFontSize(10);
   doc.text(normalizePdfText('Total excedido: '+formatCurrency(summary.excessCents/100)),MARGIN_X,y+11);
   doc.setFont('helvetica','normal').setFontSize(7.7).setTextColor(...PALETTE.slate700);
-  const note = doc.splitTextToSize('Excesso = gasto menos previsto. % = excesso / previsto. Itens sem verba não têm percentual individual. Mesmos filtros da tabela de orçamento.',CONTENT_W);
+  const note = doc.splitTextToSize('Excesso = gasto menos previsto. % = excesso / previsto. Itens sem verba não têm percentual individual. Mesmos filtros da tabela de orçamento.',contentWidth);
   doc.text(note,MARGIN_X,y+16);
   const startY=y+17+note.length*3;
   if(!summary.rows.length) {
@@ -1285,7 +1290,7 @@ function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, 
     foot:[['Total dos itens acima',currency(summary.plannedCents),currency(summary.spentCents),currency(summary.excessCents),summary.excessPercent===null?'—':normalizePdfText(formatOverrunPercent(summary.excessPercent))]],
     showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
     styles:{font:'helvetica',fontSize:8,cellPadding:1.6,overflow:'linebreak',valign:'middle',halign:'right'},
-    columnStyles:{0:{cellWidth:57,halign:'left'},1:{cellWidth:30},2:{cellWidth:30},3:{cellWidth:34},4:{cellWidth:31}},
+    columnStyles:landscape ? {0:{cellWidth:90,halign:'left'},1:{cellWidth:45},2:{cellWidth:45},3:{cellWidth:45},4:{cellWidth:44}} : {0:{cellWidth:57,halign:'left'},1:{cellWidth:30},2:{cellWidth:30},3:{cellWidth:34},4:{cellWidth:31}},
     headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
     footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
     didParseCell:({section,column,cell})=>{
@@ -1295,163 +1300,179 @@ function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, 
   });
 }
 
-function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[], visibleBudget?: VisibleBudget) {
-  const { rows, total } = budgetRows(report, revisions, accruals);
+function drawDetailedBudget(doc: JsPdfWithAutoTable, report: ObraReport, visibleBudget?: VisibleBudget) {
   if (visibleBudget) {
-    doc.addPage('a4','portrait');
+    const dashboard = visibleBudget.layout === 'dashboard';
+    doc.addPage('a4',dashboard ? 'landscape' : 'portrait');
+    const body = visibleBudget.rows.map(row => row.map(value => normalizePdfText(value)));
+    const subtotal = visibleBudget.subtotal.map(value => normalizePdfText(value));
+    const footer = dashboard
+      ? [[{content: subtotal[0], colSpan: 4, styles:{halign:'left' as const}}, subtotal[4], subtotal[5], subtotal[6], subtotal[7], subtotal[8], subtotal[9]]]
+      : [subtotal];
     autoTable(doc, {
       startY:27, margin:{top:27,bottom:18,left:MARGIN_X,right:MARGIN_X},
-      head:[['Discriminação e Documento','Previsto','Gasto']],
-      body:visibleBudget.rows.map(row => row.map(value => normalizePdfText(value))),
-      foot:[visibleBudget.subtotal.map(value => normalizePdfText(value))],
+      head:dashboard ? [['Data','Tipo','Centro de Custo','Discriminação e Documento','Qtd. / Un.','Previsto','Gasto','Valor ultrapassado','%\nultrapassada','Status']]
+        : [['Discriminação e Documento','Previsto','Gasto']],
+      body,
+      foot:footer,
       showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',
       theme:'striped',
-      styles:{font:'helvetica',fontSize:8,cellPadding:1.4,valign:'middle',overflow:'linebreak'},
-      headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+      styles:{font:'helvetica',fontSize:dashboard?7.7:8.2,cellPadding:dashboard?1.4:1.7,valign:'middle',overflow:'linebreak'},
+      headStyles:{fillColor:PALETTE.navy,textColor:255,fontSize:8,fontStyle:'bold'},
       footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
-      columnStyles:{1:{cellWidth:37},2:{cellWidth:37}},
-      didParseCell: ({column,section,cell}) => {
-        if (column.index > 0) {
+      columnStyles:dashboard
+        ? {0:{cellWidth:17},1:{cellWidth:19},2:{cellWidth:43},3:{cellWidth:42},
+          4:{cellWidth:25,halign:'right'},5:{cellWidth:24,halign:'right'},6:{cellWidth:24,halign:'right'},
+          7:{cellWidth:26,halign:'right'},8:{cellWidth:22,halign:'right'},9:{cellWidth:27,halign:'center'}}
+        : {1:{cellWidth:37},2:{cellWidth:37}},
+      didParseCell: ({column,section,cell,row}) => {
+        if(dashboard) {
+          if(column.index>=4&&column.index<=8)cell.styles.halign='right';
+          if(section==='body') {
+            if(column.index===5){cell.styles.textColor=PALETTE.blue;cell.styles.fontStyle='bold'}
+            if(column.index===6){cell.styles.textColor=PALETTE.navy;cell.styles.fontStyle='bold'}
+            if(column.index===7||column.index===8){cell.styles.textColor=PALETTE.rose;cell.styles.fontStyle='bold'}
+            if(column.index===9){
+              const status=body[row.index]?.[9];
+              cell.styles.halign='center';cell.styles.fontStyle='bold';
+              if(status==='Acima do orçamento'){cell.styles.textColor=PALETTE.rose;cell.styles.fillColor=PALETTE.roseBg}
+              else if(status==='Gasto sem orçamento'){cell.styles.textColor=[161,98,7];cell.styles.fillColor=[255,251,235]}
+              else if(status==='Dentro do orçamento'){cell.styles.textColor=PALETTE.emerald;cell.styles.fillColor=PALETTE.emeraldBg}
+              else {cell.styles.textColor=PALETTE.slate500;cell.styles.fillColor=PALETTE.slate50}
+            }
+          }
+        } else if(column.index>0) {
           cell.styles.halign='right';
           cell.styles.fontStyle='bold';
-          if (section === 'body' && column.index === 1) cell.styles.textColor=[29,78,216];
+          if(section==='body'&&column.index===1)cell.styles.textColor=PALETTE.blue;
         }
       },
       willDrawPage: () => {
         doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
         doc.text('Orçamento da Obra: Previsto e Gasto', MARGIN_X, 14);
-        doc.setFont('helvetica','normal').setFontSize(9);
+        doc.setFont('helvetica','normal').setFontSize(9).setTextColor(...PALETTE.slate700);
         doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period), MARGIN_X, 21);
       }
     });
     if(visibleBudget.overruns) drawVisibleBudgetOverruns(doc,report,visibleBudget.overruns);
   }
-  const laborNames = ['Mão de Obra Direta', 'Mão de Obra Indireta'];
-  const byNature = laborNames.map(name => {
-    const costs = report.periodCosts.filter(e => e.costCategory?.trim() === name);
-    const sum = (onlyOther: boolean) => costs.reduce((s,e) => {
-      if (onlyOther) {
-        const source = report.imported.find(r => e.id === 'imported-cash:' + r.id + ':debito');
-        if (source ? /^(Salário líquido|Rescisão líquida) — FPG [0-9]{2}[.][0-9]{2} — conciliado com folha$/.test(source.descricao_controladoria ?? '')
-          : e.description?.startsWith('Baixa gerencial pela planilha — FPG ')) return s;
-      }
-      return s + Math.round(e.amount * 100);
-    },0);
-    const provision = (key:'ferias'|'decimo') => accruals.reduce((s,r) => {
-      const item = (key === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
-      if (item !== name || (report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) return s;
-      return s + Math.round(Number(r[key] || 0) * 100);
-    },0);
-    const paid = sum(false), other = sum(true), vacation = provision('ferias'), bonus = provision('decimo');
-    return [paid - other, other, vacation, bonus, paid + vacation + bonus];
-  });
-  const laborRows = rows.filter(row => laborNames.includes(row[0]));
-  const detailRows = [
-    ...laborRows,
-    ...laborRows.filter(row => row[4] !== '0,00').map(row =>
-      ['Férias e 13º - ' + (row[0] === laborNames[0] ? 'MOD' : 'MOI'), '', '', '', row[4], '', '', '', 'Já incluído no gasto', '']),
-    ...(report.obra.id === 'obra-17b2805f' ? laborRows.map(row => {
-      const index = laborNames.indexOf(row[0]);
-      const amount = (byNature[index][1]/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-      return [index === 0 ? 'OUTROS PAGAMENTOS MOD' : 'OUTROS PAGAMENTOS MOI', '', '', '', '', amount, '', '', 'Já incluído no gasto', ''];
-    }) : []),
-    ...rows.filter(row => !laborNames.includes(row[0])),
-  ];
-  doc.addPage('a4', 'landscape');
-  autoTable(doc, {
-    startY: 37, margin: { top:37, bottom:18, left:MARGIN_X, right:MARGIN_X },
-    head: [['Natureza','Original','Revisado','Vigente','Provisões','Valor gasto','Saldo disponível','Consumo','Situação orçamentária','Aprovação']],
-    body: detailRows, foot: [total], showFoot:'lastPage', showHead:'everyPage', rowPageBreak:'avoid',
-    theme:'striped',
-    styles:{ font:'helvetica', fontSize:7.6, cellPadding:1.6, halign:'right', overflow:'linebreak' },
-    headStyles:{ fillColor:PALETTE.navy, fontSize:7.2, valign:'middle' },
-    footStyles:{ fillColor:PALETTE.navy, textColor:255, fontStyle:'bold' },
-    columnStyles:{ 0:{cellWidth:43,halign:'left'}, 7:{cellWidth:18}, 8:{cellWidth:30,halign:'left'}, 9:{cellWidth:25,halign:'left'} },
-    willDrawPage: () => {
-      doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
-      doc.text('Controle orçamentário por natureza', MARGIN_X, 14);
-      doc.setFont('helvetica','normal').setFontSize(9);
-      doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period + '  |  Valores em R$'), MARGIN_X, 21);
-      doc.text('As provisões de férias e 13º já estão no valor gasto. Saldo disponível = orçamento vigente menos gasto.', MARGIN_X, 27);
-      const labor = ['Mão de Obra Direta','Mão de Obra Indireta','Mão de obra sem divisão'].flatMap(name => rows.filter(r => r[0] === name));
-      doc.setFont('helvetica','bold').setFontSize(8.5);
-      doc.text(labor.map(r => r[0] + '   R$ ' + r[5]).join('      |      '), MARGIN_X, 33);
-    },
-    didParseCell: ({section,column,cell,row}) => {
-      if ([0,8,9].includes(column.index)) cell.styles.halign = 'left';
-      if (section !== 'body') return;
-      if (detailRows[row.index][0].startsWith('Férias e 13º - ') || detailRows[row.index][0].startsWith('OUTROS PAGAMENTOS MO')) {
-        cell.styles.fillColor = [235,244,255];
-        cell.styles.textColor = [25,65,120];
-        cell.styles.fontStyle = 'bold';
-        return;
-      }
-      if (![6,8].includes(column.index)) return;
-      const status = detailRows[row.index][8];
-      if (status === 'Gasto sem orçamento' || status === 'Acima do orçamento') cell.styles.textColor = [170,30,55];
-      if (status === 'Atenção' || status === 'Limite atingido') cell.styles.textColor = [145,85,0];
-    },
-  });
-  if (report.obra.id !== 'obra-17b2805f') return;
-  // Show the complete FPG provisions (including settled portions) as
-  // informative subtotals, without adding them again to the financial result.
-  const fpgTotal = (name: string, kind: 'ferias' | 'decimo') => accruals.reduce((sum, r) => {
-    const item = (kind === 'ferias' ? r.item_ferias : r.item_decimo) || r.natureza;
-    if (item !== name || (report.range.from && r.competencia < report.range.from) || (report.range.to && r.competencia > report.range.to)) return sum;
-    const amount = kind === 'ferias' ? r.feriasOriginal ?? r.ferias : r.decimoOriginal ?? r.decimo;
-    return sum + Math.round(Number(amount || 0) * 100);
-  }, 0);
+}
+
+type LaborMonth = {
+  month: string;
+  payrollCents: number;
+  otherCents: number;
+  vacationCents: number;
+  bonusCents: number;
+  taxCents: number;
+  unpaidProvisionCents: number;
+  spentCents: number;
+};
+const LABOR_NATURES = ['Mão de Obra Direta','Mão de Obra Indireta'] as const;
+const blankLaborMonth = (month: string): LaborMonth => ({month,payrollCents:0,otherCents:0,vacationCents:0,bonusCents:0,taxCents:0,unpaidProvisionCents:0,spentCents:0});
+const sumLaborMonths = (rows: LaborMonth[]) => rows.reduce((sum,row) => ({
+  month:'',
+  payrollCents:sum.payrollCents+row.payrollCents, otherCents:sum.otherCents+row.otherCents,
+  vacationCents:sum.vacationCents+row.vacationCents, bonusCents:sum.bonusCents+row.bonusCents,
+  taxCents:sum.taxCents+row.taxCents, unpaidProvisionCents:sum.unpaidProvisionCents+row.unpaidProvisionCents,
+  spentCents:sum.spentCents+row.spentCents,
+}),blankLaborMonth(''));
+
+/** Monthly labor composition: cash by settlement, FPG by competence, without double counting. */
+export function computeMonthlyLaborComposition(report: ObraReport, accruals: BudgetAccrual[]) {
   const importedById = new Map(report.imported.map(row => ['imported-cash:' + row.id + ':debito', row]));
-  let fgtsTotal = 0;
-  for (const entry of report.periodCosts) {
-    const source = importedById.get(entry.id);
-    const label = source ? source.plano_financeiro : entry.description;
-    // The FGTS rescisory fines classified as Multa 40% are a distinct
-    // nature, and must not be confused with ordinary FGTS.
-    if (!/\bFGTS\b/i.test(label || '') || /multa/i.test(source?.categoria_controladoria || '') || /multa/i.test(label || '')) continue;
-    fgtsTotal += Math.round(entry.amount * 100);
-  }
-  // Tax provisions are existing financial costs, not new accruals.
-  // Match the same identifiers as the Provisão de impostos consultation.
+  const map = new Map<string, Map<string,LaborMonth>>(LABOR_NATURES.map(name=>[name,new Map()]));
+  const months = new Set<string>();
+  let fgtsCents = 0;
+  const get = (nature:string, date:string) => {
+    const month=date.slice(0,7), bucket=map.get(nature);
+    if(!bucket || !/^\d{4}-\d{2}$/.test(month)) return undefined;
+    months.add(month);
+    const value=bucket.get(month)??blankLaborMonth(month);bucket.set(month,value);return value;
+  };
   const normTax = (v: string | null | undefined) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const taxProvision = (nature: string) => report.periodCosts.reduce((sum, entry) => {
-    const category = entry.costCategory?.trim() || report.obra.costCenters.find(c => c.id === entry.costCenterId)?.category?.trim() || 'Geral';
-    if (category !== nature) return sum;
-    const source = importedById.get(entry.id);
-    const supplier = source?.contraparte ?? entry.supplierOrClient;
-    const doc = source?.documento ?? entry.documentNumber;
-    const description = source?.descricao_controladoria ?? entry.description;
-    const matches = normTax(supplier) === 'provisaodeimpostos'
-      || normTax(doc).startsWith('provimpostos')
-      || normTax(description).startsWith('provisaodeimpostos');
-    return sum + (matches ? Math.round(entry.amount * 100) : 0);
-  }, 0);
-  const composition = byNature.map((items, i) => [
-    items[0], items[1], fpgTotal(laborNames[i], 'ferias'),
-    fpgTotal(laborNames[i], 'decimo'), taxProvision(laborNames[i]), items[4],
-  ]);
-  const laborTop = getFinalY(doc, 37) + 11;
-  const top = laborTop > 116 ? (doc.addPage('a4','landscape'), 20) : laborTop;
-  doc.setFont('helvetica','bold').setFontSize(12).setTextColor(...PALETTE.navy);
-  doc.text('Composição da mão de obra', MARGIN_X, top);
-  doc.setFont('helvetica','normal').setFontSize(8.5);
-  doc.text('Férias e 13º: total apurado nas FPGs por competência.', MARGIN_X, top+6);
-  doc.text('Férias, 13º e provisão de impostos são demonstrativos informativos; não somar novamente ao valor gasto.', MARGIN_X, top+11);
-  const moneyRow = (items:number[]) => items.map(v => normalizePdfText(formatCurrency(v / 100)));
-  autoTable(doc, {
-    startY:top+15, margin:{left:MARGIN_X,right:MARGIN_X,bottom:25},
-    head:[['Natureza','Folha líquida baixada','Outros pagamentos','Provisão de férias (FPG)','Provisão de 13º (FPG)','Provisão de impostos','Valor gasto']],
-    body:composition.map((items,i) => [laborNames[i],...moneyRow(items)]),
-    foot:[['Total direto e indireto',...moneyRow(composition[0].map((v,i) => v+composition[1][i]))]],
-    styles:{fontSize:8,halign:'right',cellPadding:2,overflow:'linebreak',valign:'middle'},
-    columnStyles:{0:{halign:'left',cellWidth:41}},
-    headStyles:{fillColor:PALETTE.navy},footStyles:{fillColor:PALETTE.navy}
+  for(const entry of report.periodCosts){
+    const source=importedById.get(entry.id), label=source?source.plano_financeiro:entry.description;
+    const cents=Math.round(entry.amount*100);
+    if(/\bFGTS\b/i.test(label||'')&&!/multa/i.test(source?.categoria_controladoria||'')&&!/multa/i.test(label||'')) fgtsCents+=cents;
+    const nature=entry.costCategory?.trim()||report.obra.costCenters.find(c=>c.id===entry.costCenterId)?.category?.trim()||'Geral';
+    const r=get(nature,entry.date);if(!r)continue;
+    const payroll=source
+      ? /^(Salário líquido|Rescisão líquida) — FPG [0-9]{2}[.][0-9]{2} — conciliado com folha$/.test(source.descricao_controladoria??'')
+      : entry.description?.startsWith('Baixa gerencial pela planilha — FPG ');
+    if(payroll)r.payrollCents+=cents;else r.otherCents+=cents;
+    r.spentCents+=cents;
+    const supplier=source?.contraparte??entry.supplierOrClient,doc=source?.documento??entry.documentNumber,desc=source?.descricao_controladoria??entry.description;
+    if(normTax(supplier)==='provisaodeimpostos'||normTax(doc).startsWith('provimpostos')||normTax(desc).startsWith('provisaodeimpostos'))r.taxCents+=cents;
+  }
+  for(const accrual of accruals){
+    if((report.range.from&&accrual.competencia<report.range.from)||(report.range.to&&accrual.competencia>report.range.to))continue;
+    for(const kind of ['ferias','decimo'] as const){
+      const nature=(kind==='ferias'?accrual.item_ferias:accrual.item_decimo)||accrual.natureza;
+      const r=get(nature,accrual.competencia);if(!r)continue;
+      const original=Math.round(Number(kind==='ferias'?accrual.feriasOriginal??accrual.ferias:accrual.decimoOriginal??accrual.decimo)*100);
+      const remaining=Math.round(Number(accrual[kind]||0)*100);
+      if(kind==='ferias')r.vacationCents+=original;else r.bonusCents+=original;
+      r.unpaidProvisionCents+=remaining;r.spentCents+=remaining;
+    }
+  }
+  const sorted=Array.from(months).sort();
+  const monthKeys=sorted.length?enumerateMonthKeys(sorted[0],sorted[sorted.length-1]):[];
+  const groups=LABOR_NATURES.map(nature=>{
+    const bucket=map.get(nature)!;
+    const rows=monthKeys.map(month=>bucket.get(month)??blankLaborMonth(month));
+    return {nature,rows,total:sumLaborMonths(rows)};
   });
-  if (fgtsTotal !== 0) {
+  return {groups,fgtsCents};
+}
+
+function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport, accruals: BudgetAccrual[], expected: {name:string;spentCents:number}[]) {
+  const {groups,fgtsCents}=computeMonthlyLaborComposition(report,accruals);
+  if(!groups[0].rows.length)return;
+  for(const {nature,total} of groups){
+    if(total.spentCents!==(expected.find(row=>row.name===nature)?.spentCents??0))
+      throw new Error('A composição mensal da mão de obra não coincide com o gasto conciliado. Atualize os dados antes de exportar.');
+  }
+  const monetary=(r:LaborMonth)=>[r.payrollCents,r.otherCents,r.vacationCents,r.bonusCents,r.taxCents,r.unpaidProvisionCents,r.spentCents].map(c=>normalizePdfText(formatCurrency(c/100)));
+  for(const {nature,rows,total} of groups){
+    doc.addPage('a4','landscape');
+    autoTable(doc,{
+      startY:40,margin:{top:40,bottom:20,left:MARGIN_X,right:MARGIN_X},
+      head:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG não quitada','Valor gasto']],
+      body:rows.map(row=>[formatMonthLabel(row.month),...monetary(row)]),
+      foot:[['Total',...monetary(total)]],
+      showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
+      styles:{font:'helvetica',fontSize:8.1,cellPadding:1.6,halign:'right',valign:'middle',overflow:'linebreak'},
+      columnStyles:{0:{cellWidth:24,halign:'left'},1:{cellWidth:35},2:{cellWidth:35},3:{cellWidth:34},4:{cellWidth:34},5:{cellWidth:35},6:{cellWidth:35},7:{cellWidth:37}},
+      headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold',fontSize:8},
+      footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+      willDrawPage:()=>{
+        const pageW=doc.internal.pageSize.getWidth();
+        doc.setFont('helvetica','bold').setFontSize(15).setTextColor(...PALETTE.navy);
+        doc.text('Composição da mão de obra - mês a mês',MARGIN_X,13);
+        doc.setFontSize(11).setTextColor(...PALETTE.blue);
+        doc.text(normalizePdfText(nature),MARGIN_X,20);
+        doc.text(normalizePdfText(formatCurrency(total.spentCents/100)),pageW-MARGIN_X,20,{align:'right'});
+        doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
+        doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Pagamentos por baixa; FPG por competência.'),MARGIN_X,25.5);
+        doc.text('Férias, 13º e provisão de impostos são informativos: não somar novamente ao gasto.',MARGIN_X,30.5);
+        doc.text('Valor gasto = folha líquida baixada + outros pagamentos + FPG não quitada.',MARGIN_X,35.5);
+      },
+      didParseCell:({section,column,cell})=>{
+        if(column.index===0)cell.styles.halign='left';
+        if(section==='body' && [3,4,5].includes(column.index))cell.styles.textColor=PALETTE.slate500;
+        if(section==='body' && column.index===7){cell.styles.fontStyle='bold';cell.styles.textColor=PALETTE.navy}
+      }
+    });
+  }
+  if(fgtsCents!==0) {
+    let y=getFinalY(doc,40)+7;
+    if(y>doc.internal.pageSize.getHeight()-17){doc.addPage('a4','landscape');y=20}
     doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.navy);
-    doc.text(normalizePdfText('FGTS global, sem multa de 40%: ' + formatCurrency(fgtsTotal / 100) + ' — já contabilizado no gasto da obra.'), MARGIN_X, getFinalY(doc, top+15)+6);
+    doc.text(normalizePdfText('FGTS global, sem multa de 40%: '+formatCurrency(fgtsCents/100)+' - já contabilizado no gasto da obra.'),MARGIN_X,y);
   }
 }
+
 
 /**
  * Draw the outcome and the share of the available base that was used.
@@ -1780,7 +1801,8 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
     },
   });
   drawMonthlyPerformance(doc, report, monthlySeries, header);
-  drawBudgetControl(doc, report, revisions, accruals, visibleBudget);
+  drawDetailedBudget(doc, report, visibleBudget);
+  drawMonthlyLaborComposition(doc, report, accruals, numericRows);
   applyPageFooters(doc, 'Controladoria Projetele · '+obra.code);
   return doc;
 }
