@@ -45,3 +45,36 @@ export function computeBudgetOverruns(items: BudgetOverrunInput[]): BudgetOverru
 export function formatOverrunPercent(value: number): string {
   return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 }
+
+/** PDF-only supplement for a nature that has expenses but no corresponding budget line.
+ * Does not create budget entries or alter any financial movement.
+ */
+export function unbudgetedReportRows(
+  entries: readonly import('../types/construction').Lancamento[],
+  allBudgetEntries: readonly import('../types/construction').Lancamento[],
+  centers: ReadonlyMap<string, import('../types/construction').CentroCusto>,
+  nature: string,
+  search = '',
+) {
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+  const categoryOf = (entry: import('../types/construction').Lancamento) =>
+    entry.costCategory?.trim() || (entry.costCenterId ? centers.get(entry.costCenterId)?.category?.trim() : '') || 'Geral';
+  const key = (entry: import('../types/construction').Lancamento) => JSON.stringify([entry.costCenterId, normalize(categoryOf(entry))]);
+  const plannedKeys = new Set(allBudgetEntries.filter(entry => entry.type === 'custo_previsto').map(key));
+  const result = new Map<string, BudgetOverrunInput & { centerId: string | null; count: number }>();
+  const q = normalize(search);
+  if (q && !normalize(nature + ' gasto sem orçamento').includes(q)) return [];
+  for (const entry of entries) {
+    if (entry.type !== 'custo_realizado' || entry.status !== 'Pago' || normalize(categoryOf(entry)) !== normalize(nature)) continue;
+    const groupKey = key(entry);
+    if (plannedKeys.has(groupKey)) continue;
+    const group = result.get(groupKey) ?? {
+      id: 'pdf-unbudgeted:' + groupKey, description: nature, nature,
+      centerId: entry.costCenterId, count: 0, plannedCents: 0, spentCents: 0,
+    };
+    group.spentCents += Math.round(entry.amount * 100);
+    group.count += 1;
+    result.set(groupKey, group);
+  }
+  return Array.from(result.values()).filter(row => row.spentCents !== 0);
+}

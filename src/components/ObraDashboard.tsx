@@ -1,4 +1,4 @@
-import { computeBudgetOverruns, formatOverrunPercent, type BudgetOverrunSummary } from '../utils/budgetOverruns';
+import { computeBudgetOverruns, formatOverrunPercent, unbudgetedReportRows, type BudgetOverrunSummary } from '../utils/budgetOverruns';
 import {obraFromCash, measurementReceivedAmount, measurementReceivedTotal, type CashRow} from '../utils/cashProjection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -556,13 +556,22 @@ export function ObraDashboard({
     setExporting(format);
     try {
       const options = { obra, dateFrom, dateTo, customCategories, expectedImportedCount: importedRows.length };
-      if (format === 'pdf') setPdfPreview(await createObraReportPdf({
+      if (format === 'pdf') {
+        // Segurança e Medicina do Trabalho intentionally has no budget item in PR 2024 273.
+        // Include the existing paid expenses in the PDF only, without creating a forecast.
+        const securityRows = isAngloGold ? unbudgetedReportRows(
+          matchingEntries, obra.lancamentos, ccMap, 'Segurança e Medicina do Trabalho', entrySearch,
+        ) : [];
+        const reportOverruns = computeBudgetOverruns([...budgetOverruns.rows, ...securityRows]);
+        const securitySpent = securityRows.reduce((sum, row) => sum + row.spentCents, 0);
+        const reportRowCount = filteredEntries.length + securityRows.length;
+        setPdfPreview(await createObraReportPdf({
         ...options,
         visibleMonthly: settledEntries && !awaitingResults ? billingSeries : undefined,
         visibleBudget: {
-          overruns: budgetOverruns,
+          overruns: reportOverruns,
           layout: 'dashboard',
-          rows: filteredEntries.map(entry => {
+          rows: [...filteredEntries.map(entry => {
             const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
             const unitPrice = entry.unitPrice !== undefined ? entry.unitPrice
               : entry.quantity && entry.quantity > 0 ? entry.amount / entry.quantity : undefined;
@@ -584,18 +593,28 @@ export function ObraDashboard({
               overrun && overrun.excessPercent !== null ? formatOverrunPercent(overrun.excessPercent) : '—',
               getBudgetEntryStatus(entry.amount, cents).label,
             ];
-          }),
+          }), ...securityRows.map(row => {
+            const cc = row.centerId ? ccMap.get(row.centerId) : null;
+            return [
+              '—', 'Valor Gasto',
+              cc ? [cc.code, cc.name, row.nature].filter(Boolean).join('\n') : 'Sem centro de custo\n' + row.nature,
+              row.description + '\n' + row.count + ' lançamento(s) · Sem item previsto',
+              '—', formatCurrency(0), formatCurrency(row.spentCents / 100),
+              row.spentCents > 0 ? formatCurrency(row.spentCents / 100) : '—', '—',
+              getBudgetEntryStatus(0, row.spentCents).label,
+            ];
+          })],
           subtotal: [
-            'Subtotal (' + filteredEntries.length + (filteredEntries.length === 1 ? ' registro)' : ' registros)'),
+            'Subtotal (' + reportRowCount + (reportRowCount === 1 ? ' registro)' : ' registros)'),
             '', '', '', '',
             formatCurrency(filteredEntriesTotals.previsto),
-            formatCurrency(filteredEntriesTotals.realizado),
-            formatCurrency(budgetOverruns.excessCents / 100),
+            formatCurrency((Math.round(filteredEntriesTotals.realizado * 100) + securitySpent) / 100),
+            formatCurrency(reportOverruns.excessCents / 100),
             '—', '',
           ],
         },
       }));
-      else await exportObraReportToExcel(options);
+      } else await exportObraReportToExcel(options);
     } catch (error) {
       setPdfError(error instanceof Error ? error.message : 'Não foi possível gerar o relatório da obra.');
     } finally {
