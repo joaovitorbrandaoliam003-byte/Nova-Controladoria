@@ -869,11 +869,13 @@ function drawExecutiveHeaderBanner(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
   doc.setTextColor(...PALETTE.white);
-  const titleLines = doc.splitTextToSize(
-    normalizePdfText(params.title),
-    CONTENT_W - 46
-  );
-  doc.text(titleLines[0] || '', MARGIN_X, 18.5);
+  const titleText = normalizePdfText(params.title);
+  const titleWidth = CONTENT_W - 48;
+  while (doc.getTextWidth(titleText) > titleWidth && doc.getFontSize() > 10) {
+    doc.setFontSize(doc.getFontSize() - 0.5);
+  }
+  const titleLines = doc.splitTextToSize(titleText, titleWidth);
+  doc.text(titleLines.slice(0, 2), MARGIN_X, titleLines.length > 1 ? 16.5 : 18.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
@@ -1218,6 +1220,7 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
   const labels: Record<string,string> = { aprovado:'Aprovado', reprovado:'Reprovado', pendente:'Pendente' };
   const names = new Set<string>([...original.keys(), ...saved.keys(), ...Object.keys(report.obra.approvedBudget ?? {}), ...paid.keys(), ...reserved.keys(), ...LABOR_COST_CATEGORIES]);
   const totals = [0,0,0,0,0,0];
+  const numericRows: { name: string; budgetCents: number; spentCents: number }[] = [];
   function cells(name: string, values: number[], approval: string, total = false) {
     const [, , current, , spent, balance] = values;
     const pct = current > 0 ? spent * 100 / current : null;
@@ -1235,10 +1238,11 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
     const provision = reserved.get(name) ?? 0;
     const spent = (paid.get(name) ?? 0) + provision;
     const values = [initial, revised, current, provision, spent, current - spent];
+    numericRows.push({ name, budgetCents: current, spentCents: spent });
     values.forEach((v,i) => totals[i] += v);
     return cells(name === 'Mão de Obra Direta e Indireta' ? 'Mão de obra sem divisão' : name, values, labels[r?.aprovacao ?? ''] ?? 'Não definido');
   });
-  return { rows, spentCents: totals[4], provisionCents: totals[3], total: cells('Total', totals, '', true) };
+  return { rows, numericRows, spentCents: totals[4], provisionCents: totals[3], total: cells('Total', totals, '', true) };
 }
 
 function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revisions: BudgetRevision[], accruals: BudgetAccrual[], visibleBudget?: VisibleBudget) {
@@ -1398,62 +1402,200 @@ function drawBudgetControl(doc: JsPdfWithAutoTable, report: ObraReport, revision
   }
 }
 
+/**
+ * Draw the outcome and the share of the available base that was used.
+ * A deficit is shown beyond the reference rather than clamped to 100%.
+ */
+function drawExecutiveUtilization(doc: jsPDF, y: number, label: string, base: number, spent: number, balanceLabel: string) {
+  const spentPositive = Math.max(0, spent);
+  const basePositive = Math.max(0, base);
+  const scale = Math.max(basePositive, spentPositive, 1);
+  const trackW = CONTENT_W;
+  const within = Math.min(spentPositive, basePositive);
+  const balance = Math.max(0, basePositive - spentPositive);
+  const over = Math.max(0, spentPositive - basePositive);
+  const pct = base > 0 ? formatPercent(spent / base * 100) : 'Sem base';
+  doc.setFont('helvetica','bold').setFontSize(9).setTextColor(...PALETTE.navy);
+  doc.text(normalizePdfText(label), MARGIN_X, y);
+  doc.setTextColor(...(over > 0 ? PALETTE.rose : PALETTE.blue));
+  doc.text(normalizePdfText(pct), PAGE_W - MARGIN_X, y, {align:'right'});
+  doc.setFillColor(...PALETTE.slate200);
+  doc.roundedRect(MARGIN_X,y+3,trackW,4.5,1.2,1.2,'F');
+  // Draw only real, nonzero segment widths.
+  let x = MARGIN_X;
+  const segment = (value:number, color:[number,number,number]) => {
+    const width = trackW * value / scale;
+    if (width <= 0) return;
+    doc.setFillColor(...color);
+    doc.rect(x,y+3,width,4.5,'F');
+    x += width;
+  };
+  segment(within, PALETTE.blue);
+  segment(balance, [163, 205, 187]);
+  segment(over, PALETTE.rose);
+  doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
+  doc.text(normalizePdfText('Gasto: ' + formatCurrency(spent)), MARGIN_X, y+12.5);
+  doc.setTextColor(...(base-spent < 0 ? PALETTE.rose : PALETTE.slate700));
+  doc.text(normalizePdfText(balanceLabel + ': ' + formatSignedCurrency(base-spent)), PAGE_W-MARGIN_X, y+12.5, {align:'right'});
+  return y+21;
+}
+
+function drawExecutiveCostChart(doc: jsPDF, y: number, rows: { name:string; budgetCents:number; spentCents:number }[]) {
+  const top = rows.filter(row => row.spentCents > 0).sort((a,b) => b.spentCents-a.spentCents).slice(0,5);
+  doc.setFont('helvetica','bold').setFontSize(11).setTextColor(...PALETTE.navy);
+  doc.text('Maiores componentes do custo',MARGIN_X,y);
+  doc.setFont('helvetica','normal').setFontSize(7.2).setTextColor(...PALETTE.slate500);
+  doc.text('Até cinco maiores gastos · valores: gasto / orçamento vigente. Escala comum.',MARGIN_X,y+5);
+  if (!top.length) {
+    doc.text('Nenhum gasto registrado no período.',MARGIN_X,y+13);
+    return;
+  }
+  const lx = MARGIN_X + 2, legendY = y+9;
+  doc.setFillColor(203,213,225); doc.rect(lx,legendY,4,2.3,'F');
+  doc.text('Orçamento vigente',lx+6,legendY+2);
+  doc.setFillColor(...PALETTE.blue); doc.rect(lx+40,legendY,4,2.3,'F');
+  doc.text('Gasto',lx+46,legendY+2);
+  doc.setFillColor(...PALETTE.rose); doc.rect(lx+61,legendY,4,2.3,'F');
+  doc.text('Acima do orçamento / sem verba',lx+67,legendY+2);
+  const scale = Math.max(1,...top.flatMap(r => [r.budgetCents,r.spentCents]));
+  const barW = CONTENT_W;
+  top.forEach((row,i) => {
+    const yy = y+17+i*12.2;
+    const over = row.spentCents>row.budgetCents;
+    doc.setFont('helvetica','bold').setFontSize(8).setTextColor(...PALETTE.navy);
+    const label = normalizePdfText(row.name === 'Mão de Obra Direta e Indireta' ? 'Mão de obra sem divisão' : row.name);
+    const shortLabel = doc.splitTextToSize(label, 90)[0] || '';
+    doc.text(shortLabel,lx,yy);
+    doc.setFont('helvetica','normal').setFontSize(7.3).setTextColor(...(over?PALETTE.rose:PALETTE.slate700));
+    doc.text(normalizePdfText(formatCurrency(row.spentCents/100)+' / '+formatCurrency(row.budgetCents/100)),PAGE_W-MARGIN_X,yy,{align:'right'});
+    doc.setFillColor(241,245,249); doc.rect(MARGIN_X,yy+2,barW,5,'F');
+    if (row.budgetCents>0) { doc.setFillColor(203,213,225);doc.rect(MARGIN_X,yy+2,barW*row.budgetCents/scale,2.1,'F'); }
+    doc.setFillColor(...(over?PALETTE.rose:PALETTE.blue));
+    doc.rect(MARGIN_X,yy+4.5,barW*row.spentCents/scale,2.1,'F');
+  });
+}
+
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget) {
   const { obra, budget, paid, received, measurements, period } = report;
-  const { spentCents, provisionCents } = budgetRows(report, revisions, accruals);
+  const { spentCents, provisionCents, numericRows } = budgetRows(report, revisions, accruals);
   if (spentCents !== Math.round(paid * 100) + provisionCents) {
     throw new Error('O total por natureza diverge dos pagamentos e provisões. Confira os lançamentos antes de exportar.');
   }
+  const spent = spentCents / 100;
   const profit = (Math.round(received * 100) - spentCents) / 100;
+  const margin = received>0 ? new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2}).format(profit/received) : '—';
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) as JsPdfWithAutoTable;
   const header = (title: string) => drawExecutiveHeaderBanner(doc, {
-    eyebrow: `Controladoria Projetele · ${title}`,
-    title: `${obra.code} - ${obra.name}`,
-    subtitle: `Responsável: ${obra.manager || 'Não informado'}`,
+    eyebrow: 'Controladoria Projetele · ' + title,
+    title: obra.code + ' - ' + obra.name,
+    subtitle: 'Cliente: '+ (obra.client || 'Não informado') + ' | ' + period,
     badge: obra.status,
     emittedAtLabel: formatEmittedAtBR(),
   });
-  const table = (y: number, head: string[], body: string[][], firstColumnWidth = 70) => {
-    autoTable(doc, {
-      startY: y,
-      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 18 },
-      head: [head],
-      body: body.map(row => row.map(normalizePdfText)),
-      theme: 'striped',
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.4, overflow: 'linebreak' },
-      headStyles: { fillColor: PALETTE.navy, fontSize: 8 },
-      columnStyles: { 0: { cellWidth: firstColumnWidth } },
-    });
-    return getFinalY(doc, y) + 8;
-  };
 
-  const measured = measurements.reduce((cents, row) => cents + Math.round((row.measured ?? 0) * 100), 0) / 100;
-  let y = header('Relatório executivo');
-  y = drawSectionHeading(doc, y, 'Resumo financeiro', period);
-  y = drawKpiGrid(doc, y, [
-    { label: 'Valor Global do Contrato', value: formatCurrency(obra.contractValue), detail: 'Valor contratado', tone: 'blue' },
-    { label: 'Valor Previsto', value: formatCurrency(budget), detail: 'Orçamento total da obra', tone: 'blue' },
-    { label: 'Valor gasto com provisões', value: formatCurrency(spentCents / 100), detail: 'Pago ' + formatCurrency(paid) + ' + provisões ' + formatCurrency(provisionCents / 100), tone: 'neutral' },
-    { label: 'Valor Medido', value: measurements.some(row => row.measured !== null) ? formatCurrency(measured) : '—', detail: 'Medições com valor cadastrado', tone: 'neutral' },
-    { label: 'Valor Recebido', value: formatCurrency(received), detail: 'Recebimentos efetivos no período', tone: 'neutral' },
-    { label: 'Lucro gerencial', value: formatSignedCurrency(profit), detail: 'Resultado antes das provisões ' + formatCurrency(received - paid), tone: profit < 0 ? 'rose' : 'emerald' },
+  // Page 1: outcome first, then the two bases and the principal costs.
+  header('Visão executiva');
+  const heroY = 42, heroH = 35;
+  doc.setFillColor(...PALETTE.navy);
+  doc.roundedRect(MARGIN_X,heroY,CONTENT_W,heroH,2.2,2.2,'F');
+  doc.setFont('helvetica','bold').setFontSize(8.2).setTextColor(203,213,225);
+  doc.text(profit<0?'PREJUÍZO GERENCIAL':'LUCRO GERENCIAL',MARGIN_X+5,heroY+7);
+  doc.setFontSize(22).setTextColor(...(profit < 0 ? [253,164,175] as [number,number,number] : [110,231,183] as [number,number,number]));
+  const value = normalizePdfText(formatSignedCurrency(profit));
+  while (doc.getTextWidth(value)>CONTENT_W-57 && doc.getFontSize()>12) doc.setFontSize(doc.getFontSize()-1);
+  doc.text(value,MARGIN_X+5,heroY+19);
+  doc.setFont('helvetica','normal').setFontSize(8).setTextColor(203,213,225);
+  doc.text('Valor recebido menos gasto com provisões',MARGIN_X+5,heroY+29);
+  doc.setDrawColor(71,85,105);doc.setLineWidth(0.3);
+  doc.line(PAGE_W-MARGIN_X-46,heroY+6,PAGE_W-MARGIN_X-46,heroY+29);
+  doc.setFont('helvetica','bold').setFontSize(8.2).setTextColor(203,213,225);
+  doc.text('MARGEM',PAGE_W-MARGIN_X-5,heroY+9,{align:'right'});
+  doc.setFontSize(17).setTextColor(...(profit<0 ? [253,164,175] as [number,number,number] : [110,231,183] as [number,number,number]));
+  while (doc.getTextWidth(normalizePdfText(margin))>36 && doc.getFontSize()>8) doc.setFontSize(doc.getFontSize()-1);
+  doc.text(normalizePdfText(margin),PAGE_W-MARGIN_X-5,heroY+20,{align:'right'});
+  doc.setFont('helvetica','normal').setFontSize(7.2).setTextColor(203,213,225);
+  doc.text('sobre os recebimentos',PAGE_W-MARGIN_X-5,heroY+28,{align:'right'});
+
+  const cardsEnd = drawKpiGrid(doc, 82, [
+    {label:'Valor recebido',value:formatCurrency(received),detail:'Recebimentos efetivos no período',tone:'blue'},
+    {label:'Valor gasto com provisões',value:formatCurrency(spent),detail:'Pago: '+formatCurrency(paid)+' · Prov.: '+formatCurrency(provisionCents/100),tone:'neutral'},
+    {label:'Valor global do contrato',value:formatCurrency(obra.contractValue),detail:'Valor contratado',tone:'neutral'},
+    {label:'Orçamento total',value:formatCurrency(budget),detail:'Saldo: '+formatSignedCurrency(budget-spent),tone:'blue'}
   ]);
+  const barsY = cardsEnd+10;
+  let nextY = drawExecutiveUtilization(doc,barsY,'Uso da receita recebida',received,spent,'Resultado');
+  nextY = drawExecutiveUtilization(doc,nextY,'Execução do orçamento',budget,spent,'Saldo do orçamento');
+  drawExecutiveCostChart(doc,nextY+2,numericRows);
+  const overruns = numericRows.filter(row=>row.budgetCents>0 && row.spentCents>row.budgetCents);
+  const withoutBudget = numericRows.filter(row=>row.budgetCents<=0 && row.spentCents>0);
+  const alerts = [
+    {label:'Excesso sobre o orçamento',amount:overruns.reduce((sum,row)=>sum+row.spentCents-row.budgetCents,0),count:overruns.length},
+    {label:'Gasto sem orçamento',amount:withoutBudget.reduce((sum,row)=>sum+row.spentCents,0),count:withoutBudget.length},
+  ];
+  // Visible monetary deviations from every nature, not only the five in the chart.
+  alerts.forEach((alert,i)=>{
+    const x = MARGIN_X+i*(CONTENT_W/2+2), w = CONTENT_W/2-2, yy=264;
+    doc.setFillColor(...(alert.amount>0?PALETTE.roseBg:PALETTE.slate50));
+    doc.roundedRect(x,yy,w,13,1.5,1.5,'F');
+    doc.setFont('helvetica','bold').setFontSize(7.1).setTextColor(...PALETTE.slate700);
+    doc.text(alert.label,x+3,yy+4.6);
+    doc.setFontSize(10).setTextColor(...(alert.amount>0?PALETTE.rose:PALETTE.navy));
+    doc.text(normalizePdfText(formatCurrency(alert.amount/100)),x+3,yy+10.3);
+    doc.setFont('helvetica','normal').setFontSize(7).setTextColor(...PALETTE.slate500);
+    doc.text(alert.count+' '+(alert.count===1?'natureza':'naturezas'),x+w-3,yy+10.3,{align:'right'});
+  });
 
-  y = ensureSpace(doc, y + 6, 36);
-  y = drawSectionHeading(doc, y, 'Medições e recebimentos', 'Diferença = medido menos recebido. Pode incluir retenções e valores em aberto.');
-  const orderedMeasurements = [...measurements].sort((a, b) => a.date.localeCompare(b.date));
-  table(y, ['NF / medição', 'Data', 'Valor medido', 'Valor recebido', 'Diferença', 'Status'], orderedMeasurements.length
-    ? orderedMeasurements.map(row => [
-      row.document || row.description,
-      formatDateBR(row.date),
-      row.measured === null ? '—' : formatCurrency(row.measured),
-      formatCurrency(row.received),
-      row.measured === null ? '—' : formatSignedCurrency((Math.round(row.measured * 100) - Math.round(row.received * 100)) / 100),
-      row.status === 'Prevista' ? 'Lançada' : row.status,
-    ])
-    : [['Sem medições no período', '—', '—', '—', '—', '—']], 36);
+  // Page 2: gross and net measurement amounts are separate; a retention is
+  // never automatically considered an open receivable or a new cost.
+  doc.addPage('a4','portrait');
+  let y = header('Medições e recebimentos');
+  const orderedMeasurements = [...measurements].sort((a,b)=>a.date.localeCompare(b.date));
+  const moneySum = (rows:typeof measurements,field:'measured'|'received') =>
+    rows.reduce((sum,row)=>sum+Math.round((row[field]??0)*100),0)/100;
+  const settled = orderedMeasurements.filter(row=>row.status==='Já paga');
+  const comparable = settled.filter(row=>row.measured!==null);
+  const pending = orderedMeasurements.filter(row=>row.status!=='Já paga');
+  const measuredTotal=moneySum(orderedMeasurements,'measured');
+  const grossPaid=moneySum(comparable,'measured');
+  const paidDifference=grossPaid-moneySum(comparable,'received');
+  y = drawKpiGrid(doc,y,[
+    {label:'Medições pagas - valor bruto',value:comparable.length?formatCurrency(grossPaid):'—',detail:settled.length+' '+(settled.length===1?'medição paga':'medições pagas'),tone:'neutral'},
+    {label:'Valor recebido',value:formatCurrency(received),detail:'Recebimentos efetivos no período',tone:'blue'},
+    {label:'Diferença nas medições pagas',value:comparable.length?formatCurrency(paidDifference):'—',detail:'Bruto menos recebido (valores comparáveis)',tone:'neutral'},
+    {label:'Medições em aberto / previstas',value:pending.some(row=>row.measured!==null)?formatCurrency(moneySum(pending,'measured')):'—',detail:pending.length+' '+(pending.length===1?'medição não quitada':'medições não quitadas')+' · valor bruto',tone:'neutral'},
+  ]);
+  doc.setFont('helvetica','normal').setFontSize(8.1).setTextColor(...PALETTE.slate700);
+  doc.text(doc.splitTextToSize('A diferença de uma medição paga pode incluir retenções ou outros descontos. Não representa, por si só, valor a receber nem novo custo.',CONTENT_W),MARGIN_X,y+4);
+  y=drawSectionHeading(doc,y+15,'Detalhamento das medições','Valores em R$ · Data da baixa ou referência registrada.');
+  const body = orderedMeasurements.length ? orderedMeasurements.map(row=>[
+      row.document || row.description,formatDateBR(row.date),
+      row.measured===null?'—':formatCurrency(row.measured),formatCurrency(row.received),
+      row.measured===null?'—':formatSignedCurrency((Math.round(row.measured*100)-Math.round(row.received*100))/100),
+      row.status==='Prevista'?'Prevista':row.status,
+    ]) : [['Sem medições no período','—','—','—','—','—']];
+  const known = orderedMeasurements.some(row=>row.measured!==null);
+  autoTable(doc,{
+    startY:y, margin:{top:18,left:MARGIN_X,right:MARGIN_X,bottom:18},
+    head:[['NF / medição','Data','Valor medido','Valor recebido','Diferença','Status']],
+    body:body.map(row=>row.map(normalizePdfText)),
+    foot:orderedMeasurements.length?[['Total das linhas','',known?formatCurrency(measuredTotal):'—',formatCurrency(moneySum(orderedMeasurements,'received')),'','']]:undefined,
+    showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',theme:'striped',
+    styles:{font:'helvetica',fontSize:7.6,cellPadding:2.1,overflow:'linebreak',valign:'middle'},
+    headStyles:{fillColor:PALETTE.navy,fontSize:7.5,textColor:255},
+    footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+    columnStyles:{0:{cellWidth:33},1:{cellWidth:23},2:{halign:'right'},3:{halign:'right',fontStyle:'bold'},4:{halign:'right'},5:{cellWidth:20}},
+    didParseCell:({section,column,cell,row})=>{
+      if([2,3,4].includes(column.index)) cell.styles.halign='right';
+      if(section!=='body')return;
+      if(column.index===3) cell.styles.textColor=PALETTE.blue;
+      if(column.index===5){
+        cell.styles.fontStyle='bold';
+        cell.styles.textColor=body[row.index]?.[5]==='Já paga'?PALETTE.emerald:PALETTE.slate700;
+      }
+    },
+  });
   drawBudgetControl(doc, report, revisions, accruals, visibleBudget);
-  applyPageFooters(doc, `Controladoria Projetele · ${obra.code}`);
+  applyPageFooters(doc, 'Controladoria Projetele · '+obra.code);
   return doc;
 }
 

@@ -252,7 +252,7 @@ test('buildConsolidatedPdfReportModel aggregates multi-obra KPIs and supplier AB
   assert.equal(consolidated.supplierRows[1].supplier, 'Siderúrgica Centro');
 });
 
-test('executive PDF stays at two pages and counts every signed cash movement in the selected period', async () => {
+test('executive PDF has a visual overview, measurements page and landscape budget; counts every signed cash movement in the selected period', async () => {
   const payment = {
     id: 'base', obra_id: sampleObra.id, data_baixa: '2026-04-02', vencimento: null,
     contraparte: 'Fornecedor', titulo_parcela: '', documento: '', codigo_plano: '01',
@@ -272,7 +272,14 @@ test('executive PDF stays at two pages and counts every signed cash movement in 
   assert.equal(report.received, 500);
   assert.equal(report.measurements[0]?.measured, 600);
   assert.equal(report.measurements[0]?.status, 'Já paga');
-  assert.equal(buildExecutiveObraPdf(report).getNumberOfPages(), 2);
+  const pdf = buildExecutiveObraPdf(report);
+  assert.equal(pdf.getNumberOfPages(), 3);
+  pdf.setPage(1);
+  assert.ok(pdf.internal.pageSize.getHeight() > pdf.internal.pageSize.getWidth());
+  pdf.setPage(2);
+  assert.ok(pdf.internal.pageSize.getHeight() > pdf.internal.pageSize.getWidth());
+  pdf.setPage(3);
+  assert.ok(pdf.internal.pageSize.getWidth() > pdf.internal.pageSize.getHeight());
   const workbook = await buildObraReportWorkbook(report);
   const sheet = workbook.getWorksheet('Medições')!;
   assert.equal(sheet.getCell('G2').value, null);
