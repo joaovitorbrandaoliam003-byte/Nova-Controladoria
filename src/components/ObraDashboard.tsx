@@ -1530,18 +1530,19 @@ export function ObraDashboard({
           </div>
         ) : (
           <>
-            <div className="hidden md:block">
-              <table className="w-full table-fixed text-left border-collapse">
+            <div className="hidden md:block min-w-0 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Tabela do orçamento da obra">
+              <table className="w-full min-w-[1220px] table-fixed text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th className="w-[78px] py-3 pl-4 pr-2">Data</th>
-                    <th className="w-[106px] py-3 px-2">Tipo</th>
-                    <th className="w-[15%] py-3 px-2">Centro de Custo</th>
-                    <th className="py-3 px-2">Discriminação e Documento</th>
-                    <th className="hidden xl:table-cell w-[84px] py-3 px-2 text-right">Qtd. / Un.</th>
-                    <th className="w-[100px] py-3 px-2 text-right">Previsto</th>
-                    <th className="w-[122px] bg-slate-100 px-2 py-3 text-right text-xs font-bold text-slate-900">Gasto</th>
-                    <th className="w-[66px] py-3 pl-2 pr-4 text-right">Ação</th>
+                    <th scope="col" className="w-[8%] py-3 pl-3 pr-2">Data</th>
+                    <th scope="col" className="w-[9%] py-3 px-3">Tipo</th>
+                    <th scope="col" className="w-[17%] py-3 px-3">Centro de Custo</th>
+                    <th scope="col" className="w-[18%] py-3 px-3">Discriminação e Documento</th>
+                    <th scope="col" className="w-[10%] py-3 px-3 text-right">Qtd. / Un.</th>
+                    <th scope="col" className="w-[10%] py-3 px-3 text-right">Previsto</th>
+                    <th scope="col" className="w-[10%] bg-slate-100 px-3 py-3 text-right text-xs font-bold text-slate-900">Gasto</th>
+                    <th scope="col" className="w-[11%] py-3 px-3 text-center">Status</th>
+                    <th scope="col" className="w-[7%] py-3 px-2 text-center">Ação</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -1562,10 +1563,10 @@ export function ObraDashboard({
 
                     return (
                       <tr key={entry.id} className="hover:bg-blue-50/35 transition-colors align-top">
-                        <td className="py-3 pl-4 pr-2 font-mono text-[11px] tabular-nums text-slate-600 whitespace-nowrap">
+                        <td className="py-3 pl-3 pr-2 font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
                           {formatDateBR(entry.date)}
                         </td>
-                        <td className="py-3 px-2 text-xs">
+                        <td className="py-3 px-3 text-xs">
                           <span
                             className={`font-medium leading-tight block ${
                               entry.type === 'receita'
@@ -1577,7 +1578,86 @@ export function ObraDashboard({
                           >
                             {typeLabel}
                           </span>
-                          {!entry.id.startsWith('imported-cash:') && onToggleEntryStatus && entry.type !== 'custo_previsto' ? (
+                        </td>
+                        <td className="py-3 px-3 text-xs text-slate-700 min-w-0">
+                          {cc ? (
+                            <div>
+                              <div className="whitespace-normal break-words leading-snug" title={`${cc.code} ${cc.name}`}>
+                                <span className="block font-semibold text-slate-600">
+                                  {cc.code}
+                                </span>
+                                {cc.name}
+                              </div>
+                              <div
+                                className="mt-1 text-[11px] text-slate-500 whitespace-normal break-words"
+                                title={entry.costCategory || cc.category}
+                              >
+                                {entry.costCategory || cc.category}
+                              </div>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="text-emerald-700 font-medium truncate">Receita</div>
+                              <div className="text-[11px] text-slate-500 truncate">Faturamento</div>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 min-w-0">
+                          <div
+                            className="text-xs font-semibold text-slate-900 whitespace-normal break-words leading-snug"
+                            title={entry.description}
+                          >
+                            {entry.description}
+                          </div>
+                          <div
+                            className="text-[11px] text-slate-500 mt-1 whitespace-normal break-words"
+                            title={`${entry.supplierOrClient} · ${entry.documentNumber}`}
+                          >
+                            <span>{entry.supplierOrClient}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-mono">{entry.documentNumber}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          {entry.type !== 'receita' && entry.quantity !== undefined ? (
+                            <div>
+                              <span className="font-mono text-[11px] tabular-nums font-medium text-slate-900">
+                                {formatQuantity(entry.quantity)} {entry.unit || 'un'}
+                              </span>
+                              {computedUnitPrice !== undefined && (
+                                <span className="block mt-0.5 font-mono text-[10px] tabular-nums text-slate-500 leading-snug">
+                                  <span className="whitespace-nowrap">{formatCurrency(computedUnitPrice)}</span><wbr />/{entry.unit || 'un'}
+                                </span>
+                              )}
+                            </div>
+                          ) : entry.type !== 'receita' && entry.unit ? (
+                            <span className="font-mono text-[11px] text-slate-600">{entry.unit}</span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap text-blue-700">
+                          {entry.type === 'custo_previsto' ? formatCurrency(entry.amount) : (
+                            <span className="font-normal text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td
+                          className={`py-3 px-3 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
+                            entry.type === 'receita'
+                              ? 'text-emerald-700'
+                              : entry.type === 'custo_realizado' || gastoPorPrevisto.has(entry.id)
+                              ? 'text-slate-950 font-bold'
+                              : 'text-slate-500 font-normal'
+                          }`}
+                        >
+                          {entry.type === 'custo_previsto'
+                            ? (gastoPorPrevisto.has(entry.id) ? formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100) : '—')
+                            : formatCurrency(entry.type === 'receita' ? entry.amount : -entry.amount)}
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          {entry.type === 'custo_previsto' ? (
+                            <BudgetEntryStatus amount={entry.amount} expenseCents={gastoPorPrevisto.get(entry.id) ?? 0} />
+                          ) : !entry.id.startsWith('imported-cash:') && onToggleEntryStatus ? (
                             <button
                               type="button"
                               onClick={() => void onToggleEntryStatus(entry)}
@@ -1594,97 +1674,12 @@ export function ObraDashboard({
                             </button>
                           ) : (
                             <span className="mt-0.5 block text-[11px] text-slate-500 leading-tight">
-                              {entry.type === 'custo_previsto'
-                                ? 'Custo Previsto'
-                                : entry.status}
+                              {entry.status}
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-2 text-xs text-slate-700 min-w-0">
-                          {cc ? (
-                            <div>
-                              <div className="truncate" title={`${cc.code} ${cc.name}`}>
-                                <span className="font-mono text-slate-500 mr-1">
-                                  {cc.code}
-                                </span>
-                                {cc.name}
-                              </div>
-                              <div
-                                className="text-[11px] text-slate-500 truncate"
-                                title={entry.costCategory || cc.category}
-                              >
-                                {entry.costCategory || cc.category}
-                              </div>
-                            </div>
-                          ) : (
-                            <div>
-                              <div className="text-emerald-700 font-medium truncate">Receita</div>
-                              <div className="text-[11px] text-slate-500 truncate">Faturamento</div>
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-2 min-w-0">
-                          <div
-                            className="text-xs font-medium text-slate-900 truncate"
-                            title={entry.description}
-                          >
-                            {entry.description}
-                          </div>
-                          <div
-                            className="text-[11px] text-slate-500 mt-0.5 truncate"
-                            title={`${entry.supplierOrClient} · ${entry.documentNumber}`}
-                          >
-                            <span>{entry.supplierOrClient}</span>
-                            <span aria-hidden="true"> · </span>
-                            <span className="font-mono">{entry.documentNumber}</span>
-                          </div>
-                          {entry.type !== 'receita' && entry.quantity !== undefined && (
-                            <div className="xl:hidden mt-0.5 font-mono text-[10px] text-slate-500 truncate">
-                              {formatQuantity(entry.quantity)} {entry.unit || 'un'}
-                              {computedUnitPrice !== undefined
-                                ? ` · ${formatCurrency(computedUnitPrice)}/${entry.unit || 'un'}`
-                                : ''}
-                            </div>
-                          )}
-                        </td>
-                        <td className="hidden xl:table-cell py-3 px-2 text-right whitespace-nowrap">
-                          {entry.type !== 'receita' && entry.quantity !== undefined ? (
-                            <div>
-                              <span className="font-mono text-[11px] tabular-nums font-medium text-slate-900">
-                                {formatQuantity(entry.quantity)} {entry.unit || 'un'}
-                              </span>
-                              {computedUnitPrice !== undefined && (
-                                <span className="block font-mono text-[10px] tabular-nums text-slate-500">
-                                  {formatCurrency(computedUnitPrice)}/{entry.unit || 'un'}
-                                </span>
-                              )}
-                            </div>
-                          ) : entry.type !== 'receita' && entry.unit ? (
-                            <span className="font-mono text-[11px] text-slate-600">{entry.unit}</span>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap text-blue-700">
-                          {entry.type === 'custo_previsto' ? formatCurrency(entry.amount) : (
-                            <span className="font-normal text-slate-300">—</span>
-                          )}
-                        </td>
-                        <td
-                          className={`py-3 px-2 text-right font-mono text-xs tabular-nums font-semibold whitespace-nowrap ${
-                            entry.type === 'receita'
-                              ? 'text-emerald-700'
-                              : entry.type === 'custo_realizado' || gastoPorPrevisto.has(entry.id)
-                              ? 'text-slate-950 font-bold'
-                              : 'text-slate-500 font-normal'
-                          }`}
-                        >
-                          {entry.type === 'custo_previsto'
-                            ? (gastoPorPrevisto.has(entry.id) ? formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100) : '—')
-                            : formatCurrency(entry.type === 'receita' ? entry.amount : -entry.amount)}
-                        </td>
-                        <td className="py-3 pl-2 pr-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-0.5">
+                        <td className="py-3 px-2 text-center">
+                          <div className="inline-flex items-center justify-center gap-1">
                             {entry.id.startsWith('imported-cash:') ? (
                           <button type="button" onClick={() => { setFinancialNature(undefined); setObraTab('ledger'); window.scrollTo(0, 0); }} className="text-xs font-medium text-blue-700 underline">Ver no financeiro</button>
                         ) : (<>
@@ -1692,17 +1687,19 @@ export function ObraDashboard({
                               type="button"
                               onClick={() => onEditEntry(entry)}
                               aria-label={`Editar previsto ${entry.description}`}
-                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                              title="Editar"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 text-blue-700 hover:bg-blue-50"
                             >
-                              <Edit3 className="h-3.5 w-3.5" /> Editar
+                              <Edit3 className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => onDeleteEntry(entry.id, entry.description)}
                               aria-label={`Excluir lançamento ${entry.description}`}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                              title="Excluir"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-rose-50 hover:text-rose-700 transition-colors"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button></>)}
                           </div>
                         </td>
@@ -1716,14 +1713,14 @@ export function ObraDashboard({
                       Subtotal ({filteredEntries.length}{' '}
                       {filteredEntries.length === 1 ? 'registro' : 'registros'})
                     </td>
-                    <td className="hidden xl:table-cell py-3 px-2" />
-                    <td className="py-3 px-2 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
+                    <td className="py-3 px-3" />
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
                       {formatCurrency(filteredEntriesTotals.previsto)}
                     </td>
-                    <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
                       {formatCurrency(filteredEntriesTotals.realizado)}
                     </td>
-                    <td className="py-3 pl-2 pr-4" />
+                    <td colSpan={2} className="py-3 px-2" />
                   </tr>
                 </tfoot>
               </table>
@@ -1761,6 +1758,7 @@ export function ObraDashboard({
                       </span>
                     </div>
                     {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-bold text-slate-950">Gasto {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
+                    {entry.type === 'custo_previsto' && <BudgetEntryStatus amount={entry.amount} expenseCents={gastoPorPrevisto.get(entry.id) ?? 0} />}
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="truncate">
                         {entry.supplierOrClient} · {entry.documentNumber}
@@ -1809,6 +1807,20 @@ export function ObraDashboard({
       </div>
     </div>
   );
+}
+
+
+/** Display-only budget status; uses the same cents already shown in Gasto. */
+function BudgetEntryStatus({ amount, expenseCents }: { amount: number; expenseCents: number }) {
+  const plannedCents = Math.round(amount * 100);
+  const status = expenseCents <= 0
+    ? { label: 'Sem gasto', color: 'bg-slate-100 text-slate-600' }
+    : plannedCents <= 0
+      ? { label: 'Gasto sem orçamento', color: 'bg-amber-50 text-amber-800' }
+      : expenseCents > plannedCents
+        ? { label: 'Acima do orçamento', color: 'bg-rose-50 text-rose-700' }
+        : { label: 'Dentro do orçamento', color: 'bg-emerald-50 text-emerald-800' };
+  return <span className={`inline-block rounded-md px-2 py-1 text-[11px] font-semibold leading-snug ${status.color}`}>{status.label}</span>;
 }
 
 interface CostCenterRowProps {
