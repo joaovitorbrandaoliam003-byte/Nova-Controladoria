@@ -9,17 +9,22 @@ import type {
   CostTimelinePoint,
   ExpenseReportData,
   ExpenseReportFilter,
+  Lancamento,
+  MonthlyBillingPoint,
   Obra,
   ResultadoStatus,
 } from '../types/construction';
 import {
   buildDateFilteredObra,
+  buildReconciledMonthlyObra,
+  computeReceivedMonthlyBillingSeries,
   normalizeDateRange,
   computeCategoryBreakdown,
   computeExpenseReport,
   computeObraCostTimeline,
   computeObraSummary,
   formatCurrency,
+  formatCompactCurrency,
   formatDateBR,
   formatPercent,
   formatQuantity,
@@ -1088,6 +1093,7 @@ function getFinalY(doc: JsPdfWithAutoTable, fallbackY: number): number {
 type VisibleBudget = { rows: string[][]; subtotal: string[] };
 interface ObraReportOptions {
   visibleBudget?: VisibleBudget;
+  visibleMonthly?: MonthlyBillingPoint[];
   obra: Obra;
   expectedImportedCount?: number;
   customCategories?: string[];
@@ -1174,6 +1180,7 @@ export function prepareObraReport(
     sum + (entry.type === type ? Math.round(entry.amount * 100) : 0), 0) / 100;
   return {
     obra, categories, measurements, settledIds, range,
+    reconciledEntries: projected.lancamentos,
     baseBudget: computeCategoryBreakdown([{ ...obra, approvedBudget: undefined }], customCategories).filter(r => r.previsto || r.realizado),
     periodCosts: cashObra.lancamentos.filter(e => e.type === 'custo_realizado'),
     received: cashTotal('receita'),
@@ -1475,11 +1482,140 @@ function drawExecutiveCostChart(doc: jsPDF, y: number, rows: { name:string; budg
   });
 }
 
-export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget) {
+/** Monthly report uses the same reconciled projection and columns as Visão geral. */
+function reportMonthlySeries(report: ObraReport, accruals: BudgetAccrual[]): MonthlyBillingPoint[] {
+  const entries: Lancamento[] = accruals.flatMap((row, index) =>
+    (['ferias', 'decimo'] as const).filter(kind => Math.round(Number(row[kind] || 0) * 100) !== 0)
+      .map(kind => ({
+        id: 'report-provision:' + index + ':' + kind,
+        type: 'custo_realizado' as const,
+        costCenterId: null,
+        date: row.competencia,
+        description: kind === 'ferias' ? 'Provisão de férias' : 'Provisão de 13º',
+        supplierOrClient: '',
+        documentNumber: '',
+        amount: Math.round(Number(row[kind] || 0) * 100) / 100,
+        status: 'Pendente' as const,
+        costCategory: (kind === 'ferias' ? row.item_ferias : row.item_decimo) || row.natureza,
+      })));
+  return computeReceivedMonthlyBillingSeries(buildReconciledMonthlyObra(
+    report.obra, report.reconciledEntries, entries, report.range.from ?? '', report.range.to ?? ''
+  ));
+}
+
+function monthlyTotals(series: MonthlyBillingPoint[]) {
+  return series.reduce((total, row) => ({
+    received: total.received + Math.round(row.faturamentoPago * 100),
+    pending: total.pending + Math.round(row.faturamentoPendente * 100),
+    cost: total.cost + Math.round(row.custoRealizado * 100),
+    result: total.result + Math.round(row.saldoMes * 100),
+  }), { received: 0, pending: 0, cost: 0, result: 0 });
+}
+
+function monthlySignature(series: MonthlyBillingPoint[]) {
+  return JSON.stringify(series.filter(row => row.faturamentoPago || row.faturamentoPendente || row.custoRealizado)
+    .map(row => [row.monthKey, ...Object.values(monthlyTotals([row]))]));
+}
+
+function drawMonthlyPerformance(
+  doc: JsPdfWithAutoTable,
+  report: ObraReport,
+  series: MonthlyBillingPoint[],
+  header: (title: string) => number,
+) {
+  const active = series.filter(row => row.faturamentoMedido !== 0 || row.custoRealizado !== 0 || row.custoPrevisto > 0 || row.faturamentoPendente > 0);
+  const rows = active.length ? active : series.slice(0, 6);
+  const totals = monthlyTotals(series);
+  const pages = Math.max(1, Math.ceil(rows.length / 18));
+  const money = (value: number) => normalizePdfText(formatCurrency(value));
+  for (let page = 0; page < pages; page++) {
+    const group = rows.slice(page * 18, (page + 1) * 18);
+    doc.addPage('a4', 'portrait');
+    const y = header('Receita recebida vs. custo mensal');
+    doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...PALETTE.navy);
+    doc.text('Receita recebida vs. custo mensal', MARGIN_X, y + 4);
+    doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...PALETTE.slate500);
+    const note = doc.splitTextToSize('Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.', CONTENT_W);
+    doc.text(note, MARGIN_X, y + 10);
+    const legendY = y + 10 + note.length * 3.3 + 2;
+    doc.setFillColor(...PALETTE.emerald); doc.rect(MARGIN_X, legendY, 3.5, 3, 'F');
+    doc.setTextColor(...PALETTE.slate700); doc.text('Valor recebido', MARGIN_X + 5, legendY + 2.7);
+    doc.setFillColor(...PALETTE.blue); doc.rect(MARGIN_X + 42, legendY, 3.5, 3, 'F');
+    doc.text('Custo gerencial', MARGIN_X + 47, legendY + 2.7);
+    const plotX = MARGIN_X + 23, plotY = legendY + 9, plotW = CONTENT_W - 23, plotH = 39;
+    const values = group.flatMap(row => [row.faturamentoPago, row.custoRealizado]);
+    const min = Math.min(0, ...values), max = Math.max(1, ...values);
+    const valueY = (value: number) => plotY + plotH - (value - min) / (max - min) * plotH;
+    const zeroY = valueY(0);
+    for (let tick = 0; tick <= 3; tick++) {
+      const value = min + (max - min) * tick / 3;
+      const yy = valueY(value);
+      doc.setDrawColor(...PALETTE.slate200).setLineWidth(0.2);
+      doc.line(plotX, yy, plotX + plotW, yy);
+      doc.setFontSize(7).setTextColor(...PALETTE.slate500);
+      doc.text(normalizePdfText(formatCompactCurrency(value)), plotX - 2, yy + 0.8, {align:'right'});
+    }
+    doc.setDrawColor(...PALETTE.slate500).setLineWidth(0.3);
+    doc.line(plotX, zeroY, plotX + plotW, zeroY);
+    const step = plotW / Math.max(1, group.length), barW = Math.min(4.5, step * 0.34);
+    group.forEach((row, index) => {
+      const center = plotX + step * (index + 0.5);
+      const bar = (value: number, x: number, color: [number,number,number]) => {
+        if (!value) return;
+        const vy = valueY(value);
+        doc.setFillColor(...color);
+        doc.rect(x, Math.min(zeroY, vy), barW, Math.abs(zeroY - vy), 'F');
+      };
+      bar(row.faturamentoPago, center-barW-0.5, PALETTE.emerald);
+      bar(row.custoRealizado, center+0.5, PALETTE.blue);
+      doc.setFont('helvetica','normal').setFontSize(6.7).setTextColor(...PALETTE.slate700);
+      doc.text(row.label, center, plotY+plotH+4, {align:'center'});
+    });
+    const body = group.length ? group.map(row => [
+      row.label, money(row.faturamentoPago), money(row.faturamentoPendente),
+      money(row.custoRealizado), normalizePdfText(formatSignedCurrency(row.saldoMes)),
+    ]) : [['Sem movimento', '—', '—', '—', '—']];
+    const last = page === pages - 1;
+    autoTable(doc, {
+      startY: plotY+plotH+9,
+      margin: {top:20,left:MARGIN_X,right:MARGIN_X,bottom:18},
+      head: [['Mês','Valor recebido','A receber','Custo gerencial','Resultado do mês']],
+      body,
+      foot: last ? [['Total', money(totals.received/100), money(totals.pending/100), money(totals.cost/100), normalizePdfText(formatSignedCurrency(totals.result/100))]] : undefined,
+      showHead:'everyPage', showFoot:'lastPage', rowPageBreak:'avoid', theme:'striped',
+      styles:{font:'helvetica',fontSize:8.5,cellPadding:1.65,overflow:'linebreak',valign:'middle',halign:'right'},
+      headStyles:{fillColor:PALETTE.navy,textColor:255,fontSize:8},
+      footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+      columnStyles:{0:{cellWidth:22,halign:'left'},1:{cellWidth:40},2:{cellWidth:38},3:{cellWidth:40},4:{cellWidth:42}},
+      didParseCell:({section,column,cell,row})=>{
+        if(column.index===0) cell.styles.halign='left';
+        if(section!=='body'||!group[row.index])return;
+        const point = group[row.index];
+        if(column.index===1) cell.styles.textColor=PALETTE.emerald;
+        if(column.index===2 && point.faturamentoPendente>0) cell.styles.textColor=[161,98,7];
+        if(column.index===4) {
+          cell.styles.textColor=point.saldoMes<0?PALETTE.rose:PALETTE.emerald;
+          cell.styles.fontStyle='bold';
+        }
+      }
+    });
+  }
+}
+
+export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget, visibleMonthly?: MonthlyBillingPoint[]) {
   const { obra, budget, paid, received, measurements, period } = report;
   const { spentCents, provisionCents, numericRows } = budgetRows(report, revisions, accruals);
   if (spentCents !== Math.round(paid * 100) + provisionCents) {
     throw new Error('O total por natureza diverge dos pagamentos e provisões. Confira os lançamentos antes de exportar.');
+  }
+  const recalculatedMonthly = reportMonthlySeries(report, accruals);
+  if (visibleMonthly && monthlySignature(visibleMonthly) !== monthlySignature(recalculatedMonthly)) {
+    throw new Error('Os valores mensais mudaram desde a última atualização. Recarregue a obra antes de gerar o relatório.');
+  }
+  const monthlySeries = visibleMonthly ?? recalculatedMonthly;
+  const monthly = monthlyTotals(monthlySeries);
+  if (monthly.received !== Math.round(received * 100) || monthly.cost !== spentCents || monthly.result !== monthly.received - monthly.cost) {
+    throw new Error('O resultado mensal não confere com o total conciliado da obra. Atualize os dados antes de exportar.');
   }
   const spent = spentCents / 100;
   const profit = (Math.round(received * 100) - spentCents) / 100;
@@ -1599,6 +1735,7 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
       }
     },
   });
+  drawMonthlyPerformance(doc, report, monthlySeries, header);
   drawBudgetControl(doc, report, revisions, accruals, visibleBudget);
   applyPageFooters(doc, 'Controladoria Projetele · '+obra.code);
   return doc;
@@ -1624,7 +1761,7 @@ export async function createObraReportPdf(params: ObraReportOptions) {
         decimo:Math.max(0,Math.round(Number(r.decimo)*100)-pagoAte(r.baixa,r.vinc_decimo)-pagoAte(r.data_decimo,r.pago_decimo))/100};
     });
   }
-  return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals, params.visibleBudget).output('blob') };
+  return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals, params.visibleBudget, params.visibleMonthly).output('blob') };
 }
 
 export async function buildObraReportWorkbook(report: ObraReport) {

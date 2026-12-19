@@ -1130,6 +1130,41 @@ export function computeMonthlyBillingSeries(obras: Obra[]): MonthlyBillingPoint[
   });
 }
 
+/** Single monthly view for the dashboard and executive report. */
+export function buildReconciledMonthlyObra(
+  obra: Obra,
+  settledEntries: Lancamento[],
+  provisions: Lancamento[],
+  dateFrom = '',
+  dateTo = ''
+): Obra {
+  const openMeasurements = obra.lancamentos
+    .filter(entry => entry.type === 'receita' && entry.status === 'Pendente')
+    .map(entry => ({
+      ...entry,
+      amount: Math.max(0, Math.round(entry.amount * 100) - Math.round((entry.receivedAmount ?? 0) * 100)) / 100,
+      receivedAmount: 0,
+    }))
+    .filter(entry => entry.amount > 0);
+  return buildDateFilteredObra({
+    ...obra,
+    lancamentos: [...settledEntries, ...provisions, ...openMeasurements],
+  }, dateFrom, dateTo);
+}
+
+export function computeReceivedMonthlyBillingSeries(obra: Obra): MonthlyBillingPoint[] {
+  let receivedCents = 0;
+  return computeMonthlyBillingSeries([obra]).map(point => {
+    receivedCents += Math.round(point.faturamentoPago * 100);
+    return {
+      ...point,
+      faturamentoMedido: point.faturamentoPago,
+      faturamentoAcumulado: receivedCents / 100,
+      saldoMes: (Math.round(point.faturamentoPago * 100) - Math.round(point.custoRealizado * 100)) / 100,
+    };
+  });
+}
+
 export function computeExpenseReport(
   obras: Obra[],
   filter: ExpenseReportFilter = {}

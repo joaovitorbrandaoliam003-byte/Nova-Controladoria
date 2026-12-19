@@ -29,6 +29,7 @@ export function MonthlyBillingChart({
   onAddMeasurement,
 }: MonthlyBillingChartProps) {
   const [view, setView] = useState<BillingChartView>('mensal');
+  const [collapsed, setCollapsed] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const visibleSeries = useMemo(() => {
@@ -190,7 +191,8 @@ export function MonthlyBillingChart({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(v => !v)} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 whitespace-nowrap">{collapsed ? 'Expandir tabela' : 'Recolher tabela'}</button>
           {onAddMeasurement && (
             <button
               type="button"
@@ -241,6 +243,7 @@ export function MonthlyBillingChart({
         </div>
       </div>
 
+      {!collapsed && <>
       {/* Interactive Readout Strip */}
       {activePoint && view !== 'tabela' && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4 text-xs">
@@ -555,6 +558,7 @@ export function MonthlyBillingChart({
           </div>
         </div>
       )}
+      </>}
     </section>
   );
 }
@@ -596,6 +600,7 @@ export function CategoryBreakdownChart({
   actionLabel = '+ Lançar Custo',
 }: CategoryBreakdownChartProps) {
   const [view, setView] = useState<'grafico' | 'tabela'>('grafico');
+  const [collapsed, setCollapsed] = useState(false);
   const [groupFilter, setGroupFilter] = useState<string>('todas');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
 
@@ -705,7 +710,8 @@ export function CategoryBreakdownChart({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(v => !v)} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 whitespace-nowrap">{collapsed ? 'Expandir tabela' : 'Recolher tabela'}</button>
             {onOpenSettings && (
               <button
                 type="button"
@@ -754,7 +760,7 @@ export function CategoryBreakdownChart({
           </div>
         </div>
 
-        {availableGroups.length > 1 && (
+        {!collapsed && availableGroups.length > 1 && (
           <div className="flex flex-wrap items-center gap-2">
             <label
               htmlFor="category-breakdown-group-filter"
@@ -782,6 +788,7 @@ export function CategoryBreakdownChart({
         )}
       </div>
 
+      {!collapsed && <>
       {/* Selected Category Interactive Readout */}
       {selectedItem && view === 'grafico' && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4 text-xs">
@@ -1069,6 +1076,7 @@ export function CategoryBreakdownChart({
           </div>
         </div>
       )}
+      </>}
     </section>
   );
 }

@@ -32,6 +32,8 @@ import {
 } from '../types/construction';
 import {
   buildDateFilteredObra,
+  buildReconciledMonthlyObra,
+  computeReceivedMonthlyBillingSeries,
   computeCategoryBreakdown,
   computeMonthlyBillingSeries,
   computeObraSummary,
@@ -420,25 +422,10 @@ export function ObraDashboard({
     return Array.from(merged).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [obra, savedCustomCategories]);
 
-  // All three overview charts use a single projection of the reconciled ledger.
-  const reconciledChartObra = useMemo(() => {
-    if (!settledEntries) return chartObra;
-    // The monthly result must use the same reconciled ledger and remaining
-    // payroll provisions as the headline result, never the legacy-only ledger.
-    // Open measurements are listed separately, and never added to cash receita.
-    const openMeasurements = obra.lancamentos
-      .filter(entry => entry.type === 'receita' && entry.status === 'Pendente')
-      .map(entry => ({
-        ...entry,
-        amount: Math.max(0, Math.round(entry.amount * 100) - Math.round((entry.receivedAmount ?? 0) * 100)) / 100,
-        receivedAmount: 0,
-      }))
-      .filter(entry => entry.amount > 0);
-    return buildDateFilteredObra({
-      ...obra,
-      lancamentos: [...settledEntries, ...provisions, ...openMeasurements],
-    }, dateFrom, dateTo);
-  }, [settledEntries, provisions, obra, chartObra, dateFrom, dateTo]);
+  // Dashboard charts and PDF share the exact same reconciled monthly projection.
+  const reconciledChartObra = useMemo(() => settledEntries
+    ? buildReconciledMonthlyObra(obra, settledEntries, provisions, dateFrom, dateTo)
+    : chartObra, [settledEntries, provisions, obra, chartObra, dateFrom, dateTo]);
 
   const categoryBreakdown = useMemo(
     () => computeCategoryBreakdown([reconciledChartObra], customCategories),
@@ -447,16 +434,7 @@ export function ObraDashboard({
 
   const billingSeries = useMemo(() => {
     if (!settledEntries) return isAngloGold ? [] : computeMonthlyBillingSeries([chartObra]);
-    let receivedCents = 0;
-    return computeMonthlyBillingSeries([reconciledChartObra]).map(point => {
-      receivedCents += Math.round(point.faturamentoPago * 100);
-      return {
-        ...point,
-        faturamentoMedido: point.faturamentoPago,
-        faturamentoAcumulado: receivedCents / 100,
-        saldoMes: (Math.round(point.faturamentoPago * 100) - Math.round(point.custoRealizado * 100)) / 100,
-      };
-    });
+    return computeReceivedMonthlyBillingSeries(reconciledChartObra);
   }, [settledEntries, reconciledChartObra, chartObra, isAngloGold]);
 
   const ccMap = useMemo(
@@ -529,13 +507,24 @@ export function ObraDashboard({
 
 
 
+  // Keep the single-center display aligned with the full reconciled dashboard.
+  // Unassigned reporting provisions belong to its sole cost center only.
+  const centerSummary = useMemo(() => {
+    if (!settledEntries) return summary;
+    const soleCenterId = obra.costCenters.length === 1 ? obra.costCenters[0].id : undefined;
+    const entries = [...settledEntries, ...provisions].map(entry =>
+      soleCenterId && entry.type === 'custo_realizado' && !entry.costCenterId
+        ? { ...entry, costCenterId: soleCenterId } : entry);
+    return computeObraSummary({ ...obra, lancamentos: entries });
+  }, [settledEntries, provisions, obra, summary]);
+
   const maxCcValue = useMemo(() => {
     let m = 10000;
-    for (const cc of summary.centrosCusto) {
+    for (const cc of centerSummary.centrosCusto) {
       m = Math.max(m, cc.previsto, cc.realizado);
     }
     return m * 1.1;
-  }, [summary.centrosCusto]);
+  }, [centerSummary.centrosCusto]);
 
   const handleExportCsv = () => {
     const csv = exportObraToCsv(obra);
@@ -558,6 +547,7 @@ export function ObraDashboard({
       const options = { obra, dateFrom, dateTo, customCategories, expectedImportedCount: importedRows.length };
       if (format === 'pdf') setPdfPreview(await createObraReportPdf({
         ...options,
+        visibleMonthly: settledEntries && !awaitingResults ? billingSeries : undefined,
         visibleBudget: {
           rows: filteredEntries.map(entry => [
             [entry.description, [entry.supplierOrClient, entry.documentNumber].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
@@ -1197,243 +1187,7 @@ export function ObraDashboard({
       </section>
 
       </div>
-      <div className={obraTab==='summary'?'space-y-6':'hidden'}>
-      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
-      {!awaitingResults && <>
-      <div data-pdf-chart="obra-timeline">
-        <ObraTimelineRechartsCard obra={reconciledChartObra} />
-      </div>
-
-      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
-      <div data-pdf-chart="obra-category-breakdown">
-        <CategoryBreakdownChart
-          items={categoryBreakdown}
-          totalGlobalBudget={chartSummary.totalPrevisto}
-          customCategories={customCategories}
-          onOpenSettings={onOpenSettings}
-          onQuickAction={() =>
-            onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_realizado')
-          }
-          actionLabel="+ Custo Realizado"
-        />
-      </div>
-
-      </>}
-      {/* 3. Gráfico de Receita vs. Custo Mensal */}
-      <div data-pdf-chart="obra-monthly-billing">
-        {awaitingResults ? (
-          <section className="rounded-xl surface-card px-6 py-5">
-            <h2 className="text-base font-semibold text-slate-900">Receita recebida vs. custo mensal</h2>
-            <p className="mt-2 text-sm text-slate-600" role="status">
-              {importedError || fpg?.failed ? 'Não foi possível conciliar os dados mensais. Atualize a página para tentar novamente.' : 'Conciliando os recebimentos, custos e provisões da obra…'}
-            </p>
-          </section>
-        ) : (
-          <MonthlyBillingChart
-            series={billingSeries}
-            cashMode={settledEntries !== null}
-            managerialMode={resultsReady}
-            onAddMeasurement={() => onAddEntry(null, 'receita')}
-          />
-        )}
-      </div>
-
-      {/* Cost Center: 1 Obra = 1 Centro de Custo */}
-      <section className="rounded-xl surface-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 px-6 py-5">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Centro de Custo Único da Obra: Valor Previsto vs. Valor Gasto
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Soma dos custos previstos e custos realizados lançados neste centro de custo, sem alterar o Valor Global do Contrato.
-              </p>
-            </div>
-            {obra.costCenters.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onEditCostCenter(obra.costCenters[0])}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-blue-700 hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  Editar Centro de Custo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAddEntry(obra.costCenters[0].id, 'custo_previsto')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Valor Previsto
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAddEntry(obra.costCenters[0].id, 'custo_realizado')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Valor Gasto
-                </button>
-              </div>
-            )}
-          </div>
-
-          {summary.centrosCusto.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <p className="text-sm font-medium text-slate-900">
-                Esta obra ainda não possui centro de custo vinculado
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Crie o centro de custo da obra para controlar o Valor Previsto e o Valor Gasto.
-              </p>
-              <button
-                type="button"
-                onClick={onAddCostCenter}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Criar Centro de Custo
-              </button>
-            </div>
-          ) : (
-            <>
-
-            {summary.centrosCusto.length > 1 && (
-              <div className="px-6 py-5 border-b border-slate-100 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                  <span className="font-medium text-slate-700">
-                    Comparativo Visual por Centro de Custo
-                  </span>
-                  <div className="flex items-center gap-4">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-xs bg-slate-300" aria-hidden="true" />
-                      Previsto
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" aria-hidden="true" />
-                      Realizado (No Orçamento)
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" aria-hidden="true" />
-                      Realizado (Estourado)
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3.5">
-                  {summary.centrosCusto.map((cc) => {
-                    const prevPct = Math.min(100, (cc.previsto / maxCcValue) * 100);
-                    const realPct = Math.min(100, (cc.realizado / maxCcValue) * 100);
-                    const barColor =
-                      cc.situacao === 'estourado'
-                        ? 'bg-rose-600'
-                        : cc.situacao === 'atencao'
-                        ? 'bg-amber-600'
-                        : 'bg-emerald-600';
-
-                    return (
-                      <div key={cc.id} className="space-y-1">
-                        <div className="flex items-baseline justify-between gap-2 text-xs">
-                          <span className="font-medium text-slate-800 truncate">
-                            <span className="font-mono text-slate-500 mr-1.5">
-                              {cc.code}
-                            </span>
-                            {cc.name}
-                          </span>
-                          <span className="font-mono tabular-nums text-slate-600 shrink-0">
-                            {formatCompactCurrency(cc.realizado)} /{' '}
-                            {formatCompactCurrency(cc.previsto)}
-                          </span>
-                        </div>
-                        <div className="space-y-1">
-                          <div className="h-2 w-full rounded-xs bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full bg-slate-300"
-                              style={{ width: `${prevPct}%` }}
-                            />
-                          </div>
-                          <div className="h-2 w-full rounded-xs bg-slate-100 overflow-hidden">
-                            <div
-                              className={`h-full ${barColor}`}
-                              style={{ width: `${realPct}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Cost Centers Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                    <th className="py-3 pl-6 pr-3">Código</th>
-                    <th className="py-3 px-3">Centro de Custo</th>
-                    <th className="py-3 px-3 text-right">Valor Previsto</th>
-                    <th className="py-3 px-3 text-right">Valor Gasto</th>
-                    <th className="py-3 px-3 text-right">Saldo</th>
-                    <th className="py-3 px-3 text-right">% Exec.</th>
-                    <th className="py-3 px-3">Situação</th>
-                    <th className="py-3 pl-3 pr-6 text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {summary.centrosCusto.map((cc) => (
-                    <CostCenterRow
-                      key={cc.id}
-                      cc={cc}
-                      rawCc={ccMap.get(cc.id)!}
-                      canDelete={summary.centrosCusto.length > 1}
-                      onQuickEntry={() => onAddEntry(cc.id, 'custo_realizado')}
-                      onEdit={onEditCostCenter}
-                      onDelete={onDeleteCostCenter}
-                    />
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-slate-200 bg-slate-50/70 text-sm font-semibold text-slate-900">
-                    <td className="py-3 pl-6 pr-3 font-mono text-xs text-slate-600">
-                      Total
-                    </td>
-                    <td className="py-3 px-3">
-                      {summary.centrosCusto.length === 1
-                        ? 'Centro de Custo da Obra'
-                        : `${summary.centrosCusto.length} Centros de Custo`}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700">
-                      {formatCurrency(summary.totalPrevisto)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums">
-                      {formatCurrency(summary.totalRealizado)}
-                    </td>
-                    <td
-                      className={`py-3 px-3 text-right font-mono tabular-nums ${
-                        summary.desvioOrcamentario >= 0
-                          ? 'text-emerald-700'
-                          : 'text-rose-700'
-                      }`}
-                    >
-                      {formatSignedCurrency(summary.desvioOrcamentario)}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums">
-                      {formatPercent(summary.percentualOrcamentoConsumido)}
-                    </td>
-                    <td colSpan={2} className="py-3 pl-3 pr-6" />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-
-      </div>
-      <div className={obraTab==='ledger'?'space-y-6':'hidden'}>
+      <div className={(obraTab==='ledger'||(obraTab==='summary'&&!awaitingResults))?'space-y-6':'hidden'}>
 
       {/* Financial Ledger (Lançamentos da Obra) */}
       <details open className="group rounded-xl surface-card overflow-hidden">
@@ -1847,6 +1601,245 @@ export function ObraDashboard({
         </div>
       </details>
       </div>
+      <div className={obraTab==='summary'?'space-y-6':'hidden'}>
+      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      {!awaitingResults && <>
+      <div data-pdf-chart="obra-timeline">
+        <ObraTimelineRechartsCard obra={reconciledChartObra} />
+      </div>
+
+      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      <div data-pdf-chart="obra-category-breakdown">
+        <CategoryBreakdownChart
+          items={categoryBreakdown}
+          totalGlobalBudget={chartSummary.totalPrevisto}
+          customCategories={customCategories}
+          onOpenSettings={onOpenSettings}
+          onQuickAction={() =>
+            onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_realizado')
+          }
+          actionLabel="+ Custo Realizado"
+        />
+      </div>
+
+      </>}
+      {/* 3. Gráfico de Receita vs. Custo Mensal */}
+      <div data-pdf-chart="obra-monthly-billing">
+        {awaitingResults ? (
+          <section className="rounded-xl surface-card px-6 py-5">
+            <h2 className="text-base font-semibold text-slate-900">Receita recebida vs. custo mensal</h2>
+            <p className="mt-2 text-sm text-slate-600" role="status">
+              {importedError || fpg?.failed ? 'Não foi possível conciliar os dados mensais. Atualize a página para tentar novamente.' : 'Conciliando os recebimentos, custos e provisões da obra…'}
+            </p>
+          </section>
+        ) : (
+          <MonthlyBillingChart
+            series={billingSeries}
+            cashMode={settledEntries !== null}
+            managerialMode={resultsReady}
+            onAddMeasurement={() => onAddEntry(null, 'receita')}
+          />
+        )}
+      </div>
+
+      {/* Cost Center: 1 Obra = 1 Centro de Custo */}
+      {!awaitingResults && <details open className="group rounded-xl surface-card overflow-hidden">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
+          <span>Centro de Custo Único da Obra: Valor Previsto vs. Valor Gasto</span>
+          <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
+          <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
+        </summary>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 px-6 py-5">
+            <div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Soma dos custos previstos e custos realizados lançados neste centro de custo, sem alterar o Valor Global do Contrato.
+              </p>
+            </div>
+            {obra.costCenters.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onEditCostCenter(obra.costCenters[0])}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-blue-700 hover:text-blue-700 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Editar Centro de Custo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAddEntry(obra.costCenters[0].id, 'custo_previsto')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Valor Previsto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAddEntry(obra.costCenters[0].id, 'custo_realizado')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Valor Gasto
+                </button>
+              </div>
+            )}
+          </div>
+
+          {centerSummary.centrosCusto.length === 0 ? (
+            <div className="px-6 py-12 text-center">
+              <p className="text-sm font-medium text-slate-900">
+                Esta obra ainda não possui centro de custo vinculado
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Crie o centro de custo da obra para controlar o Valor Previsto e o Valor Gasto.
+              </p>
+              <button
+                type="button"
+                onClick={onAddCostCenter}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Criar Centro de Custo
+              </button>
+            </div>
+          ) : (
+            <>
+
+            {centerSummary.centrosCusto.length > 1 && (
+              <div className="px-6 py-5 border-b border-slate-100 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span className="font-medium text-slate-700">
+                    Comparativo Visual por Centro de Custo
+                  </span>
+                  <div className="flex items-center gap-4">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-slate-300" aria-hidden="true" />
+                      Previsto
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" aria-hidden="true" />
+                      Realizado (No Orçamento)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" aria-hidden="true" />
+                      Realizado (Estourado)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3.5">
+                  {centerSummary.centrosCusto.map((cc) => {
+                    const prevPct = Math.min(100, (cc.previsto / maxCcValue) * 100);
+                    const realPct = Math.min(100, (cc.realizado / maxCcValue) * 100);
+                    const barColor =
+                      cc.situacao === 'estourado'
+                        ? 'bg-rose-600'
+                        : cc.situacao === 'atencao'
+                        ? 'bg-amber-600'
+                        : 'bg-emerald-600';
+
+                    return (
+                      <div key={cc.id} className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="font-medium text-slate-800 truncate">
+                            <span className="font-mono text-slate-500 mr-1.5">
+                              {cc.code}
+                            </span>
+                            {cc.name}
+                          </span>
+                          <span className="font-mono tabular-nums text-slate-600 shrink-0">
+                            {formatCompactCurrency(cc.realizado)} /{' '}
+                            {formatCompactCurrency(cc.previsto)}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="h-2 w-full rounded-xs bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-slate-300"
+                              style={{ width: `${prevPct}%` }}
+                            />
+                          </div>
+                          <div className="h-2 w-full rounded-xs bg-slate-100 overflow-hidden">
+                            <div
+                              className={`h-full ${barColor}`}
+                              style={{ width: `${realPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Cost Centers Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                    <th className="py-3 pl-6 pr-3">Código</th>
+                    <th className="py-3 px-3">Centro de Custo</th>
+                    <th className="py-3 px-3 text-right">Valor Previsto</th>
+                    <th className="py-3 px-3 text-right">Valor Gasto</th>
+                    <th className="py-3 px-3 text-right">Saldo</th>
+                    <th className="py-3 px-3 text-right">% Exec.</th>
+                    <th className="py-3 px-3">Situação</th>
+                    <th className="py-3 pl-3 pr-6 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {centerSummary.centrosCusto.map((cc) => (
+                    <CostCenterRow
+                      key={cc.id}
+                      cc={cc}
+                      rawCc={ccMap.get(cc.id)!}
+                      canDelete={centerSummary.centrosCusto.length > 1}
+                      onQuickEntry={() => onAddEntry(cc.id, 'custo_realizado')}
+                      onEdit={onEditCostCenter}
+                      onDelete={onDeleteCostCenter}
+                    />
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 bg-slate-50/70 text-sm font-semibold text-slate-900">
+                    <td className="py-3 pl-6 pr-3 font-mono text-xs text-slate-600">
+                      Total
+                    </td>
+                    <td className="py-3 px-3">
+                      {centerSummary.centrosCusto.length === 1
+                        ? 'Centro de Custo da Obra'
+                        : `${centerSummary.centrosCusto.length} Centros de Custo`}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700">
+                      {formatCurrency(centerSummary.totalPrevisto)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono tabular-nums">
+                      {formatCurrency(centerSummary.totalRealizado)}
+                    </td>
+                    <td
+                      className={`py-3 px-3 text-right font-mono tabular-nums ${
+                        centerSummary.desvioOrcamentario >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {formatSignedCurrency(centerSummary.desvioOrcamentario)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono tabular-nums">
+                      {formatPercent(centerSummary.percentualOrcamentoConsumido)}
+                    </td>
+                    <td colSpan={2} className="py-3 pl-3 pr-6" />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </>
+        )}
+      </details>}
+
+      </div>
+
     </div>
   );
 }
