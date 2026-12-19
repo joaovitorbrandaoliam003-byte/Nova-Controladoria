@@ -1221,3 +1221,24 @@ test('unified movements show seven pending salaries and imported transport witho
  assert.equal(reconciled[0].manualId,paid.id);
  assert.equal(reconciled[0].debito,122.25);
 });
+
+test('retained tax remains a cash movement but is excluded from project expenses, budget and result', async () => {
+ const {obraFromCash,isTaxPassThroughRow,financialMovementRows}=await import('./cashProjection');
+ const obra:Obra={...sampleProfitObra,id:'obra-17b2805f',code:'PR 2024 273',lancamentos:[]};
+ const base={data_baixa:'2026-02-20',vencimento:null,contraparte:'Fornecedor',titulo_parcela:'',documento:'NF.1',codigo_plano:'',plano_financeiro:'Retenção de ISS',credito:0,debito:1959.52,saldo_origem:null,pagina_pdf:null,linha_origem:1};
+ const tax={...base,id:'retido',item_orcamento:'IMPOSTO RETIDO',categoria_controladoria:'Impostos e Tributos'};
+ const own={...base,id:'darf',documento:'DARF.1',plano_financeiro:'DARF',item_orcamento:'DARF — Impostos de nota fiscal',debito:100};
+ const receipt={...base,id:'receita',documento:'MED.1',plano_financeiro:'Medição',credito:5000,debito:0};
+ const imported=[tax,own,receipt];
+ const projected=obraFromCash(obra,imported);
+ assert.equal(isTaxPassThroughRow(obra,tax),true);
+ assert.equal(isTaxPassThroughRow(obra,own),false);
+ assert.equal(projected.lancamentos.filter(e=>e.type==='custo_realizado').reduce((s,e)=>s+e.amount,0),100);
+ assert.equal(projected.lancamentos.filter(e=>e.type==='receita').reduce((s,e)=>s+e.amount,0),5000);
+ assert.equal(financialMovementRows(obra,imported).reduce((s,r)=>s+Math.round(Number(r.debito)*100),0),205952);
+ const manual={id:'repasse',type:'custo_realizado' as const,status:'Pago' as const,costCenterId:null,costCategory:'IMPOSTO RETIDO',date:base.data_baixa,description:'Retenção de ISS',supplierOrClient:base.contraparte,documentNumber:base.documento,amount:base.debito};
+ const withDuplicate={...obra,lancamentos:[manual]};
+ assert.equal(obraFromCash(withDuplicate,imported).lancamentos.filter(e=>e.type==='custo_realizado').reduce((s,e)=>s+e.amount,0),100);
+ assert.equal(financialMovementRows(withDuplicate,imported).reduce((s,r)=>s+Math.round(Number(r.debito)*100),0),205952);
+ assert.equal(imported[0].debito,1959.52);
+});

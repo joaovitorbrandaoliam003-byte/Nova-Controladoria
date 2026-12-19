@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import type {FinancialRow} from '../utils/financialImport';
 import type {Obra} from '../types/construction';
-import {paidMeasurementRows,manualCashRows,resolveImportedCostNature} from '../utils/cashProjection';
+import {paidMeasurementRows,manualCashRows,resolveImportedCostNature,isTaxPassThroughRow} from '../utils/cashProjection';
 import {computeCategoryBreakdown,formatCurrency} from '../utils/finance';
 export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature,obra,paidSummary}:{rows:FinancialRow[];mode:string;paidSummary?:{count:number;revenue:number;spend:number;result:number;balance:number};contract:number;budget:number;obra:Obra;onViewNature?:(nature:string)=>void}){
  const [dimension,setDimension]=useState<'nature'|'supplier'>('nature');
  const [filter,setFilter]=useState('Todos');
  if(!imported.length)return null;
- const rows:FinancialRow[] = [...paidMeasurementRows(obra,imported),...manualCashRows(obra,imported)];
+ const rawRows:FinancialRow[] = [...paidMeasurementRows(obra,imported),...manualCashRows(obra,imported)];
+ const taxPassThrough = rawRows.reduce((sum,row)=>sum+(isTaxPassThroughRow(obra,row)?Math.round(Number(row.debito)*100):0),0)/100;
+ const rows = rawRows.map(row=>isTaxPassThroughRow(obra,row)?{...row,debito:0}:row);
  const sum=(k:'credito'|'debito')=>rows.reduce((a,r)=>a+Math.round(Number(r[k])*100),0)/100;
  const credit=sum('credito'),debit=sum('debito');
  const by=(key:(r:FinancialRow)=>string, source = rows)=>{const m=new Map<string,{credit:number;debit:number}>();for(const r of source){const k=key(r)||'Não classificado';const x=m.get(k)||{credit:0,debit:0};x.credit+=Math.round(Number(r.credito)*100);x.debit+=Math.round(Number(r.debito)*100);m.set(k,x);}return [...m].map(([k,v])=>({k,credit:v.credit/100,debit:v.debit/100}));};
@@ -67,7 +69,7 @@ export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature
    const percent=(value:number|null)=>value===null?'—':value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
    const colors:Record<string,string>={A:'bg-blue-100 text-blue-800',B:'bg-amber-100 text-amber-900',C:'bg-slate-100 text-slate-700'};
    return <section className="surface-card space-y-5 rounded-xl p-5">
-     <header><h2 className="text-xl font-bold">Curva ABC de pagamentos</h2><p className="mt-1 text-sm text-slate-500">Pagamentos líquidos por data de baixa · Total: <strong>{money(debit)}</strong></p></header>
+     <header><h2 className="text-xl font-bold">Curva ABC de pagamentos</h2><p className="mt-1 text-sm text-slate-500">Custos pagos líquidos por data de baixa, sem repasses tributários · Total: <strong>{money(debit)}</strong></p></header>
      <div className="flex flex-wrap gap-2" aria-label="Agrupar pagamentos">
        {(['nature','supplier'] as const).map(key=><button key={key} type="button" aria-pressed={dimension===key} onClick={()=>{setDimension(key);setFilter('Todos');}} className={'rounded-lg border px-4 py-2 text-sm font-semibold '+(dimension===key?'border-blue-600 bg-blue-50 text-blue-800':'border-slate-200')}>{key==='nature'?'Por natureza':'Por fornecedor'}</button>)}
      </div>
@@ -102,7 +104,7 @@ export function ImportedFinancialSummary({rows:imported,mode,budget,onViewNature
  const indicators = paid ? [
    ['Medições já pagas',paid.revenue],['Gasto líquido',paid.spend],['Resultado das medições pagas',paid.result],['Previsto − gasto líquido',paid.balance]
  ] : [[obra.id==='obra-17b2805f'?'Medições já pagas':'Receitas recebidas',credit],['Despesas pagas',debit],[obra.id==='obra-17b2805f'?'Resultado das medições pagas':'Saldo financeiro',credit-debit],['Orçamento menos pagamentos',budget-debit]];
-  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{paid?'Financeiro realizado — medições pagas':mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash' && obra.id==='obra-17b2805f'?'Medições pagas e despesas por mês':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — caixa consolidado'}</h2><p className="text-sm text-slate-500">{paid ? <>Base de cálculo de {paid.count} medições já pagas.</> : <>{rows.length} movimentações por data de baixa. Inclui pagamentos manuais conciliados e desconta devoluções.</>}</p><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{indicators.map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
+  return <section className="surface-card rounded-xl p-5 space-y-4"><h2 className="text-lg font-bold">{paid?'Financeiro realizado — medições pagas':mode==='dre'?'Demonstrativo financeiro — regime de caixa':mode==='measurements'?'Recebimentos importados (não são medições físicas)':mode==='abc'?'Curva ABC de pagamentos realizados':mode==='cash' && obra.id==='obra-17b2805f'?'Medições pagas e despesas por mês':mode==='cash'?'Fluxo de caixa realizado e fechamento mensal':'Financeiro realizado — caixa consolidado'}</h2><p className="text-sm text-slate-500">{paid ? <>Base de cálculo de {paid.count} medições já pagas.</> : <>{rows.length} movimentações por data de baixa. Inclui pagamentos manuais conciliados e desconta devoluções.</>}</p>{taxPassThrough!==0&&<p className="text-sm text-slate-600">Imposto retido — repasse fora do custo: {money(taxPassThrough)}. O débito original permanece nas movimentações.</p>}<div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{indicators.map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="font-bold text-lg">{money(Number(value))}</p></div>)}</div>
  {mode==='measurements'&&<div className="overflow-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Data de baixa</th><th className="text-left">Cliente / contraparte</th><th className="text-left">Documento</th><th className="text-right">Recebido</th></tr></thead><tbody>{rows.filter(r=>r.credito!==0).map((r,i)=><tr key={i} className="border-t"><td className="p-2">{r.data_baixa}</td><td>{r.contraparte}</td><td>{r.documento}</td><td className="text-right">{money(r.credito)}</td></tr>)}</tbody></table></div>}
  {(mode === 'cash' || mode === 'dre') && collapsible('Fechamento mensal realizado', monthly)}
  {(mode === 'dre' || mode === 'summary') && collapsible('Pagamentos classificados por natureza', classifiedPayments, classifiedTable)}

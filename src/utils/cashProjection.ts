@@ -39,7 +39,15 @@ export function resolveImportedCostNature(obra: Obra, row: FinancialRow): string
  return resolveCashCostNature(obra, nature, row.codigo_plano);
 }
 
-export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
+// Tributos retidos de terceiros são repasses: saem do caixa, mas não são custo da obra.
+export function isTaxPassThroughNature(nature: string | null | undefined): boolean {
+ return (nature ?? '').trim().toLocaleUpperCase('pt-BR') === 'IMPOSTO RETIDO';
+}
+export function isTaxPassThroughRow(obra: Obra, row: FinancialRow): boolean {
+ return isTaxPassThroughNature(resolveImportedCostNature(obra, row));
+}
+
+export function obraFromCash(obra:Obra,rows:FinancialRow[],includeTaxPassThrough = false):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
  const natureOf = (row: FinancialRow) => resolveImportedCostNature(obra, row);
  const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0).map((k):Lancamento=>({
@@ -58,13 +66,17 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[]):Obra {
   const nature = l.costCategory?.trim() || obra.costCenters.find(c => c.id === l.costCenterId)?.category?.trim() || 'Geral';
   return {...l, costCategory:resolveCashCostNature(obra, nature)};
  });
- return {...obra,lancamentos:[...projectedManual,...entries]};
+ // Preserve all entries for duplicate reconciliation; remove only cost projection after reconciliation.
+ const reconciled = [...projectedManual,...entries];
+ return {...obra,lancamentos:includeTaxPassThrough ? reconciled : reconciled.filter(
+  entry => entry.type !== 'custo_realizado' || !isTaxPassThroughNature(entry.costCategory)
+ )};
 }
 
 /** Read-only display projection: same duplicate reconciliation as every cash indicator. */
 export function manualCashRows(obra: Obra, imported: FinancialRow[]): (FinancialRow & {manualId:string; id:string})[] {
  const originals = new Map(obra.lancamentos.map(l => [l.id,l]));
- return obraFromCash(obra, imported).lancamentos.filter(l => originals.has(l.id) && l.type === 'custo_realizado' && l.status === 'Pago' && l.amount !== 0).map(l => {
+ return obraFromCash(obra, imported, true).lancamentos.filter(l => originals.has(l.id) && l.type === 'custo_realizado' && l.status === 'Pago' && l.amount !== 0).map(l => {
   const nature = resolveCashCostNature(obra,l.costCategory || obra.costCenters.find(c => c.id === l.costCenterId)?.category || 'Geral');
   return {id:'manual:'+l.id,manualId:l.id,data_baixa:l.date,vencimento:null,contraparte:l.supplierOrClient||l.description,titulo_parcela:'',documento:l.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:l.description,item_orcamento:nature,credito:0,debito:l.amount,saldo_origem:null,pagina_pdf:null,linha_origem:0};
  });
