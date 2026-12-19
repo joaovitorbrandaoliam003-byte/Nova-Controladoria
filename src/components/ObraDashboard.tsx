@@ -557,14 +557,14 @@ export function ObraDashboard({
     try {
       const options = { obra, dateFrom, dateTo, customCategories, expectedImportedCount: importedRows.length };
       if (format === 'pdf') {
-        // Segurança e Medicina do Trabalho intentionally has no budget item in PR 2024 273.
-        // Include the existing paid expenses in the PDF only, without creating a forecast.
-        const securityRows = isAngloGold ? unbudgetedReportRows(
-          matchingEntries, obra.lancamentos, ccMap, 'Segurança e Medicina do Trabalho', entrySearch,
+        // Preserve the official budget of PR 2024 273. Show existing paid costs
+        // without a linked budget line separately in the PDF, never create a forecast.
+        const unbudgetedRows = isAngloGold ? unbudgetedReportRows(
+          matchingEntries, obra.lancamentos, ccMap, undefined, entrySearch,
         ) : [];
-        const reportOverruns = computeBudgetOverruns([...budgetOverruns.rows, ...securityRows]);
-        const securitySpent = securityRows.reduce((sum, row) => sum + row.spentCents, 0);
-        const reportRowCount = filteredEntries.length + securityRows.length;
+        const reportOverruns = computeBudgetOverruns([...budgetOverruns.rows, ...unbudgetedRows]);
+        const unbudgetedSpent = unbudgetedRows.reduce((sum, row) => sum + row.spentCents, 0);
+        const reportRowCount = filteredEntries.length + unbudgetedRows.length;
         setPdfPreview(await createObraReportPdf({
         ...options,
         visibleMonthly: settledEntries && !awaitingResults ? billingSeries : undefined,
@@ -593,7 +593,7 @@ export function ObraDashboard({
               overrun && overrun.excessPercent !== null ? formatOverrunPercent(overrun.excessPercent) : '—',
               getBudgetEntryStatus(entry.amount, cents).label,
             ];
-          }), ...securityRows.map(row => {
+          }), ...unbudgetedRows.map(row => {
             const cc = row.centerId ? ccMap.get(row.centerId) : null;
             return [
               '—', 'Valor Gasto',
@@ -608,7 +608,7 @@ export function ObraDashboard({
             'Subtotal (' + reportRowCount + (reportRowCount === 1 ? ' registro)' : ' registros)'),
             '', '', '', '',
             formatCurrency(filteredEntriesTotals.previsto),
-            formatCurrency((Math.round(filteredEntriesTotals.realizado * 100) + securitySpent) / 100),
+            formatCurrency((Math.round(filteredEntriesTotals.realizado * 100) + unbudgetedSpent) / 100),
             formatCurrency(reportOverruns.excessCents / 100),
             '—', '',
           ],

@@ -53,19 +53,21 @@ export function unbudgetedReportRows(
   entries: readonly import('../types/construction').Lancamento[],
   allBudgetEntries: readonly import('../types/construction').Lancamento[],
   centers: ReadonlyMap<string, import('../types/construction').CentroCusto>,
-  nature: string,
+  targetNature: string | undefined,
   search = '',
 ) {
   const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
   const categoryOf = (entry: import('../types/construction').Lancamento) =>
     entry.costCategory?.trim() || (entry.costCenterId ? centers.get(entry.costCenterId)?.category?.trim() : '') || 'Geral';
-  const key = (entry: import('../types/construction').Lancamento) => JSON.stringify([entry.costCenterId, normalize(categoryOf(entry))]);
+  const key = (entry: import('../types/construction').Lancamento) => JSON.stringify([entry.costCenterId, categoryOf(entry)]);
   const plannedKeys = new Set(allBudgetEntries.filter(entry => entry.type === 'custo_previsto').map(key));
   const result = new Map<string, BudgetOverrunInput & { centerId: string | null; count: number }>();
   const q = normalize(search);
-  if (q && !normalize(nature + ' gasto sem orçamento').includes(q)) return [];
   for (const entry of entries) {
-    if (entry.type !== 'custo_realizado' || entry.status !== 'Pago' || normalize(categoryOf(entry)) !== normalize(nature)) continue;
+    const nature = categoryOf(entry);
+    if (entry.type !== 'custo_realizado' || entry.status !== 'Pago') continue;
+    if (targetNature && normalize(nature) !== normalize(targetNature)) continue;
+    if (q && !normalize(nature + ' gasto sem orçamento').includes(q)) continue;
     const groupKey = key(entry);
     if (plannedKeys.has(groupKey)) continue;
     const group = result.get(groupKey) ?? {
@@ -76,5 +78,6 @@ export function unbudgetedReportRows(
     group.count += 1;
     result.set(groupKey, group);
   }
-  return Array.from(result.values()).filter(row => row.spentCents !== 0);
+  return Array.from(result.values()).filter(row => row.spentCents !== 0)
+    .sort((a,b) => a.nature.localeCompare(b.nature,'pt-BR'));
 }
