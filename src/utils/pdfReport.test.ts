@@ -278,6 +278,11 @@ test('executive PDF has a visual overview, measurements page and landscape budge
   assert.ok(pdf.internal.pageSize.getHeight() > pdf.internal.pageSize.getWidth());
   pdf.setPage(2);
   assert.ok(pdf.internal.pageSize.getHeight() > pdf.internal.pageSize.getWidth());
+  // The executive card must never present a gross measurement as money paid.
+  const pageTwo = (pdf.internal as unknown as { pages: string[][] }).pages[2].join('\n');
+  assert.ok(pageTwo.includes('Medições pagas'));
+  assert.ok(pageTwo.includes('500,00'));
+  assert.ok(!pageTwo.includes('Medições pagas - valor bruto'));
   pdf.setPage(3);
   assert.ok(pdf.internal.pageSize.getWidth() > pdf.internal.pageSize.getHeight());
   const workbook = await buildObraReportWorkbook(report);

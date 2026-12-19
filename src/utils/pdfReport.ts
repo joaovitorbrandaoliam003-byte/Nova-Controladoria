@@ -1556,17 +1556,22 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   const comparable = settled.filter(row=>row.measured!==null);
   const pending = orderedMeasurements.filter(row=>row.status!=='Já paga');
   const measuredTotal=moneySum(orderedMeasurements,'measured');
-  const grossPaid=moneySum(comparable,'measured');
-  const paidDifference=grossPaid-moneySum(comparable,'received');
+  const paidDifference=moneySum(comparable,'measured')-moneySum(comparable,'received');
+  const paidReceived=moneySum(settled,'received');
+  const partialReceived=moneySum(pending,'received');
   y = drawKpiGrid(doc,y,[
-    {label:'Medições pagas - valor bruto',value:comparable.length?formatCurrency(grossPaid):'—',detail:settled.length+' '+(settled.length===1?'medição paga':'medições pagas'),tone:'neutral'},
-    {label:'Valor recebido',value:formatCurrency(received),detail:'Recebimentos efetivos no período',tone:'blue'},
-    {label:'Diferença nas medições pagas',value:comparable.length?formatCurrency(paidDifference):'—',detail:'Bruto menos recebido (valores comparáveis)',tone:'neutral'},
+    {label:'Medições pagas',value:formatCurrency(paidReceived),detail:settled.length+' '+(settled.length===1?'medição paga':'medições pagas')+' · valor efetivamente recebido',tone:'blue'},
     {label:'Medições em aberto / previstas',value:pending.some(row=>row.measured!==null)?formatCurrency(moneySum(pending,'measured')):'—',detail:pending.length+' '+(pending.length===1?'medição não quitada':'medições não quitadas')+' · valor bruto',tone:'neutral'},
+    ...(partialReceived!==0 ? [
+      {label:'Recebimentos parciais',value:formatCurrency(partialReceived),detail:'Medições ainda não quitadas',tone:'neutral' as const},
+      {label:'Total recebido no período',value:formatCurrency(received),detail:'Medições pagas + recebimentos parciais',tone:'blue' as const},
+    ] : []),
   ]);
   doc.setFont('helvetica','normal').setFontSize(8.1).setTextColor(...PALETTE.slate700);
-  doc.text(doc.splitTextToSize('A diferença de uma medição paga pode incluir retenções ou outros descontos. Não representa, por si só, valor a receber nem novo custo.',CONTENT_W),MARGIN_X,y+4);
-  y=drawSectionHeading(doc,y+15,'Detalhamento das medições','Valores em R$ · Data da baixa ou referência registrada.');
+  const differenceText = comparable.length ? 'Diferença bruto menos recebido nas medições pagas comparáveis: '+formatCurrency(paidDifference)+'. ' : '';
+  const noteLines = doc.splitTextToSize(normalizePdfText(differenceText+'A diferença pode incluir retenções ou outros descontos; não representa, por si só, novo custo nem valor a receber.'),CONTENT_W);
+  doc.text(noteLines,MARGIN_X,y+4);
+  y=drawSectionHeading(doc,y+8+noteLines.length*3.5,'Detalhamento das medições','Valores em R$ · Data da baixa ou referência registrada.');
   const body = orderedMeasurements.length ? orderedMeasurements.map(row=>[
       row.document || row.description,formatDateBR(row.date),
       row.measured===null?'—':formatCurrency(row.measured),formatCurrency(row.received),
