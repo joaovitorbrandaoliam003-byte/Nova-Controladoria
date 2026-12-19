@@ -420,13 +420,9 @@ export function ObraDashboard({
     return Array.from(merged).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [obra, savedCustomCategories]);
 
-  const categoryBreakdown = useMemo(
-    () => computeCategoryBreakdown([chartObra], customCategories),
-    [chartObra, customCategories]
-  );
-
-  const billingSeries = useMemo(() => {
-    if (!settledEntries) return isAngloGold ? [] : computeMonthlyBillingSeries([chartObra]);
+  // All three overview charts use a single projection of the reconciled ledger.
+  const reconciledChartObra = useMemo(() => {
+    if (!settledEntries) return chartObra;
     // The monthly result must use the same reconciled ledger and remaining
     // payroll provisions as the headline result, never the legacy-only ledger.
     // Open measurements are listed separately, and never added to cash receita.
@@ -438,12 +434,21 @@ export function ObraDashboard({
         receivedAmount: 0,
       }))
       .filter(entry => entry.amount > 0);
-    const reconciled = buildDateFilteredObra({
+    return buildDateFilteredObra({
       ...obra,
       lancamentos: [...settledEntries, ...provisions, ...openMeasurements],
     }, dateFrom, dateTo);
+  }, [settledEntries, provisions, obra, chartObra, dateFrom, dateTo]);
+
+  const categoryBreakdown = useMemo(
+    () => computeCategoryBreakdown([reconciledChartObra], customCategories),
+    [reconciledChartObra, customCategories]
+  );
+
+  const billingSeries = useMemo(() => {
+    if (!settledEntries) return isAngloGold ? [] : computeMonthlyBillingSeries([chartObra]);
     let receivedCents = 0;
-    return computeMonthlyBillingSeries([reconciled]).map(point => {
+    return computeMonthlyBillingSeries([reconciledChartObra]).map(point => {
       receivedCents += Math.round(point.faturamentoPago * 100);
       return {
         ...point,
@@ -452,7 +457,7 @@ export function ObraDashboard({
         saldoMes: (Math.round(point.faturamentoPago * 100) - Math.round(point.custoRealizado * 100)) / 100,
       };
     });
-  }, [settledEntries, provisions, obra, chartObra, dateFrom, dateTo, isAngloGold]);
+  }, [settledEntries, reconciledChartObra, chartObra, isAngloGold]);
 
   const ccMap = useMemo(
     () => new Map(obra.costCenters.map((cc) => [cc.id, cc])),
@@ -1194,8 +1199,9 @@ export function ObraDashboard({
       </div>
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      {!awaitingResults && <>
       <div data-pdf-chart="obra-timeline">
-        <ObraTimelineRechartsCard obra={chartObra} />
+        <ObraTimelineRechartsCard obra={reconciledChartObra} />
       </div>
 
       {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
@@ -1212,6 +1218,7 @@ export function ObraDashboard({
         />
       </div>
 
+      </>}
       {/* 3. Gráfico de Receita vs. Custo Mensal */}
       <div data-pdf-chart="obra-monthly-billing">
         {awaitingResults ? (
