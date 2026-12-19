@@ -51,7 +51,7 @@ function descricaoCurta(r:ConsultaRow){
  if(/^Rescisão líquida/i.test(d)||p==='Rescisões')return 'Rescisão';
  if(/^Baixa gerencial pela planilha.*FPG|^Salário líquido.*FPG/i.test(d)||p==='Salários e Ordenados')return 'Salário';
  if(/^Multa.*40%/i.test(d))return 'Multa de 40%';
- if(p==='Encargos Sociais FGTS')return /^FGTS rescisório/i.test(d)?'FGTS rescisório':'FGTS';
+ if(p==='Encargos Sociais FGTS')return /^FGTS FOLHA\b/i.test(d)?'FGTS FOLHA':/^FGTS rescisório/i.test(d)?'FGTS rescisório':'FGTS';
  if(p==='Férias' && !r.manualId)return 'Férias (Sienge)';
  if(p==='Férias'||p==='13º salário')return p;
  return d&&d!==r.contraparte?d:p||'—';
