@@ -5,6 +5,8 @@ import { formatCurrency, formatDateBR } from '../utils/finance';
 import { diagnoseCosts, suggestedInvestigation, type CostDiagnostic, type CostRisk } from '../utils/costIntelligence';
 
 import { CostCenterFilter } from './CostCenterFilter';
+import { PurchaseIntelligence } from './PurchaseIntelligence';
+import type { CashRow } from '../utils/cashProjection';
 import { scopeEntries, ALL_CENTERS } from '../utils/strategicMetrics';
 import { budgetForCenter } from '../utils/strategicScope';
 
@@ -12,6 +14,7 @@ type Filter = 'all' | CostRisk;
 type Props = {
   obra: Obra;
   entries: readonly Lancamento[];
+  imported?: readonly CashRow[];
   onViewCategory: (category: string) => void;
 };
 
@@ -27,14 +30,15 @@ const colors: Record<CostRisk, string> = {
   within: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200',
 };
 
-export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
+export function CostIntelligence({ obra, entries, imported = [], onViewCategory }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'priority' | 'spend' | 'budget'>('priority');
   const [selected, setSelected] = useState<string>();
   const [center,setCenter] = useState(ALL_CENTERS);
   const investigationRef = useRef<HTMLDivElement>(null);
-  const report = useMemo(() => diagnoseCosts(budgetForCenter(obra,center), scopeEntries(obra,entries,center), obra.costCenters), [obra, entries,center]);
+  const scopedEntries = useMemo(() => scopeEntries(obra,entries,center), [obra,entries,center]);
+  const report = useMemo(() => diagnoseCosts(budgetForCenter(obra,center), scopedEntries, obra.costCenters), [obra, scopedEntries,center]);
   const selectNature = (category:string) => {setSelected(category); investigationRef.current?.scrollIntoView({behavior:'smooth',block:'start'});};
   const visible = useMemo(() => {
     const rows = report.rows.filter(row => (filter === 'all' || row.risk === filter) && row.category.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
@@ -65,6 +69,8 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
       </div>
       <p className="mt-3 text-xs text-slate-500">Escopo selecionado: pagamentos conciliados e provisões gerenciais disponíveis, deduzidos os estornos. O valor a investigar não representa economia já realizada ou garantida.</p>
     </div>
+
+    <PurchaseIntelligence key={center} entries={scopedEntries} imported={imported} centers={obra.costCenters} onViewCategory={onViewCategory}/>
 
     <div className="grid grid-cols-1 gap-5">
       <div className="surface-card min-w-0 p-4 sm:p-5">
@@ -200,5 +206,6 @@ function Investigation({ row, onViewCategory, scoped }: { row: CostDiagnostic; o
     </div>
   </div>;
 }
+
 
 
