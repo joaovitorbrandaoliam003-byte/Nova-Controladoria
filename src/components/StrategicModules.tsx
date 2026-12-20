@@ -128,17 +128,64 @@ function Audit({rows}:{rows:CashRow[]}) {
 }
 function Suppliers({entries}:{entries:Lancamento[]}) {
   const [all,setAll]=useState(false),[query,setQuery]=useState(''),[selected,setSelected]=useState('');
+  const [reversalSelected,setReversalSelected]=useState('');
+  const [reversalOpen,setReversalOpen]=useState(false);
+  const [onlyReversals,setOnlyReversals]=useState(false);
+  const reversalRef=useRef<HTMLDivElement>(null);
+  const investigationRef=useRef<HTMLDivElement>(null);
   const list=useMemo(()=>supplierMetrics(entries,all),[entries,all]);
   const total=list.reduce((a,b)=>a+b.cents,0),top=list.slice(0,5).reduce((a,b)=>a+b.cents,0);
+  const gross=list.reduce((a,b)=>a+b.gross,0),reversals=list.reduce((a,b)=>a+b.reversals,0);
+  const reversalCount=list.reduce((a,b)=>a+b.reversalCount,0);
+  const reversalGroups=list.filter(s=>s.reversalCount>0).sort((a,b)=>a.reversals-b.reversals||a.name.localeCompare(b.name,'pt-BR'));
+  const reversalCurrent=reversalGroups.find(s=>s.name===reversalSelected);
+  const reversalEntries=(reversalCurrent?reversalCurrent.entries:reversalGroups.flatMap(s=>s.entries)).filter(e=>toCents(e.amount)<0).sort((a,b)=>b.date.localeCompare(a.date)||a.amount-b.amount);
   const current=list.find(s=>s.name===selected);
-  const filtered=list.filter(s=>norm(s.name).includes(norm(query)));
+  const filtered=list.filter(s=>(!onlyReversals||s.reversalCount>0)&&norm(s.name).includes(norm(query)));
+  const openSupplier=(name:string)=>{
+    setSelected(name);
+    if(name)requestAnimationFrame(()=>investigationRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));
+  };
+  const openReversals=(name:string)=>{
+    setReversalSelected(name);setReversalOpen(true);
+    requestAnimationFrame(()=>reversalRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));
+  };
   return <>
-    <Kpis><Kpi label="Contrapartes identificadas" value={String(list.length)} caption="Agrupadas pelo nome cadastrado"/><Kpi label="Despesa líquida" value={brl(total)} caption="Escopo e tipo selecionados"/><Kpi label="Concentração – 5 maiores" value={total>0?pct(top/total*100):'—'} caption={brl(top)}/><Kpi label="Maior contraparte" value={brl(list[0]?.cents??0)} caption={list[0]?.name??'Sem registros'}/></Kpis>
-    <Panel title="Ranking de pagamentos" sub="Fornecedores estimados pela natureza; confirme o cadastro antes de comparar propostas." tool={<label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={all} onChange={e=>{setAll(e.target.checked);setSelected('')}}/>Incluir folha e tributos</label>}>
-      <div className="mb-3 flex flex-wrap gap-3"><label className="relative min-w-[220px] flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><input className={inputClass+' pl-9'} placeholder="Buscar fornecedor" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Buscar fornecedor"/></label><label className="min-w-[220px] flex-1"><select aria-label="Selecionar fornecedor" className={inputClass} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Investigar contraparte…</option>{[...list].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(s=><option key={s.name} value={s.name}>{s.name}</option>)}</select></label></div>
-      <Table headers={['Contraparte','Pagamentos','Despesa bruta','Estornos','Líquido','Participação']}>{filtered.map(s=><tr key={s.name} className={'hover:bg-slate-50 '+(selected===s.name?'bg-blue-50':'')}><td className={cell}><button onClick={()=>setSelected(s.name)} className="text-left font-semibold text-blue-700 hover:underline">{s.name}</button></td><td className={cell}>{s.count}</td><td className={num}>{brl(s.gross)}</td><td className={num}>{brl(s.reversals)}</td><td className={num}>{brl(s.cents)}</td><td className={cell}>{total>0?pct(s.cents/total*100):'—'}</td></tr>)}{!filtered.length&&<Empty n={6}/>}</Table>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <Kpi label="Contrapartes identificadas" value={String(list.length)} caption="Nomes equivalentes consolidados"/>
+      <Kpi label="Despesa bruta" value={brl(gross)} caption="Movimentações de custo positivas"/>
+      <Kpi label="Estornos e devoluções" value={brl(Math.abs(reversals))} caption={reversalCount+' registros negativos · reduzem o custo'} tone="good"/>
+      <Kpi label="Despesa líquida" value={brl(total)} caption="Despesa bruta menos estornos"/>
+      <Kpi label="Concentração – 5 maiores" value={total>0?pct(top/total*100):'—'} caption={brl(top)}/>
+      <Kpi label="Maior contraparte" value={brl(list[0]?.cents??0)} caption={list[0]?.name??'Sem registros'}/>
+    </div>
+    <Panel title="Estornos e devoluções" sub="Valores negativos já deduzidos do custo. Transferências internas permanecem identificadas pela origem e destino, sem atribuição indevida a fornecedores." tool={reversalGroups.length>0?<button type="button" className={buttonClass} onClick={()=>openReversals('')}>Ver todos os {reversalCount} estornos</button>:undefined}>
+      <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div><p className="text-sm font-semibold text-emerald-900">Total de estornos no escopo</p><p className="text-xs text-emerald-800">{reversalCount} registros · {reversalGroups.length} contrapartes</p></div>
+        <strong className="text-xl tabular-nums text-emerald-800">{brl(Math.abs(reversals))}</strong>
+      </div>
+      <Table headers={['Contraparte / transferência','Registros de estorno','Valor abatido','Detalhar']}>
+        {reversalGroups.map(s=><tr key={s.name} className={reversalSelected===s.name?'bg-blue-50':'hover:bg-slate-50'}>
+          <td className={cell}><b>{s.name}</b>{/^origem\s+\d+\s*[-–—]\s*destino\s+\d+/i.test(s.name)&&<p className="mt-1 text-xs text-slate-500">Transferência interna de almoxarifado</p>}</td>
+          <td className={num}>{s.reversalCount}</td><td className={num+' text-emerald-700'}>{brl(Math.abs(s.reversals))}</td>
+          <td className={cell}><button type="button" className={buttonClass} onClick={()=>openReversals(s.name)}>Ver registros</button></td>
+        </tr>)}
+        {!reversalGroups.length&&<Empty n={4} text="Nenhum estorno identificado no escopo selecionado."/>}
+      </Table>
+      {reversalEntries.length>0&&<div className="mt-4 rounded-lg border border-slate-200 bg-white">
+        <button type="button" aria-expanded={reversalOpen} onClick={()=>setReversalOpen(v=>!v)} className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left font-semibold text-blue-800"><span>{reversalCurrent?reversalCurrent.name:'Todos os estornos'} · {reversalEntries.length} registros</span><span className="text-xs">{reversalOpen?'Recolher':'Expandir'}</span></button>
+        {reversalOpen&&<div ref={reversalRef} className="scroll-mt-24 p-3 pt-0">
+          {reversalCurrent&&<button type="button" className={buttonClass+' mb-3'} onClick={()=>openReversals('')}>Exibir todas as contrapartes</button>}
+          <Table headers={['Data','Contraparte','Documento','Natureza','Descrição','Estorno']}>{reversalEntries.map(e=><tr key={e.id}><td className={cell}>{date(e.date)}</td><td className={cell}>{e.supplierOrClient}</td><td className={cell}>{e.documentNumber||'—'}</td><td className={cell}>{e.costCategory||'—'}</td><td className={cell}>{e.description}</td><td className={num+' text-emerald-700'}>{brl(toCents(e.amount))}</td></tr>)}</Table>
+        </div>}
+      </div>}
     </Panel>
-    {current&&<Panel title={'Investigação: '+current.name} sub="Lançamentos disponíveis por magnitude; confirme preço unitário, escopo e quantidade antes de negociar." tool={<button className={buttonClass} onClick={()=>setSelected('')}><X className="h-4 w-4"/> Fechar</button>}><Table headers={['Data','Documento','Natureza','Descrição','Valor']}>{[...current.entries].sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)).map(e=><tr key={e.id}><td className={cell}>{date(e.date)}</td><td className={cell}>{e.documentNumber||'—'}</td><td className={cell}>{e.costCategory||'—'}</td><td className={cell}>{e.description}</td><td className={num}>{formatCurrency(e.amount)}</td></tr>)}</Table></Panel>}
+    <Panel title="Ranking de pagamentos" sub="Valores positivos e estornos separados por contraparte; a despesa líquida já considera os abatimentos." tool={<label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={all} onChange={e=>{setAll(e.target.checked);setSelected('');setReversalSelected('')}}/>Incluir folha e tributos</label>}>
+      <div className="mb-3 flex flex-wrap gap-3"><label className="relative min-w-[220px] flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><input className={inputClass+' pl-9'} placeholder="Buscar fornecedor" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Buscar fornecedor"/></label><label className="min-w-[220px] flex-1"><select aria-label="Selecionar fornecedor" className={inputClass} value={selected} onChange={e=>openSupplier(e.target.value)}><option value="">Investigar contraparte…</option>{[...list].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(s=><option key={s.name} value={s.name}>{s.name}</option>)}</select></label></div>
+      <div className="mb-3 flex flex-wrap gap-2"><button type="button" aria-pressed={!onlyReversals} className={buttonClass+(!onlyReversals?' border-blue-700 bg-blue-50 text-blue-800':'')} onClick={()=>setOnlyReversals(false)}>Todas as contrapartes</button><button type="button" aria-pressed={onlyReversals} className={buttonClass+(onlyReversals?' border-blue-700 bg-blue-50 text-blue-800':'')} onClick={()=>{setOnlyReversals(true);setQuery('');setSelected('')}}>Com estornos ({reversalGroups.length})</button></div>
+      <Table headers={['Contraparte','Mov. positivas','Despesa bruta','Qtde estornos','(-) Estornos','Líquido','Participação']}>{filtered.map(s=><tr key={s.name} className={'hover:bg-slate-50 '+(selected===s.name?'bg-blue-50':'')}><td className={cell}><button type="button" onClick={()=>openSupplier(s.name)} className="text-left font-semibold text-blue-700 hover:underline">{s.name}</button></td><td className={num}>{s.positiveCount}</td><td className={num}>{brl(s.gross)}</td><td className={num}>{s.reversalCount}</td><td className={num+(s.reversalCount?' text-emerald-700':'')}>{brl(s.reversals)}</td><td className={num}>{brl(s.cents)}</td><td className={num}>{total>0?pct(s.cents/total*100):'—'}</td></tr>)}{!filtered.length&&<Empty n={7}/>}</Table>
+    </Panel>
+    {current&&<div ref={investigationRef} className="scroll-mt-24"><Panel title={'Investigação: '+current.name} sub="Lançamentos disponíveis por magnitude; valores negativos são abatimentos." tool={<button type="button" className={buttonClass} onClick={()=>setSelected('')}><X className="h-4 w-4"/> Fechar</button>}><div className="mb-3 grid gap-3 sm:grid-cols-3"><Kpi label="Despesa bruta" value={brl(current.gross)} caption={current.positiveCount+' registros positivos'}/><Kpi label="Estornos" value={brl(Math.abs(current.reversals))} caption={current.reversalCount+' registros negativos'} tone="good"/><Kpi label="Despesa líquida" value={brl(current.cents)} caption="Bruto menos estornos"/></div><Table headers={['Data','Documento','Natureza','Descrição','Valor']}>{[...current.entries].sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount)).map(e=><tr key={e.id}><td className={cell}>{date(e.date)}</td><td className={cell}>{e.documentNumber||'—'}</td><td className={cell}>{e.costCategory||'—'}</td><td className={cell}>{e.description}</td><td className={num+(e.amount<0?' text-emerald-700':'')}>{formatCurrency(e.amount)}</td></tr>)}</Table></Panel></div>}
   </>;
 }
 type Action={id:string;nature:string;action:string;owner:string;due:string;status:'Aberta'|'Em andamento'|'Concluída';estimate:number;realized:number};
@@ -172,6 +219,7 @@ function Performance({report,userScope,obraId,center}:{report:Report;userScope:s
     </Panel>
   </>;
 }
+
 
 
 

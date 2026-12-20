@@ -1,6 +1,7 @@
 import type { Lancamento, Obra } from '../types/construction';
 import type { CashRow } from './cashProjection';
 import { diagnoseCosts } from './costIntelligence.ts';
+import { canonicalCounterpartyName } from './counterparty.ts';
 
 export const ALL_CENTERS = '__all__';
 export const NO_CENTER = '__unassigned__';
@@ -67,13 +68,17 @@ export function auditMetrics(rows:readonly CashRow[]) {
   };
 }
 export function supplierMetrics(entries:readonly Lancamento[], includeAll:boolean) {
-  const people=new Map<string,{name:string;cents:number;gross:number;reversals:number;count:number;entries:Lancamento[]}>();
+  const people=new Map<string,{name:string;cents:number;gross:number;reversals:number;count:number;positiveCount:number;reversalCount:number;entries:Lancamento[]}>();
   for(const e of entries) {
     if(e.type!=='custo_realizado'||!e.supplierOrClient?.trim()||norm(e.costCategory)==='imposto retido'||e.id.startsWith('provision-fpg:')) continue;
     if(!includeAll && /mao de obra|salario|folha|encargo|ferias|13[ºo]|inss|fgts|darf|imposto|tributo|rescisao|ad(iantamento)? salarial/.test(norm(e.costCategory)+' '+norm(e.description))) continue;
-    const key=norm(e.supplierOrClient);
-    const item=people.get(key)??{name:e.supplierOrClient,cents:0,gross:0,reversals:0,count:0,entries:[]};
-    const v=toCents(e.amount);item.cents+=v;item.gross+=Math.max(v,0);item.reversals+=Math.min(v,0);item.count++;item.entries.push(e);people.set(key,item);
+    const name=canonicalCounterpartyName(e.supplierOrClient);
+    const key=norm(name);
+    const item=people.get(key)??{name,cents:0,gross:0,reversals:0,count:0,positiveCount:0,reversalCount:0,entries:[]};
+    const v=toCents(e.amount);item.cents+=v;item.gross+=Math.max(v,0);item.reversals+=Math.min(v,0);item.count++;
+    if(v>0)item.positiveCount++;if(v<0)item.reversalCount++;
+    item.entries.push(e);people.set(key,item);
   }
   return [...people.values()].sort((a,b)=>b.cents-a.cents||a.name.localeCompare(b.name,'pt-BR'));
 }
+
