@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   Users,
   ListChecks,
+  ChevronDown,
   Calculator,
   Building2,
   Download,
@@ -120,6 +121,15 @@ export default function App() {
   const [actionError, setActionError] = useState('');
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [strategyOpen, setStrategyOpen] = useState(() => {
+    try { return window.localStorage.getItem('projetele_strategy_collapsed') !== '1'; }
+    catch { return true; }
+  });
+  const toggleStrategy = () => {
+    setStrategyOpen(!strategyOpen);
+    try { window.localStorage.setItem('projetele_strategy_collapsed', strategyOpen ? '1' : '0'); }
+    catch { /* Keep the current choice in memory. */ }
+  };
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('projetele_sidebar_collapsed') === '1';
@@ -599,7 +609,14 @@ export default function App() {
             {!collapsed && <span>Movimentações Financeiras</span>}
           </button>
 
-          {!collapsed && <div className="mt-4 px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Gestão estratégica</div>}
+          <button type="button" onClick={toggleStrategy} aria-expanded={strategyOpen}
+            aria-label={strategyOpen ? 'Recolher Gestão estratégica' : 'Expandir Gestão estratégica'}
+            title={strategyOpen ? 'Recolher Gestão estratégica' : 'Expandir Gestão estratégica'}
+            className={`mt-3 flex w-full items-center rounded-lg border-t border-slate-700/60 py-2.5 text-[11px] font-semibold uppercase tracking-wider hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-blue-400 ${collapsed ? 'justify-center' : 'justify-between px-3'} ${!strategyOpen && (route.view === 'strategic' || route.view === 'cost-intelligence') ? 'bg-blue-500/15 text-blue-200' : 'text-slate-300'}`}>
+            {!collapsed && <span>Gestão estratégica</span>}
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${strategyOpen ? '' : '-rotate-90'}`} />
+          </button>
+          {strategyOpen && <div className="space-y-1">
           {([{module:'controllership',icon:Calculator},{module:'treasury',icon:Wallet}] as const).map(({module,icon:Icon})=><button key={module} type="button" title={strategicLabels[module]} aria-current={route.view==='strategic'&&route.module===module?'page':undefined} onClick={()=>{setRoute({view:'strategic',module,obraId:activeObra?.id??obras[0]?.id});setMobileMenuOpen(false);}} className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 ${collapsed?'justify-center px-0':'gap-2.5 px-3'} ${route.view==='strategic'&&route.module===module?'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20':'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><Icon className="h-4 w-4 shrink-0"/>{!collapsed&&<span>{strategicLabels[module]}</span>}</button>)}
           <button
             type="button"
@@ -616,6 +633,7 @@ export default function App() {
           </button>
 
           {([{module:'audit',icon:ClipboardCheck},{module:'suppliers',icon:Users},{module:'performance',icon:ListChecks}] as const).map(({module,icon:Icon})=><button key={module} type="button" title={strategicLabels[module]} aria-current={route.view==='strategic'&&route.module===module?'page':undefined} onClick={()=>{setRoute({view:'strategic',module,obraId:activeObra?.id??obras[0]?.id});setMobileMenuOpen(false);}} className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 ${collapsed?'justify-center px-0':'gap-2.5 px-3'} ${route.view==='strategic'&&route.module===module?'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20':'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><Icon className="h-4 w-4 shrink-0"/>{!collapsed&&<span>{strategicLabels[module]}</span>}</button>)}
+          </div>}
           <button
             type="button"
             title="Configurações"
