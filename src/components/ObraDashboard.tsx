@@ -716,7 +716,7 @@ export function ObraDashboard({
   const initialAnalysisStatus=<div className="surface-card p-5 text-sm text-slate-700" role="status">
     {fpg?.failed||importedError?<><p>Não foi possível confirmar os dados da obra. Tente atualizar antes da análise.</p><button type="button" disabled={refreshing} className="mt-2 font-semibold text-blue-700 underline disabled:opacity-50" onClick={refreshImported}>Tentar novamente</button></>:<p>Conciliando a base financeira da obra…</p>}
   </div>;
-  const renderCostIntelligence=()=>strategicReady?<div className="space-y-4">{refreshStatus}{refreshWarning}<CostIntelligence key={obra.id} obra={obra} entries={strategicEntries} onViewCategory={nature=>{if(costIntelligenceOnly&&onOpenCostMovement)onOpenCostMovement(nature);else{setFinancialNature(nature);setObraTab('ledger');}}}/></div>:initialAnalysisStatus;
+  const renderCostIntelligence=()=>strategicReady?<div className="space-y-4">{refreshStatus}{refreshWarning}<CostIntelligence key={obra.id} obra={obra} entries={strategicEntries} imported={importedRows} onViewCategory={nature=>{if(costIntelligenceOnly&&onOpenCostMovement)onOpenCostMovement(nature);else{setFinancialNature(nature);setObraTab('ledger');}}}/></div>:initialAnalysisStatus;
   if(strategicModule){
     if(!strategicReady)return initialAnalysisStatus;
     return <div className="space-y-4">{refreshStatus}{refreshWarning}<StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={obra} entries={strategicEntries} cashEntries={strategicCashEntries} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/></div>;
@@ -2203,6 +2203,7 @@ function CostCenterRow({
     </tr>
   );
 }
+
 
 
 
