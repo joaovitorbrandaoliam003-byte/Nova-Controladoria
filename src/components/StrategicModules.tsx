@@ -1,4 +1,4 @@
-import React, {useMemo,useState} from 'react';
+import React, {useMemo,useState,useRef} from 'react';
 import { AlertCircle, ArrowUpRight, BarChart3, ClipboardCheck, FileText, ListChecks, Search, ShieldCheck, Wallet, Users, Download, Plus, X } from 'lucide-react';
 import type {Lancamento,Obra} from '../types/construction';
 import type {CashRow} from '../utils/cashProjection';
@@ -33,7 +33,7 @@ export function StrategicModules(p:Props) {
   const imported=useMemo(()=>scopeImported(p.obra,p.imported,center),[p.obra,p.imported,center]);
   const report=useMemo(()=>scopedReport(p.obra,p.entries,center,budgetForCenter(p.obra,center)),[p.obra,p.entries,center]);
   const Icon=icons[p.module], all=center===ALL_CENTERS;
-  return <main className="space-y-5">
+  return <section className="strategic-module space-y-5" aria-label={strategicLabels[p.module]}>
     <header className="surface-card overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 p-5 sm:p-6">
         <div className="flex min-w-0 items-start gap-3">
@@ -49,7 +49,7 @@ export function StrategicModules(p:Props) {
     {p.module==='audit'&&<Audit key={center} rows={imported}/>}
     {p.module==='suppliers'&&<Suppliers key={center} entries={entries}/>}
     {p.module==='performance'&&<Performance key={center} report={report} userScope={p.userScope} obraId={p.obra.id} center={center}/>}
-  </main>;
+  </section>;
 }
 function Panel({title,sub,children,tool}:{title:string;sub?:string;children:React.ReactNode;tool?:React.ReactNode}) {
   return <section className="surface-card min-w-0 p-4 sm:p-6"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-bold text-slate-900">{title}</h2>{sub&&<p className="mt-1 text-xs text-slate-500">{sub}</p>}</div>{tool}</div>{children}</section>;
@@ -58,8 +58,8 @@ function Kpis({children}:{children:React.ReactNode}){return <div className="grid
 function Kpi({label,value,caption,tone='neutral'}:{label:string;value:string;caption:string;tone?:'neutral'|'bad'|'good'}) {
   return <div className="surface-card min-w-0 p-4"><p className="text-xs font-semibold text-slate-600">{label}</p><p className={'mt-2 break-words text-xl font-bold tabular-nums '+(tone==='bad'?'text-rose-700':tone==='good'?'text-emerald-700':'text-slate-900')}>{value}</p><p className="mt-1 text-xs text-slate-500">{caption}</p></div>;
 }
-function Table({headers,children}:{headers:string[];children:React.ReactNode}) {
-  return <div className="max-h-[34rem] overflow-auto rounded-xl border border-slate-200"><table className="w-full min-w-[640px] text-left text-xs"><thead className="sticky top-0 z-[1] bg-slate-50 text-slate-600"><tr>{headers.map(h=><th className="px-3 py-3 font-semibold" key={h}>{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{children}</tbody></table></div>;
+function Table({headers,children,tableClassName=''}:{headers:string[];children:React.ReactNode;tableClassName?:string}) {
+  return <div className="max-h-[34rem] overflow-auto rounded-xl border border-slate-200"><table className={"w-full min-w-[760px] text-left "+tableClassName}><thead className="sticky top-0 z-[1] bg-slate-50 text-slate-600"><tr>{headers.map(h=><th className="px-3 py-3 font-semibold" key={h}>{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{children}</tbody></table></div>;
 }
 const cell='px-3 py-3 align-top text-slate-700';
 const num='px-3 py-3 align-top whitespace-nowrap tabular-nums font-semibold text-slate-900';
@@ -103,16 +103,30 @@ function Treasury({cash,manual,all}:{cash:Lancamento[];manual:Lancamento[];all:b
 function Audit({rows}:{rows:CashRow[]}) {
   const a=useMemo(()=>auditMetrics(rows),[rows]);
   const [kind,setKind]=useState<keyof typeof a>('unclassified');
+  const detailRef=useRef<HTMLDivElement>(null);
+  const openAudit=(next:keyof typeof a)=>{
+    setKind(next);setQuery('');
+    // The results stay mounted. Scroll and focus after React has applied the selection.
+    requestAnimationFrame(()=>{
+      const panel=detailRef.current;
+      if(!panel)return;
+      panel.focus({preventScroll:true});
+      panel.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+    });
+  };
   const [query,setQuery]=useState('');
   const labels={unclassified:'Vínculo orçamentário a conferir',duplicates:'Possíveis duplicidades',noDocument:'Sem documento',reversals:'Estornos e ajustes'};
   const filtered=a[kind].filter(r=>norm([r.contraparte,r.documento,r.plano_financeiro,r.item_orcamento].join(' ')).includes(norm(query)));
   return <>
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{(Object.keys(labels) as (keyof typeof a)[]).map(k=><button type="button" key={k} aria-pressed={kind===k} onClick={()=>{setKind(k);setQuery('')}} className={'surface-card p-4 text-left hover:border-blue-300 '+(kind===k?'ring-2 ring-blue-600':'')}><p className="text-xs font-semibold text-slate-600">{labels[k]}</p><p className="mt-2 text-2xl font-bold text-slate-900">{a[k].length}</p><p className="mt-1 text-xs text-blue-700">Analisar registros <ArrowUpRight className="inline h-3 w-3"/></p></button>)}</div>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{(Object.keys(labels) as (keyof typeof a)[]).map(k=><button type="button" key={k} aria-pressed={kind===k} aria-controls="audit-results" onClick={()=>openAudit(k)} className={'audit-card surface-card min-w-0 p-5 text-left transition-colors '+(kind===k?'audit-card-active':'hover:border-blue-400')}><p className="text-xs font-semibold text-slate-600">{labels[k]}</p><p className="mt-2 text-2xl font-bold text-slate-900">{a[k].length}</p><p className="mt-3 text-sm font-semibold text-blue-700">{kind===k?'Ver resultado selecionado':a[k].length?'Ver registros':'Ver resultado'} <ArrowUpRight className="inline h-4 w-4"/></p></button>)}</div>
     <Note>Os alertas são indícios para revisão, não erros confirmados. Registros podem aparecer em mais de um grupo; não serão excluídos nem descontabilizados automaticamente. Tributos retidos já identificados não são apontados como custo sem orçamento.</Note>
+    <div id="audit-results" ref={detailRef} tabIndex={-1} className="audit-results scroll-mt-24 outline-none" aria-label={labels[kind]+': '+a[kind].length+' registros'}>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3" aria-live="polite"><span className="font-semibold text-blue-900">{labels[kind]}</span><span className="text-sm font-semibold text-blue-800">{a[kind].length} {a[kind].length===1?'registro encontrado':'registros encontrados'}</span></div>
     <Panel title={labels[kind]} sub={kind==='duplicates'?'Coincidências de data, contraparte, documento, parcela, plano e valores.':kind==='unclassified'?'Ausência de vínculo explícito ao item do orçamento, mesmo quando houver natureza.':kind==='noDocument'?'Movimentações com valor e documento em branco.':'Valores de débito ou crédito negativos para verificar a origem.'} tool={<label className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400"/><input className={inputClass+' pl-9'} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar registro" aria-label="Buscar registro de auditoria"/></label>}>
-      <Table headers={['Data','Contraparte / documento','Plano / natureza','Débito','Crédito','Título / parcela']}>{filtered.map(r=><tr key={r.id} className="hover:bg-slate-50"><td className={cell}>{date(r.data_baixa)}</td><td className={cell}><b>{r.contraparte||'—'}</b><p>{r.documento||'Sem documento'}</p></td><td className={cell}>{r.plano_financeiro}<p className="text-slate-500">{r.item_orcamento||r.categoria_controladoria||'—'}</p></td><td className={num}>{brl(toCents(r.debito))}</td><td className={num}>{brl(toCents(r.credito))}</td><td className={cell}>{r.titulo_parcela||'—'}</td></tr>)}{!filtered.length&&<Empty n={6} />}</Table>
-      <p className="mt-2 text-xs text-slate-500">{filtered.length} registros exibidos · {rows.length} movimentações importadas no escopo</p>
+      <Table headers={['Data','Contraparte / documento','Plano / natureza','Débito','Crédito','Título / parcela']}>{filtered.map(r=><tr key={r.id} className="hover:bg-slate-50"><td className={cell}>{date(r.data_baixa)}</td><td className={cell}><b>{r.contraparte||'—'}</b><p>{r.documento||'Sem documento'}</p></td><td className={cell}>{r.plano_financeiro}<p className="text-slate-500">{r.item_orcamento||r.categoria_controladoria||'—'}</p></td><td className={num}>{brl(toCents(r.debito))}</td><td className={num}>{brl(toCents(r.credito))}</td><td className={cell}>{r.titulo_parcela||'—'}</td></tr>)}{!filtered.length&&<Empty n={6} text={a[kind].length===0?'Nenhum registro identificado nesta verificação para a obra e centro selecionados.':'Nenhum registro corresponde à busca.'}/>}</Table>
+      <p className="mt-3 text-sm text-slate-600">{filtered.length} registros exibidos · {rows.length} movimentações importadas no escopo</p>
     </Panel>
+    </div>
   </>;
 }
 function Suppliers({entries}:{entries:Lancamento[]}) {
@@ -144,7 +158,7 @@ function Performance({report,userScope,obraId,center}:{report:Report;userScope:s
   return <>
     <Kpis><Kpi label="Desvios financeiros" value={brl(report.overrunCents+report.unbudgetedCents)} caption={critical.length+' naturezas prioritárias'}/><Kpi label="Ações em aberto" value={String(actions.filter(a=>a.status!=='Concluída').length)} caption={overdue+' em atraso'} tone={overdue?'bad':'neutral'}/><Kpi label="Economia estimada" value={formatCurrency(actions.reduce((s,a)=>s+a.estimate,0))} caption="Estimativa informada, não garantida"/><Kpi label="Economia declarada" value={formatCurrency(actions.reduce((s,a)=>s+a.realized,0))} caption="Informada manualmente, não contabilizada"/></Kpis>
     <Note>Plano de ação salvo neste navegador, separado por usuário, obra e centro de custo. Não é compartilhado com a equipe nem modifica o resultado financeiro. Exporte o CSV para acompanhamento.</Note>
-    <Panel title="Prioridades de investigação" sub="Concentre o esforço nos pontos de maior impacto financeiro."><Table headers={['Natureza','Valor a investigar','Ação sugerida','Plano']}>{critical.map(r=><tr key={r.category}><td className={cell+' font-semibold'}>{r.category}</td><td className={num+' !text-rose-700'}>{brl(r.exposureCents)}</td><td className={cell}>{suggestedInvestigation(r.category,r.risk)}</td><td className={cell}><button className={buttonClass} onClick={()=>setDraft({...blank,nature:r.category,action:suggestedInvestigation(r.category,r.risk)})}><Plus className="h-3 w-3"/> Planejar</button></td></tr>)}{!critical.length&&<Empty n={4} text="Nenhum excesso ou gasto sem verba identificado."/>}</Table></Panel>
+    <Panel title="Prioridades de investigação" sub="Compare a verba vigente com o gasto líquido e priorize o impacto financeiro."><Table tableClassName="priority-table" headers={['Natureza','Previsto vigente','Gasto líquido','Valor a investigar','Ação sugerida','Plano']}>{critical.map(r=><tr key={r.category}><td className={cell+' font-semibold'}>{r.category}</td><td className={num}>{brl(r.budgetCents)}</td><td className={num}>{brl(r.spentCents)}</td><td className={num+' !text-rose-700'}>{brl(r.exposureCents)}</td><td className={cell}>{suggestedInvestigation(r.category,r.risk)}</td><td className={cell}><button className={buttonClass} onClick={()=>setDraft({...blank,nature:r.category,action:suggestedInvestigation(r.category,r.risk)})}><Plus className="h-3 w-3"/> Planejar</button></td></tr>)}{!critical.length&&<Empty n={6} text="Nenhum excesso ou gasto sem verba identificado."/>}</Table></Panel>
     <Panel title="Plano de ação" sub="Defina o responsável, o prazo e a hipótese de economia." tool={<button className={buttonClass} onClick={csv}><Download className="h-4 w-4"/> Exportar CSV</button>}>
       <form onSubmit={e=>{e.preventDefault();if(!draft.action.trim()||!draft.owner.trim()||!draft.due)return;if(save([...actions,{...draft,id:crypto.randomUUID()}]))setDraft(blank);}} className="mb-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -161,3 +175,4 @@ function Performance({report,userScope,obraId,center}:{report:Report;userScope:s
     </Panel>
   </>;
 }
+

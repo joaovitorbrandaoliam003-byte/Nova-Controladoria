@@ -534,3 +534,61 @@ main {
     main .surface-card-interactive { transition:box-shadow 180ms ease,border-color 180ms ease,transform 180ms ease; }
   }
 }
+
+
+/* Readable management tables and explicit audit navigation; scoped to the new modules. */
+@media screen {
+  main .cost-intelligence .text-xs,
+  main .strategic-module .text-xs { font-size: .875rem; line-height: 1.5; }
+  main .cost-intelligence .text-sm,
+  main .strategic-module .text-sm { font-size: .9375rem; line-height: 1.55; }
+  main .cost-intelligence input,
+  main .cost-intelligence select,
+  main .strategic-module input,
+  main .strategic-module select { min-height: 42px; }
+  main .cost-intelligence table,
+  main .strategic-module table { font-size: .9375rem; line-height: 1.55; }
+  main .cost-intelligence table th,
+  main .strategic-module table th {
+    font-size: .8125rem;
+    text-transform: none;
+    letter-spacing: .01em;
+    padding: 14px 16px;
+    line-height: 1.45;
+    background-color: #eef3f9;
+    white-space: nowrap;
+  }
+  main .cost-intelligence table td,
+  main .strategic-module table td { padding: 15px 16px; line-height: 1.55; vertical-align: middle; }
+  main .cost-intelligence .cost-map-scroll { max-height: min(68vh, 44rem); scrollbar-gutter: stable; }
+  main .cost-intelligence .cost-map-table { min-width: 930px; }
+  main .cost-intelligence .cost-map-table th:first-child { width: 30%; min-width: 205px; }
+  main .cost-intelligence .cost-map-table th:nth-child(2),
+  main .cost-intelligence .cost-map-table th:nth-child(3),
+  main .cost-intelligence .cost-map-table th:nth-child(4) { min-width: 135px; }
+  main .cost-intelligence .cost-map-table th:nth-child(5) { min-width: 156px; }
+  main .cost-intelligence .cost-map-table td:first-child button { line-height: 1.5; font-size: .9375rem; }
+  main .cost-intelligence .cost-risk-tag { font-size: .8125rem; line-height: 1.4; }
+  main .cost-intelligence .cost-investigate-button { min-width: 40px; min-height: 40px; display:inline-flex; align-items:center; justify-content:center; }
+  main .cost-intelligence .cost-map-table tbody tr:has(.cost-investigate-button:focus-visible) { background:#eaf2ff; }
+  main .strategic-module .priority-table { min-width: 1070px; }
+  main .strategic-module .priority-table th:first-child { min-width: 175px; }
+  main .strategic-module .priority-table th:nth-child(2),
+  main .strategic-module .priority-table th:nth-child(3),
+  main .strategic-module .priority-table th:nth-child(4),
+  main .strategic-module .priority-table td:nth-child(2),
+  main .strategic-module .priority-table td:nth-child(3),
+  main .strategic-module .priority-table td:nth-child(4) { text-align: right; min-width: 145px; white-space: nowrap; }
+  main .strategic-module .priority-table td:nth-child(5) { min-width: 285px; max-width: 36rem; }
+  main .strategic-module .audit-card { border: 1px solid #d7e1ef; }
+  main .strategic-module .audit-card:hover { border-color: #93b5f9; background: #f8fbff; }
+  main .strategic-module .audit-card-active,
+  main .strategic-module .audit-card-active:hover { border-color: #2563eb; background: #eff6ff; box-shadow: inset 0 0 0 1px #2563eb; }
+  main .strategic-module .audit-results:focus-visible { outline: 2px solid #2563eb; outline-offset: 5px; border-radius: 12px; }
+  @media (max-width: 767px) {
+    main .cost-intelligence table td,
+    main .strategic-module table td { padding: 13px 12px; }
+    main .cost-intelligence table th,
+    main .strategic-module table th { padding: 12px; }
+  }
+}

@@ -47,7 +47,7 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
   const top = [...report.rows].filter(row => row.spentCents > 0).sort((a,b) => b.spentCents - a.spentCents).slice(0, 5);
   const consumption = report.totalBudgetCents > 0 ? report.totalSpentCents / report.totalBudgetCents * 100 : null;
 
-  return <section className="space-y-5" aria-label="Inteligência de Custos">
+  return <section className="cost-intelligence space-y-5" aria-label="Inteligência de Custos">
     <div className="surface-card p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -66,10 +66,10 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
       <p className="mt-3 text-xs text-slate-500">Escopo selecionado: pagamentos conciliados e provisões gerenciais disponíveis, deduzidos os estornos. O valor a investigar não representa economia já realizada ou garantida.</p>
     </div>
 
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5">
       <div className="surface-card min-w-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-base font-bold text-slate-900">Mapa de gargalos</h3><p className="text-xs text-slate-500">Orçamento vigente e gasto líquido por natureza.</p></div>
+          <div><h3 className="text-xl font-bold text-slate-900">Mapa de gargalos</h3><p className="text-xs text-slate-500">Orçamento vigente e gasto líquido por natureza.</p></div>
           <label className="text-xs font-medium text-slate-600">Ordenar por
             <select className="ml-2 rounded-lg border border-slate-300 bg-white py-1.5 px-2 text-xs text-slate-800" value={sort} onChange={event => setSort(event.target.value as typeof sort)}>
               <option value="priority">Prioridade</option><option value="spend">Maior gasto</option><option value="budget">Maior verba</option>
@@ -85,17 +85,17 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
           <Search className="h-4 w-4 text-slate-400 shrink-0"/>
           <input aria-label="Pesquisar natureza" className="w-full min-w-0 py-2 text-sm outline-none" placeholder="Pesquisar natureza" value={query} onChange={event => {setQuery(event.target.value); setSelected(undefined);}}/>
         </label>
-        <div className="mt-3 max-h-[32rem] overflow-auto rounded-xl border border-slate-200">
-          <table className="w-full min-w-[650px] text-left text-xs">
-            <thead className="sticky top-0 bg-slate-50 font-semibold text-slate-600"><tr><th className="p-3">Natureza</th><th className="p-3 text-right">Vigente</th><th className="p-3 text-right">Gasto</th><th className="p-3 text-right">Saldo</th><th className="p-3">Situação</th><th className="p-3"><span className="sr-only">Detalhes</span></th></tr></thead>
+        <div className="cost-map-scroll mt-4 overflow-auto rounded-xl border border-slate-200" role="region" aria-label="Tabela do mapa de gargalos" tabIndex={0}>
+          <table className="cost-map-table w-full text-left">
+            <thead className="sticky top-0 bg-slate-50 font-semibold text-slate-600"><tr><th className="p-3">Natureza</th><th className="p-3 text-right">Previsto vigente</th><th className="p-3 text-right">Gasto líquido</th><th className="p-3 text-right">Saldo</th><th className="p-3">Situação</th><th className="p-3"><span className="sr-only">Detalhes</span></th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {visible.map(row => <tr className={detail?.category === row.category ? 'bg-blue-50/50' : 'hover:bg-slate-50'} key={row.category}>
                 <td className="p-3 font-medium text-slate-900"><button type="button" className="text-left hover:text-blue-700 hover:underline" onClick={() => selectNature(row.category)}>{row.category}</button></td>
                 <td className="p-3 text-right whitespace-nowrap tabular-nums">{money(row.budgetCents)}</td>
                 <td className="p-3 text-right whitespace-nowrap font-semibold tabular-nums">{money(row.spentCents)}</td>
                 <td className={'p-3 text-right whitespace-nowrap tabular-nums ' + (row.budgetCents - row.spentCents < 0 ? 'font-semibold text-rose-700' : 'text-emerald-700')}>{money(row.budgetCents-row.spentCents)}</td>
-                <td className="p-3"><span className={'inline-block whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-semibold ' + colors[row.risk]}>{labels[row.risk]}</span><span className="mt-0.5 block text-[11px] text-slate-500">{percent(row.consumption)}</span></td>
-                <td className="p-3"><button type="button" onClick={() => selectNature(row.category)} aria-label={'Investigar ' + row.category} className="rounded-md border border-slate-200 bg-white p-1.5 text-blue-700 hover:border-blue-300"><ChevronRight className="h-4 w-4"/></button></td>
+                <td className="p-3"><span className={'inline-block whitespace-nowrap cost-risk-tag rounded-full px-3 py-1.5 font-semibold ' + colors[row.risk]}>{labels[row.risk]}</span><span className="mt-1 block text-sm text-slate-600">{percent(row.consumption)}</span></td>
+                <td className="p-3"><button type="button" onClick={() => selectNature(row.category)} aria-label={'Investigar ' + row.category} className="cost-investigate-button rounded-lg border border-blue-200 bg-blue-50 p-2 text-blue-700 hover:bg-blue-100 hover:border-blue-300"><ChevronRight className="h-5 w-5"/></button></td>
               </tr>)}
               {visible.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-sm text-slate-500">Nenhum item correspondente aos filtros.</td></tr>}
             </tbody>
@@ -103,18 +103,7 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
         </div>
         <p className="mt-2 text-xs text-slate-500">{visible.length} de {report.rows.length} naturezas • Clique em uma natureza para investigar.</p>
       </div>
-      <div className="surface-card min-w-0 p-4 sm:p-5">
-        <div className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-blue-700"/><h3 className="text-base font-bold text-slate-900">Concentração de despesas</h3></div>
-        <p className="mt-1 text-xs text-slate-500">Maiores naturezas por valor líquido, sem pressupor desperdício.</p>
-        <div className="mt-5 space-y-5">
-          {top.map(row => <button key={row.category} type="button" className="block w-full rounded-lg text-left hover:bg-slate-50" onClick={() => {setFilter('all');setQuery('');selectNature(row.category);}}>
-            <div className="flex items-center justify-between gap-2 text-sm"><span className="font-medium text-slate-800">{row.category}</span><span className="font-semibold tabular-nums whitespace-nowrap">{money(row.spentCents)}</span></div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full ' + (row.risk === 'overrun' ? 'bg-rose-500' : 'bg-blue-600')} style={{ width: Math.min(100, row.spentCents / top[0].spentCents * 100) + '%' }}/></div>
-            <div className="mt-1 text-xs text-slate-500">{report.totalSpentCents > 0 ? percent(row.spentCents / report.totalSpentCents * 100) + ' dos gastos líquidos' : '—'}</div>
-          </button>)}
-          {!top.length && <p className="text-sm text-slate-500">Sem despesas líquidas positivas para exibir.</p>}
-        </div>
-      </div>
+
     </div>
     <div ref={investigationRef} className="surface-card scroll-mt-20 p-4 sm:p-6">
       <h3 className="text-lg font-bold text-slate-900">Investigação da natureza</h3>
@@ -127,6 +116,18 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
       {!detail&&<p className="mt-3 text-sm text-slate-500">Escolha qualquer natureza acima ou clique em uma linha do mapa de gargalos para abrir seus fornecedores, evolução e lançamentos.</p>}
     </div>
     {detail && <Investigation key={center+':'+detail.category} row={detail} onViewCategory={onViewCategory} scoped={center!==ALL_CENTERS}/>}
+    <div className="surface-card min-w-0 p-4 sm:p-5">
+        <div className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-blue-700"/><h3 className="text-lg font-bold text-slate-900">Concentração de despesas</h3></div>
+        <p className="mt-1 text-xs text-slate-500">Maiores naturezas por valor líquido, sem pressupor desperdício.</p>
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {top.map(row => <button key={row.category} type="button" className="block w-full min-w-0 rounded-lg border border-slate-200 p-3 text-left hover:border-blue-300 hover:bg-slate-50" onClick={() => {setFilter('all');setQuery('');selectNature(row.category);}}>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-medium text-slate-800">{row.category}</span><span className="font-semibold tabular-nums whitespace-nowrap">{money(row.spentCents)}</span></div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full ' + (row.risk === 'overrun' ? 'bg-rose-500' : 'bg-blue-600')} style={{ width: Math.min(100, row.spentCents / top[0].spentCents * 100) + '%' }}/></div>
+            <div className="mt-1 text-xs text-slate-500">{report.totalSpentCents > 0 ? percent(row.spentCents / report.totalSpentCents * 100) + ' dos gastos líquidos' : '—'}</div>
+          </button>)}
+          {!top.length && <p className="text-sm text-slate-500">Sem despesas líquidas positivas para exibir.</p>}
+        </div>
+      </div>
   </section>;
 }
 
@@ -184,8 +185,8 @@ function Investigation({ row, onViewCategory, scoped }: { row: CostDiagnostic; o
     </div>
     <div className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-bold text-slate-900">Lançamentos por impacto financeiro</h4>{row.entries.length > 10 && <button type="button" onClick={() => setShowAll(prev => !prev)} className="text-xs font-semibold text-blue-700 underline">{showAll ? 'Mostrar 10 maiores' : 'Exibir todos (' + row.entries.length + ')'}</button>}</div>
-      <div className="mt-3 overflow-auto max-h-[32rem] rounded-xl border border-slate-200">
-        <table className="w-full min-w-[650px] text-left text-xs">
+      <div className="mt-3 overflow-auto max-h-[42rem] rounded-xl border border-slate-200">
+        <table className="w-full min-w-[850px] text-left">
           <thead className="sticky top-0 bg-slate-50 text-slate-600"><tr><th className="p-3">Data</th><th className="p-3">Contraparte / documento</th><th className="p-3">Descrição</th><th className="p-3 text-right">Valor</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{(showAll ? row.entries : row.entries.slice(0,10)).map(entry => <tr key={entry.id} className="hover:bg-slate-50">
             <td className="p-3 whitespace-nowrap text-slate-600">{entry.date ? formatDateBR(entry.date) : '—'}</td><td className="p-3 font-medium text-slate-800">{entry.counterpart}<span className="block text-xs font-normal text-slate-500">{entry.document}</span></td>
@@ -199,4 +200,5 @@ function Investigation({ row, onViewCategory, scoped }: { row: CostDiagnostic; o
     </div>
   </div>;
 }
+
 
