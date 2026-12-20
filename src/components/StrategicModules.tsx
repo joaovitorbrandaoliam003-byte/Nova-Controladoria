@@ -2,7 +2,8 @@ import React, {useMemo,useState,useRef} from 'react';
 import { AlertCircle, ArrowUpRight, BarChart3, ClipboardCheck, FileText, ListChecks, Search, ShieldCheck, Wallet, Users, Download, Plus, X } from 'lucide-react';
 import type {Lancamento,Obra} from '../types/construction';
 import type {CashRow} from '../utils/cashProjection';
-import {formatCurrency,formatDateBR} from '../utils/finance';
+import {formatCurrency,formatDateBR,formatCompactCurrency} from '../utils/finance';
+import {Bar,CartesianGrid,ComposedChart,Line,ReferenceLine,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
 import {budgetForCenter} from '../utils/strategicScope';
 import {ALL_CENTERS,strategicLabels,scopeEntries,scopeImported,scopedReport,treasuryMetrics,auditMetrics,supplierMetrics,toCents,norm,type StrategicModule} from '../utils/strategicMetrics';
 import {CostCenterFilter} from './CostCenterFilter';
@@ -81,21 +82,46 @@ function Control({report,all,p}:{report:Report;all:boolean;p:Props}) {
 function Treasury({cash,manual,all}:{cash:Lancamento[];manual:Lancamento[];all:boolean}) {
   const [ref,setRef]=useState(today);
   const t=useMemo(()=>treasuryMetrics(cash,manual,ref),[cash,manual,ref]);
-  const max=Math.max(1,...t.flows.flatMap(m=>[Math.abs(m.inflow),Math.abs(m.outflow)]));
+  const monthly=useMemo(()=>t.flows.map(m=>({...m,label:m.month==='Sem data'?m.month:m.month.slice(5)+'/'+m.month.slice(0,4),net:m.inflow-m.outflow})),[t.flows]);
   return <>
     <Kpis><Kpi label="Entradas registradas" value={brl(t.inflow)} caption="Recebimentos identificados"/><Kpi label="Saídas registradas" value={brl(t.outflow)} caption="Inclui repasses de tributos"/><Kpi label="Fluxo líquido" value={brl(t.inflow-t.outflow)} caption="Entradas menos saídas; não é saldo bancário" tone={t.inflow-t.outflow<0?'bad':'good'}/><Kpi label="Impostos retidos" value={brl(t.tax)} caption="Repasses, não custo gerencial"/></Kpis>
-    <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-      <Panel title="Fluxo mensal realizado" sub="Conciliação registrada · valores líquidos por data de baixa">
-        <div className="mb-4 flex gap-4 text-xs text-slate-600"><span><i className="mr-1 inline-block h-2 w-2 rounded bg-emerald-600"/>Entradas</span><span><i className="mr-1 inline-block h-2 w-2 rounded bg-blue-600"/>Saídas</span></div>
-        <div className="max-h-[28rem] space-y-3 overflow-auto">{t.flows.map(m=><div key={m.month}><div className="flex justify-between gap-2 text-xs font-semibold text-slate-700"><span>{m.month==='Sem data'?m.month:m.month.slice(5)+'/'+m.month.slice(0,4)}</span><span className={m.inflow-m.outflow<0?'text-rose-700':'text-emerald-700'}>{brl(m.inflow-m.outflow)}</span></div>{[['bg-emerald-600',m.inflow],['bg-blue-600',m.outflow]].map(([color,v])=><div key={String(color)} className="mt-1 grid grid-cols-[1fr_auto] items-center gap-2"><div className="h-2 rounded bg-slate-100"><div className={'h-2 rounded '+color} style={{width:Math.abs(Number(v))/max*100+'%'}}/></div><span className="text-xs tabular-nums">{brl(Number(v))}</span></div>)}</div>)}{!t.flows.length&&<p className="text-sm text-slate-500">Sem pagamentos ou recebimentos no escopo.</p>}</div>
-      </Panel>
+    <Panel title="Fluxo mensal realizado" sub="Compare recebimentos, pagamentos e saldo líquido de cada mês pela data de baixa registrada.">
+      <div className="mb-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
+        <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm bg-emerald-600"/>Entradas</span>
+        <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm bg-rose-600"/>Saídas</span>
+        <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-blue-800"/>Saldo líquido do mês</span>
+      </div>
+      {monthly.length?<div className="w-full overflow-x-auto" role="region" aria-label="Gráfico mensal de entradas, saídas e saldo" tabIndex={0}>
+        <div style={{minWidth:Math.max(600,monthly.length*68)}} className="h-[340px]">
+          <ResponsiveContainer width="100%" height="100%" debounce={120}>
+            <ComposedChart data={monthly} margin={{top:15,right:20,left:12,bottom:10}} barGap={4} barCategoryGap="24%" accessibilityLayer>
+              <CartesianGrid stroke="#e2e8f0" vertical={false} strokeDasharray="3 3"/>
+              <XAxis dataKey="label" tick={{fontSize:12,fill:'#475569'}} axisLine={{stroke:'#cbd5e1'}} tickLine={false} interval={0} height={38}/>
+              <YAxis tickFormatter={(value:number)=>formatCompactCurrency(value/100)} tick={{fontSize:12,fill:'#475569'}} tickLine={false} axisLine={false} width={104}/>
+              <Tooltip formatter={(value:any,name:any)=>[brl(Number(value)),String(name)]} labelFormatter={label=>'Mês '+String(label)} cursor={{fill:'#f1f5f9',opacity:.65}} contentStyle={{borderRadius:10,border:'1px solid #dce4ee',fontSize:13,boxShadow:'0 8px 30px rgba(15,23,42,.10)'}}/>
+              <ReferenceLine y={0} stroke="#64748b" strokeWidth={1.4}/>
+              <Bar name="Entradas" dataKey="inflow" fill="#059669" radius={[4,4,0,0]} maxBarSize={40} isAnimationActive={false}/>
+              <Bar name="Saídas" dataKey="outflow" fill="#e11d48" radius={[4,4,0,0]} maxBarSize={40} isAnimationActive={false}/>
+              <Line name="Saldo líquido" dataKey="net" stroke="#1e40af" strokeWidth={2.5} dot={{r:3,strokeWidth:1,fill:'#fff'}} activeDot={{r:5}} type="linear" isAnimationActive={false}/>
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      </div>:<p className="py-8 text-center text-sm text-slate-500">Sem movimentações financeiras no escopo selecionado.</p>}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900">Demonstrativo mensal</h3><p className="text-xs text-slate-600">Saldo = entradas − saídas · não representa saldo bancário.</p></div>
+      <div className="mt-3">
+        <Table tableClassName="treasury-monthly-table" headers={['Mês','Entradas','Saídas','Saldo líquido do mês']}>
+          {monthly.map(m=><tr key={m.month}><td className={cell+' font-semibold'}>{m.label}</td><td className={num}>{brl(m.inflow)}</td><td className={num}>{brl(m.outflow)}</td><td className={num+' '+(m.net<0?'!text-rose-700':'!text-emerald-700')}>{brl(m.net)}</td></tr>)}
+          {!!monthly.length&&<tr className="treasury-total"><td className={cell+' font-bold'}>Total do período</td><td className={num}>{brl(t.inflow)}</td><td className={num}>{brl(t.outflow)}</td><td className={num+' '+(t.inflow-t.outflow<0?'!text-rose-700':'!text-emerald-700')}>{brl(t.inflow-t.outflow)}</td></tr>}
+          {!monthly.length&&<Empty n={4}/>}
+        </Table>
+      </div>
+    </Panel>
       <Panel title="Compromissos em aberto" sub="Apenas lançamentos cadastrados como pendentes. Não inclui registros de orçamento.">
         <div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">A pagar</p><p className="mt-1 font-bold text-rose-700">{brl(t.payable)}</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">A receber</p><p className="mt-1 font-bold text-emerald-700">{brl(t.receivable)}</p></div></div>
         <label className="mt-4 block text-xs font-semibold text-slate-700">Data de referência<input type="date" className={inputClass+' mt-1'} value={ref} onChange={e=>setRef(e.target.value||today())}/></label>
-        <div className="mt-3 divide-y divide-slate-200">{t.intervals.map(m=><div key={m.label} className="grid grid-cols-1 gap-1 py-2 text-xs sm:grid-cols-[1fr_auto_auto]"><span className="font-medium text-slate-700">{m.label}</span><span className="text-rose-700 tabular-nums">{brl(m.out)}</span><span className="text-emerald-700 tabular-nums">{brl(m.in)}</span></div>)}</div>
+        <div className="mt-4"><Table tableClassName="treasury-monthly-table" headers={['Faixa de datas','A pagar','A receber']}>{t.intervals.map(m=><tr key={m.label}><td className={cell+' font-medium'}>{m.label}</td><td className={num+' !text-rose-700'}>{brl(m.out)}</td><td className={num+' !text-emerald-700'}>{brl(m.in)}</td></tr>)}</Table></div>
         <p className="mt-3 text-xs text-slate-500">Agenda por data registrada do lançamento, não por vencimento confirmado.</p>
       </Panel>
-    </div>
     <Panel title="Detalhamento dos compromissos" sub="Revise os documentos e as datas antes de programar pagamentos."><Table headers={['Data registrada','Contraparte','Descrição','Tipo','Valor em aberto']}>{t.pending.sort((a,b)=>a.date.localeCompare(b.date)).map(e=><tr key={e.id}><td className={cell}>{date(e.date)}</td><td className={cell}>{e.supplierOrClient||'—'}</td><td className={cell}>{e.description}</td><td className={cell}>{e.type==='receita'?'A receber':'A pagar'}</td><td className={num}>{brl(e.open)}</td></tr>)}{!t.pending.length&&<Empty n={5} text="Nenhum compromisso pendente cadastrado neste escopo."/>}</Table></Panel>
     <Note>Esta visão usa movimentações e registros disponíveis; não consulta extratos bancários nem confirma o saldo da conta.{!all?' Receitas não vinculadas ao centro não são rateadas.':''}</Note>
   </>;
@@ -175,4 +201,5 @@ function Performance({report,userScope,obraId,center}:{report:Report;userScope:s
     </Panel>
   </>;
 }
+
 

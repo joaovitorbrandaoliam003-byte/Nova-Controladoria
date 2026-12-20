@@ -73,8 +73,8 @@ export function ExpenseReportsView({
   const [cashRows,setCashRows]=useState<CashRow[]>([]);
   const [cashError,setCashError]=useState('');
   const [cashBasis,setCashBasis]=useState(true);
-  useEffect(()=>{let active=true;setCashRows([]);setCashError('');if(!baseObras.length)return;
-  (async()=>{const db=await planningClient();const result:CashRow[]=[];for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('*').in('obra_id',baseObras.map(o=>o.id)).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active)setCashRows(result);})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};},[baseObras]);
+  useEffect(()=>{let active=true;const ids=new Set(baseObras.map(o=>o.id));setCashRows(previous=>previous.every(row=>ids.has(row.obra_id))?previous:previous.filter(row=>ids.has(row.obra_id)));if(!baseObras.length){setCashError('');return;}
+  (async()=>{const db=await planningClient();const result:CashRow[]=[];for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('*').in('obra_id',baseObras.map(o=>o.id)).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active){setCashRows(previous=>JSON.stringify(previous)===JSON.stringify(result)?previous:result);setCashError('');}})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};},[baseObras]);
   const cashMode=cashBasis&&cashRows.length>0;
   const obras=useMemo(()=>cashMode?baseObras.map(o=>obraFromCash(o,cashRows.filter(r=>r.obra_id===o.id))):baseObras,[baseObras,cashRows,cashMode]);
   const [obraId, setObraId] = useState<string>(initialObraId || 'todas');
@@ -1550,3 +1550,4 @@ export function ExpenseReportsView({
     </div>
   );
 }
+

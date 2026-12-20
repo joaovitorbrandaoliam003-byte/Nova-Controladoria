@@ -107,7 +107,7 @@ export default function App() {
           const value = row.vigente ?? (row.aprovacao === 'aprovado' ? row.revisado : null);
           if (value != null && Number.isFinite(Number(value)) && Number(value)>=0) (next[row.obra_id] ||= {})[row.natureza] = Number(value);
         }
-        if (live) { setApproved(next); setBudgetWarning(''); }
+        if (live) { setApproved(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next); setBudgetWarning(''); }
       } catch { if (live) setBudgetWarning('Não foi possível consultar as revisões aprovadas. Confira a conexão e as permissões do orçamento.'); }
     };
     void refresh();
@@ -235,14 +235,12 @@ export default function App() {
         inFlight = false;
       }
     };
-    const timer = window.setInterval(() => void refresh(), 30000);
+    const timer = window.setInterval(() => void refresh(), 60000);
     const sync = () => { void refresh(); };
-    window.addEventListener('focus', sync);
     document.addEventListener('visibilitychange', sync);
     return () => {
       active = false;
       window.clearInterval(timer);
-      window.removeEventListener('focus', sync);
       document.removeEventListener('visibilitychange', sync);
     };
   }, [userId, setObras]);
@@ -1275,4 +1273,5 @@ export default function App() {
     </div>
   );
 }
+
 

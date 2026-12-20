@@ -592,3 +592,12 @@ main {
     main .strategic-module table th { padding: 12px; }
   }
 }
+
+
+/* Treasury detail — keep the exact monthly values aligned with the chart. */
+@media screen {
+  main .strategic-module .treasury-monthly-table { min-width: 620px; }
+  main .strategic-module .treasury-monthly-table th:not(:first-child),
+  main .strategic-module .treasury-monthly-table td:not(:first-child) { text-align: right; white-space: nowrap; }
+  main .strategic-module .treasury-monthly-table tr.treasury-total { background-color: #eaf1fa; border-top: 2px solid #c8d7ec; }
+}

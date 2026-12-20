@@ -129,8 +129,7 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
    };
    const timer=window.setInterval(sync,60000);
    const immediate=window.setTimeout(sync,0);
-   window.addEventListener('focus',sync);
-   return ()=>{live=false;window.clearInterval(timer);window.clearTimeout(immediate);window.removeEventListener('focus',sync);};
+   return ()=>{live=false;window.clearInterval(timer);window.clearTimeout(immediate);};
  },[obraId,loaded,busy,preview,editing,syncVersion]);
  useEffect(()=>{
    if(!loaded||preview||search.trim().length<5)return;
@@ -182,7 +181,6 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
  useEffect(()=>{
    if(!mostrarFpg)return;
    let live=true;
-   setFpgRows([]);
    (async()=>{
      const db=await planningClient();
      const res=await db.from('obra_provisoes_conciliadas').select('caixa_ferias_id,caixa_decimo_id,pago_ferias,pago_decimo,quitacao_confirmada_em,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,inss,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,linha_inss').eq('obra_id',obraId).order('competencia').order('funcionario');
@@ -199,7 +197,7 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
            credito:0,debito:0,titulo_parcela:'',codigo_plano:'',vencimento:null,saldo_origem:null,pagina_pdf:null});
        }
      }
-     if(live)setFpgRows([...result.values()]);
+     if(live){const fresh=[...result.values()];setFpgRows(previous=>JSON.stringify(previous)===JSON.stringify(fresh)?previous:fresh);}
    })().catch(e=>{if(live)setError('Falha ao carregar competências FPG. '+String(e.message||e))});
    return ()=>{live=false};
  },[mostrarFpg,obraId,revisaoFpg]);
@@ -267,7 +265,8 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
      return (nameOrder==='az'?1:-1)*collator.compare(left,right);
    });
  }
- const perPage=pageSize==='all'?Math.max(1,active.length):Number(pageSize);const tableRows=orderedRows.slice(page*perPage,(page+1)*perPage);useEffect(()=>setPage(0),[preview,modo,search,valueFilter,from,to,kind,plan,descricaoFiltro,budgetFilter,rows,natureFilter,pageSize,obra.lancamentos]);
+ const perPage=pageSize==='all'?Math.max(1,active.length):Number(pageSize);const tableRows=orderedRows.slice(page*perPage,(page+1)*perPage);useEffect(()=>setPage(0),[preview,modo,search,valueFilter,from,to,kind,plan,descricaoFiltro,budgetFilter,natureFilter,pageSize]);
+ useEffect(()=>setPage(previous=>Math.min(previous,Math.max(0,Math.ceil(active.length/perPage)-1))),[active.length,perPage]);
  const editor = useRef<HTMLDialogElement>(null);
  const editingRow = rows.find(row => (row as FinancialRow & {id?: string}).id === editing?.id);
  const editingOpen = Boolean(editing && editingRow);
@@ -539,9 +538,8 @@ function useAtualizacaoFpg(ativo:boolean){
  useEffect(()=>{
    if(!ativo)return;
    const atualizar=()=>setVersao(v=>v+1);
-   window.addEventListener('focus',atualizar);
    window.addEventListener('online',atualizar);
-   return ()=>{window.removeEventListener('focus',atualizar);window.removeEventListener('online',atualizar)};
+   return ()=>{window.removeEventListener('online',atualizar)};
  },[ativo]);
  return versao;
 }
@@ -575,15 +573,14 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  useEffect(()=>{
    let active=true;
    setErro('');
-   setData(null);
    (async()=>{
      const db=await planningClient();
      const r=await db.from('obra_provisoes_conciliadas').select('caixa_ferias_id,caixa_decimo_id,pago_ferias,pago_decimo,quitacao_confirmada_em,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,funcionario,natureza,ferias,decimo,item_ferias,item_decimo,item_inss,linha_ferias,linha_decimo,inss,linha_inss,total_inss_competencia,base_decimo').eq('obra_id','obra-17b2805f').order('competencia').order('funcionario');
      if(r.error)throw r.error;
-     if(active)setData(((r.data??[]) as EncargoFPG[]).filter(row=>registroFpg(row,plano)));
+     if(active){const fresh=((r.data??[]) as EncargoFPG[]).filter(row=>registroFpg(row,plano));setData(previous=>JSON.stringify(previous)===JSON.stringify(fresh)?previous:fresh);}
    })().catch(e=>{if(active)setErro(e.message||String(e))});
    return ()=>{active=false};
- },[revisao,mes,plano]);
+ },[revisao,plano]);
  if(erro)return <p role="alert">{erro}</p>;
  if(!data)return <p>Carregando encargos…</p>;
  if(!data.length)return <p>Nenhum registro disponível para este acesso.</p>;
@@ -672,3 +669,4 @@ function EncargosFPG({plano,budgetItems}:{plano:'ferias'|'decimo'|'inss';budgetI
  <tfoot className="sticky bottom-0 bg-blue-50 font-bold"><tr><td colSpan={5} className="p-3">Total • {linhas.length} registros</td><td className="p-3 text-right">{formatCurrency(0)}</td><td className="p-3 text-right">{formatCurrency(total)}</td><td colSpan={5}/></tr></tfoot>
  </table></div>}</section>;
 }
+

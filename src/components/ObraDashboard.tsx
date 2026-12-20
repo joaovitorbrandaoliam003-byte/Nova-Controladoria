@@ -1,6 +1,6 @@
 import { computeBudgetOverruns, formatOverrunPercent, unbudgetedReportRows, type BudgetOverrunSummary } from '../utils/budgetOverruns';
 import {obraFromCash, measurementReceivedAmount, measurementReceivedTotal, type CashRow} from '../utils/cashProjection';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Frown,
   Smile,
   Loader2,
+  RefreshCw,
   Minus,
   Plus,
   Search,
@@ -50,6 +51,7 @@ import {
 } from '../utils/finance';
 import { BudgetControl } from './BudgetControl';
 import { CostIntelligence } from './CostIntelligence';
+import { financialViewReady, preserveUnchanged, backgroundRefreshDue } from '../utils/financialRefresh';
 import { StrategicModules } from './StrategicModules';
 import type { StrategicModule } from '../utils/strategicMetrics';
 import { FinalProjection } from './FinalProjection';
@@ -107,17 +109,51 @@ export function ObraDashboard({
   onOpenSettings,
 }: ObraDashboardProps) {
   const [importedLoading,setImportedLoading]=useState(true);
+  const [confirmedImportedObraId,setConfirmedImportedObraId]=useState<string|null>(null);
+  const [lastImportedAt,setLastImportedAt]=useState('');
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
-  useEffect(()=>{let active=true;setImportedLoading(true);setImportedRows(prev=>prev[0]?.obra_id===obra.id?prev:[]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));}).finally(()=>{if(active)setImportedLoading(false);});return()=>{active=false;};},[obra.id,importedVersion]);
-  useEffect(() => {
-    const sync = () => { if (document.visibilityState === 'visible') setImportedVersion(v => v + 1); };
-    window.addEventListener('focus', sync);
-    document.addEventListener('visibilitychange', sync);
-    const timer = window.setInterval(sync, 30000);
-    return () => { window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); window.clearInterval(timer); };
-  }, []);
+  const importInFlight=useRef(false);
+  const lastImportStarted=useRef(0);
+  const refreshImported=useCallback(()=>{
+    if(!importInFlight.current) setImportedVersion(v=>v+1);
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    importInFlight.current=true;
+    lastImportStarted.current=Date.now();
+    setImportedLoading(true);
+    (async()=>{
+      const db=await planningClient();
+      const all:CashRow[]=[];
+      for(let start=0;active;start+=500){
+        const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);
+        if(r.error)throw r.error;
+        all.push(...r.data);
+        if(r.data.length<500)break;
+      }
+      if(!active)return;
+      if(!all.length&&obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');
+      setImportedRows(previous=>preserveUnchanged(previous,all));
+      setConfirmedImportedObraId(obra.id);
+      setImportedError('');
+      setLastImportedAt(new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}));
+    })().catch(e=>{if(active)setImportedError(e.message||String(e));}).finally(()=>{
+      if(active){importInFlight.current=false;setImportedLoading(false);}
+    });
+    return()=>{active=false;importInFlight.current=false;};
+  },[obra.id,importedVersion]);
+  // Refresh in the background, never on native select/window focus, and do not unmount
+  // any view that already has a confirmed snapshot for this obra.
+  useEffect(()=>{
+    const sync=()=>{
+      if(backgroundRefreshDue(document.visibilityState==='visible',importInFlight.current,lastImportStarted.current,Date.now(),60000)) refreshImported();
+    };
+    const timer=window.setInterval(sync,60000);
+    document.addEventListener('visibilitychange',sync);
+    return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',sync);};
+  },[refreshImported]);
   const [dreMode,setDreMode]=useState('manager');
   const [financialNature,setFinancialNature]=useState<string>();
   const [measurementFilter, setMeasurementFilter] = useState<'all' | 'paid' | 'open'>('all');
@@ -153,6 +189,7 @@ export function ObraDashboard({
       if (!result.data) throw new Error('O recebimento foi alterado ou a edição não está disponível. Atualize a página e confira o valor.');
       setImportedRows(rows => rows.map(row => row.id === editingReceipt.id ? result.data as CashRow : row));
       setEditingReceipt(null);
+      setImportedVersion(v=>v+1);
     } catch (error) {
       setReceiptError((error as {message?: string})?.message || 'Não foi possível salvar o recebimento.');
     } finally {
@@ -290,12 +327,16 @@ export function ObraDashboard({
 
   const isAngloGold = obra.id === 'obra-17b2805f';
   // Reporting projection only. No artificial payment or manual ledger entry.
-  const [fpg,setFpg]=useState<{obraId:string;entries:Lancamento[];failed?:boolean}>();
+  const [fpg,setFpg]=useState<{obraId:string;cutoff:string;entries:Lancamento[];failed?:boolean}>();
+  const [fpgLoading,setFpgLoading]=useState(false);
+  const [fpgRefreshError,setFpgRefreshError]=useState('');
+  const fpgCutoff=dateRange.to??'';
   const editingLedger=obraTab==='ledger';
   useEffect(()=>{
     let active=true;
-    if(!isAngloGold || editingLedger) return;
-    setFpg(prev => prev?.obraId === obra.id ? prev : undefined);
+    if(!isAngloGold || editingLedger){setFpgLoading(false);return;}
+    setFpgLoading(true);
+    setFpg(prev => prev?.obraId === obra.id && prev.cutoff===fpgCutoff ? prev : undefined);
     (async()=>{
       const db=await planningClient();
       const {data,error}=await db.from('obra_provisoes_conciliadas')
@@ -319,12 +360,17 @@ export function ObraDashboard({
         }
       });
       
-      if(active)setFpg({obraId:obra.id,entries});
-    })().catch(()=>{if(active)setFpg({obraId:obra.id,entries:[],failed:true})});
+      if(active){setFpg(prev=>preserveUnchanged(prev,{obraId:obra.id,cutoff:fpgCutoff,entries}));setFpgRefreshError('');}
+    })().catch(()=>{
+      if(active){
+        setFpgRefreshError('Não foi possível atualizar as provisões.');
+        setFpg(prev=>prev?.obraId===obra.id&&prev.cutoff===fpgCutoff&&!prev.failed?prev:{obraId:obra.id,cutoff:fpgCutoff,entries:[],failed:true});
+      }
+    }).finally(()=>{if(active)setFpgLoading(false);});
     return ()=>{active=false};
-  },[obra.id,isAngloGold,importedVersion,editingLedger,dateRange.to]);
+  },[obra.id,isAngloGold,importedVersion,editingLedger,dateRange.to,fpgCutoff]);
   // A fully settled payroll has no remaining provisions but still yields a valid report.
-  const resultsReady = isAngloGold && fpg?.obraId === obra.id && !fpg.failed && settledEntries !== null;
+  const resultsReady = isAngloGold && fpg?.obraId === obra.id && fpg.cutoff===fpgCutoff && !fpg.failed && settledEntries !== null;
   const provisions = resultsReady ? fpg.entries : [];
   const provisionItems=new Map<string,number>();
   const managerialBudget=paidByCategory && new Map(paidByCategory);
@@ -361,10 +407,10 @@ export function ObraDashboard({
         }
         if (data.length < 500) break;
       }
-      if (active) setPayroll({ obraId: obra.id, totals });
+      if (active) setPayroll(previous=>preserveUnchanged(previous,{obraId:obra.id,totals}));
     }
     loadPayroll().catch(() => {
-      if (active) setPayroll({ obraId: obra.id, error: 'Não foi possível consultar a folha líquida.' });
+      if (active) setPayroll(previous=>previous?.obraId===obra.id&&previous.totals?previous:{ obraId: obra.id, error: 'Não foi possível consultar a folha líquida.' });
     });
     return () => { active = false; };
   }, [isAngloGold, obra.id, importedVersion]);
@@ -651,12 +697,24 @@ export function ObraDashboard({
   const isProfit = hasImportedCash ? displayedResult > 0.005 : summary.statusResultado === 'lucro';
   const isLoss = hasImportedCash ? displayedResult < -0.005 : summary.statusResultado === 'prejuizo';
 
-  const renderCostIntelligence = () => (importedLoading || awaitingResults || importedError ? <div className="surface-card p-5 text-sm text-amber-800" role="status"><p>{fpg?.failed || importedError ? 'Não foi possível confirmar os dados financeiros. Recarregue antes de analisar os custos.' : 'Conciliando pagamentos e provisões para a análise de eficiência…'}</p>{(fpg?.failed || importedError) && <button type="button" className="mt-2 font-semibold underline" onClick={() => setImportedVersion(v => v + 1)}>Recarregar dados</button>}</div> : <CostIntelligence key={obra.id} obra={obra} entries={[...(settledEntries ?? obraFromCash(obra, []).lancamentos), ...provisions]} onViewCategory={nature => {if (costIntelligenceOnly && onOpenCostMovement) onOpenCostMovement(nature); else {setFinancialNature(nature);setObraTab('ledger');}}} />);
-  if (strategicModule) {
-    if (importedLoading || awaitingResults || importedError) return <div className="surface-card p-5 text-sm text-slate-700" role="status">{fpg?.failed || importedError ? <><p>Não foi possível confirmar os dados da obra. Recarregue antes da análise.</p><button type="button" className="mt-2 font-semibold text-blue-700 underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></> : <p>Conciliando a base financeira da obra…</p>}</div>;
-    return <StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={obra} entries={[...(settledEntries??obraFromCash(obra,[]).lancamentos),...provisions]} cashEntries={obraFromCash(obra,importedRows,true).lancamentos} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/>;
+  const strategicEntries=useMemo(()=>[...(settledEntries??obraFromCash(obra,[]).lancamentos),...(resultsReady?fpg?.entries??[]:[])],[obra,settledEntries,resultsReady,fpg]);
+  const strategicCashEntries=useMemo(()=>obraFromCash(obra,importedRows,true).lancamentos,[obra,importedRows]);
+  const strategicReady=financialViewReady(confirmedImportedObraId,obra.id,!awaitingResults);
+  const refreshing=importedLoading||(isAngloGold&&!editingLedger&&fpgLoading);
+  const refreshStatus=<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3">
+    <p className="text-sm text-slate-600" aria-live="polite">{refreshing?'Atualizando dados em segundo plano…':lastImportedAt?'Movimentações consultadas às '+lastImportedAt:'Atualização de dados da obra'}</p>
+    <button type="button" disabled={refreshing} onClick={refreshImported} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw className={'h-4 w-4 '+(refreshing?'animate-spin':'')}/> Atualizar dados</button>
+  </div>;
+  const refreshWarning=(importedError||fpgRefreshError)&&strategicReady?<p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">Não foi possível concluir a última atualização. Os últimos dados confirmados continuam disponíveis; confira a atualização antes de usar os totais em decisões.</p>:null;
+  const initialAnalysisStatus=<div className="surface-card p-5 text-sm text-slate-700" role="status">
+    {fpg?.failed||importedError?<><p>Não foi possível confirmar os dados da obra. Tente atualizar antes da análise.</p><button type="button" disabled={refreshing} className="mt-2 font-semibold text-blue-700 underline disabled:opacity-50" onClick={refreshImported}>Tentar novamente</button></>:<p>Conciliando a base financeira da obra…</p>}
+  </div>;
+  const renderCostIntelligence=()=>strategicReady?<div className="space-y-4">{refreshStatus}{refreshWarning}<CostIntelligence key={obra.id} obra={obra} entries={strategicEntries} onViewCategory={nature=>{if(costIntelligenceOnly&&onOpenCostMovement)onOpenCostMovement(nature);else{setFinancialNature(nature);setObraTab('ledger');}}}/></div>:initialAnalysisStatus;
+  if(strategicModule){
+    if(!strategicReady)return initialAnalysisStatus;
+    return <div className="space-y-4">{refreshStatus}{refreshWarning}<StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={obra} entries={strategicEntries} cashEntries={strategicCashEntries} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/></div>;
   }
-  if (costIntelligenceOnly) return renderCostIntelligence();
+  if(costIntelligenceOnly)return renderCostIntelligence();
 
   return (
     <div className="space-y-8">
@@ -834,6 +892,7 @@ export function ObraDashboard({
       {obraTab==='ledger' && <FinancialMovements onRemoveManual={onRemoveManual} key={obra.id} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
       {awaitingResults && ['summary','dre'].includes(obraTab) && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed||importedError?'Resultado indisponível. Confira a carga das 13 competências e dos pagamentos.':'Carregando pagamentos e provisões das 13 competências…'} <button className="underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></p>}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
+      {fpgRefreshError&&resultsReady&&<p role="status" className="text-amber-700">Não foi possível atualizar as provisões. Exibindo a última conciliação confirmada.</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} rows={importedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&importedRows.length>0&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='cost-intelligence' && renderCostIntelligence()}
@@ -2102,4 +2161,5 @@ function CostCenterRow({
     </tr>
   );
 }
+
 
