@@ -1,5 +1,5 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {Search, Target, ShoppingCart} from 'lucide-react';
+import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {Search, Target, ShoppingCart, X} from 'lucide-react';
 import type {CentroCusto,Lancamento} from '../types/construction';
 import type {CashRow} from '../utils/cashProjection';
 import {buildPurchaseIntelligence,normalizePurchase,type PurchaseMovement} from '../utils/purchaseIntelligence';
@@ -38,6 +38,7 @@ export function PurchaseIntelligence({entries,imported,centers,onViewCategory}:{
  const units=report.units.filter(g=>matches([g.category,g.item,...g.suppliers.map(s=>s.name)].join(' '),g.category));
  const recurring=report.recurring.filter(g=>matches([g.category,g.item,g.supplier].join(' '),g.category));
  const selectedGroup=groups.find(g=>g.id===selected);
+ const supplierEvidence=selectedGroup?.suppliers.find(s=>s.name===selectedSupplier);
  const selectedUnit=units.find(g=>g.id===selected);
  const selectedRecurring=recurring.find(g=>g.id===selected);
  const competitive=groups.filter(g=>g.low&&g.high).length;
@@ -103,9 +104,10 @@ export function PurchaseIntelligence({entries,imported,centers,onViewCategory}:{
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 className="text-base font-bold text-slate-900">{selectedGroup.plan}</h5><p className="mt-1 text-sm text-slate-600">{selectedGroup.category} · {selectedGroup.suppliers.length} contrapartes · {money(selectedGroup.cents)} líquido</p></div><button className={button} onClick={()=>onViewCategory(selectedGroup.category)} type="button">Ver movimentações da natureza</button></div>
     <div className="mt-4 rounded-lg border border-slate-200 bg-white p-3 text-sm leading-relaxed text-slate-700"><Target className="mr-1 inline h-4 w-4 text-blue-700"/><strong>Próxima ação:</strong> {selectedGroup.suppliers.length===1?'Solicitar cotação alternativa para avaliar dependência de fornecedor.':selectedGroup.low&&selectedGroup.high?'Solicitar as NFs/medições de '+selectedGroup.high.name+' e '+selectedGroup.low.name+'; comparar especificação, quantidade, prazo, frete e condições antes de negociar.':'Reunir mais compras comparáveis e solicitar cotações com a mesma especificação.'}</div>
     <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white"><table className="w-full min-w-[760px]"><thead className="bg-slate-50"><tr><th className={header}>Contraparte</th><th className={rightHeader}>Gasto líquido</th><th className={rightHeader}>Mov. positivas</th><th className={rightHeader}>Menor valor</th><th className={rightHeader}>Mediana</th><th className={rightHeader}>Maior valor</th><th className={header}>Evidências</th></tr></thead><tbody className="divide-y divide-slate-100">
-      {selectedGroup.suppliers.map(s=><tr key={s.name} className={selectedSupplier===s.name?'bg-blue-50':''}><td className={cell+' font-medium text-slate-900'}>{s.name}</td><td className={number}>{money(s.cents)}</td><td className={number}>{s.count}</td><td className={number}>{s.count?money(s.minCents):'—'}</td><td className={number+' font-semibold'}>{s.count?money(s.medianCents):'—'}</td><td className={number}>{s.count?money(s.maxCents):'—'}</td><td className={cell}><button type="button" className={button} onClick={()=>{setSelectedSupplier(s.name);setAllEvidence(false);}}>Ver registros</button></td></tr>)}
+      {selectedGroup.suppliers.map(s=><tr key={s.name} className={selectedSupplier===s.name?'bg-blue-50':''}><td className={cell+' font-medium text-slate-900'}>{s.name}</td><td className={number}>{money(s.cents)}</td><td className={number}>{s.count}</td><td className={number}>{s.count?money(s.minCents):'—'}</td><td className={number+' font-semibold'}>{s.count?money(s.medianCents):'—'}</td><td className={number}>{s.count?money(s.maxCents):'—'}</td><td className={cell}><button type="button" className={button+' whitespace-nowrap'} aria-haspopup="dialog" aria-label={'Ver registros de '+s.name} onClick={()=>setSelectedSupplier(s.name)}>Ver registros</button></td></tr>)}
     </tbody></table></div>
-    <Evidence movements={(selectedGroup.suppliers.find(s=>s.name===selectedSupplier)?.movements??selectedGroup.suppliers.flatMap(s=>s.movements))} title={selectedSupplier||'Lançamentos do grupo'} all={allEvidence} onToggle={()=>setAllEvidence(v=>!v)}/>
+    <Evidence movements={selectedGroup.suppliers.flatMap(s=>s.movements)} title="Lançamentos do grupo" all={allEvidence} onToggle={()=>setAllEvidence(v=>!v)}/>
+    {supplierEvidence&&<SupplierRecordsDialog key={supplierEvidence.name} supplier={supplierEvidence.name} group={selectedGroup.plan} nature={selectedGroup.category} movements={supplierEvidence.movements} onDismiss={()=>setSelectedSupplier('')}/>}
    </div>}
    <p className="text-xs leading-relaxed text-slate-500">A comparação de valores exclui folha, impostos, repasses internos identificados, apropriações sem confirmação e contrapartes não informadas. Internos identificados: {money(report.excludedInternalCents)}. Referências gerenciais: {money(report.excludedReferenceCents)}. Sem contraparte: {money(report.missingSupplierCents)}. Nenhuma exclusão altera o custo da obra.</p>
   </>}
@@ -130,6 +132,47 @@ export function PurchaseIntelligence({entries,imported,centers,onViewCategory}:{
  </section>;
 }
 
+function SupplierRecordsDialog({supplier,group,nature,movements,onDismiss}:{
+ supplier:string;group:string;nature:string;movements:PurchaseMovement[];onDismiss:()=>void;
+}){
+ const dialogRef=useRef<HTMLDialogElement>(null);
+ const headingId=useId();
+ // Show all registers on opening, including adjustments; a long list scrolls in the dialog.
+ const [all,setAll]=useState(true);
+ useEffect(()=>{
+   const dialog=dialogRef.current;
+   if(dialog&&!dialog.open)dialog.showModal();
+ },[]);
+ const net=movements.reduce((sum,m)=>sum+m.cents,0);
+ const positive=movements.filter(m=>m.cents>0);
+ const adjustments=movements.filter(m=>m.cents<0);
+ return <dialog ref={dialogRef} aria-labelledby={headingId} onClose={onDismiss}
+   onClick={event=>{if(event.target===event.currentTarget)dialogRef.current?.close();}}
+   className="m-auto w-[calc(100%-2rem)] max-w-6xl max-h-[92vh] overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/55">
+   <div className="flex flex-col">
+     <header className="sticky top-0 z-20 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
+       <div className="min-w-0">
+         <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Registros da contraparte</p>
+         <h3 id={headingId} className="mt-1 break-words text-lg font-bold sm:text-xl">{supplier}</h3>
+         <p className="mt-1 text-sm text-slate-600">{nature} · {group}</p>
+       </div>
+       <button type="button" aria-label="Fechar registros" title="Fechar" className="shrink-0 rounded-lg border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-100" onClick={()=>dialogRef.current?.close()} autoFocus><X className="h-5 w-5"/></button>
+     </header>
+     <div className="p-5 sm:p-6">
+       <div className="grid gap-3 sm:grid-cols-3">
+         <Summary label="Gasto líquido" value={money(net)} note="Soma dos registros exibidos"/>
+         <Summary label="Lançamentos positivos" value={String(positive.length)} note={money(positive.reduce((sum,m)=>sum+m.cents,0))}/>
+         <Summary label="Estornos e ajustes" value={String(adjustments.length)} note={money(adjustments.reduce((sum,m)=>sum+m.cents,0))}/>
+       </div>
+       {movements.length?<Evidence title="Movimentações da contraparte" movements={movements} all={all} onToggle={()=>setAll(v=>!v)}/>:<p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Nenhum registro encontrado no escopo atual.</p>}
+     </div>
+     <footer className="flex justify-end border-t border-slate-200 px-5 py-3 sm:px-6">
+       <button className={button} type="button" onClick={()=>dialogRef.current?.close()}>Fechar</button>
+     </footer>
+   </div>
+ </dialog>;
+}
+
 function Summary({label,value,note}:{label:string;value:string;note:string}){
  return <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm font-medium text-slate-600">{label}</p><p className="mt-2 break-words text-2xl font-bold tabular-nums text-slate-900">{value}</p><p className="mt-1.5 text-xs leading-relaxed text-slate-500">{note}</p></div>;
 }
@@ -137,3 +180,4 @@ function Evidence({movements,title,all,onToggle}:{movements:PurchaseMovement[];t
  const sorted=[...movements].sort((a,b)=>Math.abs(b.cents)-Math.abs(a.cents)||b.date.localeCompare(a.date));
  return <div className="mt-4"><div className="flex flex-wrap items-center justify-between gap-2"><h6 className="font-semibold text-slate-800">{title} · {movements.length} registros</h6>{movements.length>12&&<button className={button} type="button" onClick={onToggle}>{all?'Mostrar 12 maiores':'Mostrar todos'}</button>}</div><div className="mt-2 max-h-[32rem] overflow-auto rounded-lg border border-slate-200 bg-white"><table className="w-full min-w-[740px] text-left"><thead className="sticky top-0 bg-slate-50"><tr><th className={header}>Data</th><th className={header}>Contraparte / documento</th><th className={header}>Descrição</th><th className={rightHeader}>Quantidade / preço</th><th className={rightHeader}>Valor registrado</th></tr></thead><tbody className="divide-y divide-slate-100">{(all?sorted:sorted.slice(0,12)).map(m=><tr key={m.id}><td className={cell+' whitespace-nowrap'}>{formatDateBR(m.date)}</td><td className={cell}><b>{m.supplier}</b><div className="text-xs text-slate-500">{m.document}</div></td><td className={cell}>{m.description}</td><td className={number}>{m.quantity&&m.unitCents?<>{qty(m.quantity)} {m.unit}<div className="text-xs">{unitMoney(m.unitCents)}</div></>:'—'}</td><td className={number+' font-semibold '+(m.cents<0?'text-emerald-700':'text-slate-900')}>{money(m.cents)}</td></tr>)}</tbody></table></div></div>;
 }
+
