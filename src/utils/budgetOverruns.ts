@@ -46,7 +46,7 @@ export function formatOverrunPercent(value: number): string {
   return value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 }
 
-/** PDF-only supplement for a nature that has expenses but no corresponding budget line.
+/** Display supplement for a nature that has expenses but no corresponding budget line.
  * Does not create budget entries or alter any financial movement.
  */
 export function unbudgetedReportRows(
@@ -81,3 +81,4 @@ export function unbudgetedReportRows(
   return Array.from(result.values()).filter(row => row.spentCents !== 0)
     .sort((a,b) => a.nature.localeCompare(b.nature,'pt-BR'));
 }
+

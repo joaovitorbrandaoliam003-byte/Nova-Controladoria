@@ -551,6 +551,20 @@ export function ObraDashboard({
     return { filteredEntries, gastoPorPrevisto };
   }, [matchingEntries, ccMap]);
 
+  // Reuse the existing report-only grouping; no synthetic budget or payment is saved.
+  const unbudgetedRows = useMemo(() => isAngloGold ? unbudgetedReportRows(
+    matchingEntries, obra.lancamentos, ccMap, undefined, entrySearch,
+  ) : [], [isAngloGold, matchingEntries, obra.lancamentos, ccMap, entrySearch]);
+  const visibleBudgetRowCount = filteredEntries.length + unbudgetedRows.length;
+  const unbudgetedSpentCents = unbudgetedRows.reduce((sum, row) => sum + row.spentCents, 0);
+  const budgetFilterCategories = useMemo(() => {
+    const known = new Set<string>(COST_CATEGORY_GROUPS.flatMap(group => [...group.items]));
+    return Array.from(new Set([
+      ...customCategories,
+      ...Array.from(paidByCategory.keys()).filter(nature => !known.has(nature)),
+    ])).sort((a,b) => a.localeCompare(b,'pt-BR'));
+  }, [customCategories, paidByCategory]);
+
   const filteredEntriesTotals = useMemo(() => {
     let realizado = 0;
     let previsto = 0;
@@ -566,13 +580,13 @@ export function ObraDashboard({
 
 
 
-  const budgetOverruns = useMemo(() => computeBudgetOverruns(filteredEntries.map(entry => ({
+  const budgetOverruns = useMemo(() => computeBudgetOverruns([...filteredEntries.map(entry => ({
     id: entry.id,
     description: entry.description,
     nature: entry.costCategory || (entry.costCenterId ? ccMap.get(entry.costCenterId)?.category : '') || '',
     plannedCents: Math.round(entry.amount * 100),
     spentCents: gastoPorPrevisto.get(entry.id) ?? 0,
-  }))), [filteredEntries, gastoPorPrevisto, ccMap]);
+  })), ...unbudgetedRows]), [filteredEntries, gastoPorPrevisto, ccMap, unbudgetedRows]);
 
   const budgetOverrunById = useMemo(() => new Map(budgetOverruns.rows.map(row => [row.id, row])), [budgetOverruns]);
 
@@ -615,19 +629,12 @@ export function ObraDashboard({
     try {
       const options = { obra, dateFrom, dateTo, customCategories, expectedImportedCount: importedRows.length };
       if (format === 'pdf') {
-        // Preserve the official budget of PR 2024 273. Show existing paid costs
-        // without a linked budget line separately in the PDF, never create a forecast.
-        const unbudgetedRows = isAngloGold ? unbudgetedReportRows(
-          matchingEntries, obra.lancamentos, ccMap, undefined, entrySearch,
-        ) : [];
-        const reportOverruns = computeBudgetOverruns([...budgetOverruns.rows, ...unbudgetedRows]);
-        const unbudgetedSpent = unbudgetedRows.reduce((sum, row) => sum + row.spentCents, 0);
-        const reportRowCount = filteredEntries.length + unbudgetedRows.length;
+        // The PDF uses the same visible rows, subtotals and excesses as the dashboard.
         setPdfPreview(await createObraReportPdf({
         ...options,
         visibleMonthly: settledEntries && !awaitingResults ? billingSeries : undefined,
         visibleBudget: {
-          overruns: reportOverruns,
+          overruns: budgetOverruns,
           layout: 'dashboard',
           rows: [...filteredEntries.map(entry => {
             const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
@@ -657,17 +664,17 @@ export function ObraDashboard({
               '—', 'Valor Gasto',
               cc ? [cc.code, cc.name, row.nature].filter(Boolean).join('\n') : 'Sem centro de custo\n' + row.nature,
               row.description + '\n' + row.count + ' lançamento(s) · Sem item previsto',
-              '—', formatCurrency(0), formatCurrency(row.spentCents / 100),
+              '—', '—', formatCurrency(row.spentCents / 100),
               row.spentCents > 0 ? formatCurrency(row.spentCents / 100) : '—', '—',
               getBudgetEntryStatus(0, row.spentCents).label,
             ];
           })],
           subtotal: [
-            'Subtotal (' + reportRowCount + (reportRowCount === 1 ? ' registro)' : ' registros)'),
+            'Subtotal (' + visibleBudgetRowCount + (visibleBudgetRowCount === 1 ? ' registro)' : ' registros)'),
             '', '', '', '',
             formatCurrency(filteredEntriesTotals.previsto),
-            formatCurrency((Math.round(filteredEntriesTotals.realizado * 100) + unbudgetedSpent) / 100),
-            formatCurrency(reportOverruns.excessCents / 100),
+            formatCurrency((Math.round(filteredEntriesTotals.realizado * 100) + unbudgetedSpentCents) / 100),
+            formatCurrency(budgetOverruns.excessCents / 100),
             '—', '',
           ],
         },
@@ -1330,7 +1337,7 @@ export function ObraDashboard({
         </summary>
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-600">O período filtra os pagamentos. Os itens previstos da obra continuam disponíveis para edição.</p>
+            <p className="text-xs text-slate-600">O período filtra os pagamentos. Gastos sem item previsto aparecem separadamente, sem criar verba. Os itens previstos continuam disponíveis para edição.</p>
             <button type="button" onClick={() => onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_previsto')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800">
               <Plus className="h-4 w-4" /> Novo item previsto
             </button>
@@ -1364,9 +1371,9 @@ export function ObraDashboard({
                   ))}
                 </optgroup>
               ))}
-              {customCategories.length > 0 && (
+              {budgetFilterCategories.length > 0 && (
                 <optgroup label="Naturezas Personalizadas">
-                  {customCategories.map((cat) => (
+                  {budgetFilterCategories.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
@@ -1416,7 +1423,7 @@ export function ObraDashboard({
         </div>
 
         <div className="tab-panel-enter">
-        {filteredEntries.length === 0 ? (
+        {visibleBudgetRowCount === 0 ? (
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-medium text-slate-900">
               Nenhum lançamento encontrado
@@ -1643,19 +1650,42 @@ export function ObraDashboard({
                       </tr>
                     );
                   })}
+                  {unbudgetedRows.map(row => {
+                    const cc = row.centerId ? ccMap.get(row.centerId) : null;
+                    const overrun = budgetOverrunById.get(row.id);
+                    return <tr key={row.id} className="align-top hover:bg-blue-50/35">
+                      <td className="py-3 pl-3 pr-2 text-slate-400">—</td>
+                      <td className="py-3 px-3 font-medium text-slate-800">Valor Gasto</td>
+                      <td className="py-3 px-3 text-slate-700 break-words">
+                        {cc ? <><span className="block font-semibold text-slate-600">{cc.code}</span>{cc.name}</> : 'Sem centro de custo'}
+                        <p className="mt-1 text-[11px] text-slate-500">{row.nature}</p>
+                      </td>
+                      <td className="py-3 px-3 break-words">
+                        <p className="font-semibold text-slate-900">{row.description}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'} · Sem item previsto</p>
+                      </td>
+                      <td className="py-3 px-3 text-right text-slate-400">—</td>
+                      <td className="py-3 px-3 text-right text-slate-400">—</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap text-slate-950">{formatCurrency(row.spentCents / 100)}</td>
+                      <td className="py-3 px-3 text-right font-semibold tabular-nums whitespace-nowrap text-rose-700">{overrun ? formatCurrency(overrun.excessCents / 100) : '—'}</td>
+                      <td className="py-3 px-3 text-right text-slate-400" title="Sem orçamento para calcular percentual">—</td>
+                      <td className="py-3 px-2 text-center"><span className="inline-block rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">Sem orçamento</span></td>
+                      <td className="py-3 px-2 text-center"><button type="button" onClick={() => {setFinancialNature(row.nature);setObraTab('ledger');window.scrollTo(0,0);}} className="text-xs font-medium text-blue-700 underline">Ver gastos</button></td>
+                    </tr>;
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-900">
                     <td className="py-3 pl-4 pr-2" colSpan={4}>
-                      Subtotal ({filteredEntries.length}{' '}
-                      {filteredEntries.length === 1 ? 'registro' : 'registros'})
+                      Subtotal ({visibleBudgetRowCount}{' '}
+                      {visibleBudgetRowCount === 1 ? 'registro' : 'registros'})
                     </td>
                     <td className="py-3 px-3" />
                     <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
                       {formatCurrency(filteredEntriesTotals.previsto)}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                      {formatCurrency(filteredEntriesTotals.realizado)}
+                      {formatCurrency((Math.round(filteredEntriesTotals.realizado * 100) + unbudgetedSpentCents) / 100)}
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-rose-700">{formatCurrency(budgetOverruns.excessCents / 100)}</td>
                     <td className="py-3 px-3 text-right text-slate-400" title="Consulte a tabela de desvios para o percentual dos itens acima do previsto.">—</td>
@@ -1740,6 +1770,18 @@ export function ObraDashboard({
                   </div>
                 );
               })}
+              {unbudgetedRows.map(row => <div key={row.id} className="px-4 py-3.5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0"><p className="text-xs font-semibold text-slate-900 break-words">{row.description}</p>
+                    <p className="text-[11px] text-slate-500">{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'} · Valor Gasto</p>
+                  </div>
+                  <span className="font-mono text-xs font-bold tabular-nums whitespace-nowrap text-slate-950">{formatCurrency(row.spentCents / 100)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">Sem orçamento</span>
+                  <button type="button" onClick={() => {setFinancialNature(row.nature);setObraTab('ledger');window.scrollTo(0,0);}} className="text-xs font-medium text-blue-700 underline">Ver gastos</button>
+                </div>
+              </div>)}
             </div>
           </>
         )}
@@ -2161,5 +2203,6 @@ function CostCenterRow({
     </tr>
   );
 }
+
 
 
