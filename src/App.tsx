@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart2,
   Target,
+  Wallet,
+  ClipboardCheck,
+  Users,
+  ListChecks,
+  Calculator,
   Building2,
   Download,
   FileSpreadsheet,
@@ -45,6 +50,7 @@ import {
   type CreateObraPayload,
 } from './services/api';
 import { PortfolioDashboard } from './components/PortfolioDashboard';
+import { strategicLabels, type StrategicModule } from './utils/strategicMetrics';
 import { ObraDashboard } from './components/ObraDashboard';
 import { FinancialMovements } from './components/FinancialMovements';
 import { GlobalLedgerView } from './components/GlobalLedgerView';
@@ -72,6 +78,7 @@ type ActiveRoute =
   | { view: 'ledger' }
   | { view: 'movements'; obraId?: string; nature?: string }
   | { view: 'cost-intelligence'; obraId?: string }
+  | { view: 'strategic'; module: StrategicModule; obraId?: string }
   | { view: 'settings' }
   | { view: 'obra'; obraId: string };
 
@@ -271,7 +278,7 @@ export default function App() {
   }, [route]);
 
   const activeObra = useMemo(() => {
-    if (route.view === 'cost-intelligence') return obras.find(o => o.id === route.obraId) ?? obras[0] ?? null;
+    if (route.view === 'cost-intelligence' || route.view === 'strategic') return obras.find(o => o.id === route.obraId) ?? obras[0] ?? null;
     if (route.view !== 'obra') return null;
     return obras.find((o) => o.id === route.obraId) ?? null;
   }, [obras, route]);
@@ -594,6 +601,8 @@ export default function App() {
             {!collapsed && <span>Movimentações Financeiras</span>}
           </button>
 
+          {!collapsed && <div className="mt-4 px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Gestão estratégica</div>}
+          {([{module:'controllership',icon:Calculator},{module:'treasury',icon:Wallet}] as const).map(({module,icon:Icon})=><button key={module} type="button" title={strategicLabels[module]} aria-current={route.view==='strategic'&&route.module===module?'page':undefined} onClick={()=>{setRoute({view:'strategic',module,obraId:activeObra?.id??obras[0]?.id});setMobileMenuOpen(false);}} className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 ${collapsed?'justify-center px-0':'gap-2.5 px-3'} ${route.view==='strategic'&&route.module===module?'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20':'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><Icon className="h-4 w-4 shrink-0"/>{!collapsed&&<span>{strategicLabels[module]}</span>}</button>)}
           <button
             type="button"
             title="Inteligência de Custos"
@@ -608,6 +617,7 @@ export default function App() {
             {!collapsed && <span>Inteligência de Custos</span>}
           </button>
 
+          {([{module:'audit',icon:ClipboardCheck},{module:'suppliers',icon:Users},{module:'performance',icon:ListChecks}] as const).map(({module,icon:Icon})=><button key={module} type="button" title={strategicLabels[module]} aria-current={route.view==='strategic'&&route.module===module?'page':undefined} onClick={()=>{setRoute({view:'strategic',module,obraId:activeObra?.id??obras[0]?.id});setMobileMenuOpen(false);}} className={`w-full flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors duration-150 ${collapsed?'justify-center px-0':'gap-2.5 px-3'} ${route.view==='strategic'&&route.module===module?'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-950/20':'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}><Icon className="h-4 w-4 shrink-0"/>{!collapsed&&<span>{strategicLabels[module]}</span>}</button>)}
           <button
             type="button"
             title="Configurações"
@@ -902,6 +912,7 @@ export default function App() {
 
               {route.view === 'movements' && <span className="font-semibold text-slate-900 truncate">Movimentações Financeiras</span>}
               {route.view === 'cost-intelligence' && <span className="font-semibold text-slate-900 truncate">Inteligência de Custos</span>}
+              {route.view === 'strategic' && <span className="font-semibold text-slate-900 truncate">{strategicLabels[route.module]}</span>}
               {route.view === 'settings' && (
                 <span className="font-semibold text-slate-900 truncate">
                   Configurações do Sistema (Categorias de Custo)
@@ -915,7 +926,7 @@ export default function App() {
             </nav>
           </div>
 
-          {!schemaSetupMessage && route.view !== 'cost-intelligence' && (
+          {!schemaSetupMessage && route.view !== 'cost-intelligence' && route.view !== 'strategic' && (
             <div className="flex items-center gap-3 shrink-0">
               {route.view === 'obra' && activeObra ? (
                 <button
@@ -1004,7 +1015,7 @@ export default function App() {
             </div>
           ) : (
             <div
-              key={route.view === 'obra' ? `obra-${route.obraId}` : route.view === 'cost-intelligence' ? `cost-intelligence-${activeObra?.id ?? 'empty'}` : route.view}
+              key={route.view === 'obra' ? `obra-${route.obraId}` : route.view === 'cost-intelligence' ? `cost-intelligence-${activeObra?.id ?? 'empty'}` : route.view === 'strategic' ? `strategic-${route.module}-${activeObra?.id ?? 'empty'}` : route.view}
               className="view-transition-enter"
             >
               {route.view === 'portfolio' ? (
@@ -1075,13 +1086,13 @@ export default function App() {
                   onRemoveCustomCategory={handleRemoveCustomCategory}
                   onBackToPortfolio={() => setRoute({ view: 'portfolio' })}
                 />
-              ) : route.view === 'cost-intelligence' && !activeObra ? (
+              ) : (route.view === 'cost-intelligence' || route.view === 'strategic') && !activeObra ? (
                 <div className="surface-card p-6 text-sm text-slate-600">Nenhuma obra cadastrada para análise.</div>
               ) : activeObra ? (
                 <div className="space-y-4">
-                  {route.view === 'cost-intelligence' && <div className="surface-card p-4 flex flex-wrap items-end justify-between gap-3">
-                    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Obra analisada
-                      <select className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm" value={activeObra.id} onChange={e=>setRoute({view:'cost-intelligence',obraId:e.target.value})}>
+                  {(route.view === 'cost-intelligence' || route.view === 'strategic') && <div className="surface-card p-4 flex flex-wrap items-end justify-between gap-3">
+                    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Filtrar por obra
+                      <select aria-label="Filtrar por obra" className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm" value={activeObra.id} onChange={e=>setRoute({...route,obraId:e.target.value})}>
                         {obras.map(o=><option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
                       </select>
                     </label>
@@ -1091,6 +1102,9 @@ export default function App() {
                   key={activeObra.id}
                   obra={activeObra}
                   costIntelligenceOnly={route.view === 'cost-intelligence'}
+                  strategicModule={route.view==='strategic'?route.module:undefined}
+                  userScope={userId??'local'}
+                  onOpenWork={()=>setRoute({view:'obra',obraId:activeObra.id})}
                   onOpenCostMovement={nature=>setRoute({view:'movements',obraId:activeObra.id,nature})}
                   customCategories={mergedCustomCategories}
                   onBack={() => setRoute({ view: 'portfolio' })}
@@ -1261,3 +1275,4 @@ export default function App() {
     </div>
   );
 }
+

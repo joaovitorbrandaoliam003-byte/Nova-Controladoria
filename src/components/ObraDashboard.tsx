@@ -50,6 +50,8 @@ import {
 } from '../utils/finance';
 import { BudgetControl } from './BudgetControl';
 import { CostIntelligence } from './CostIntelligence';
+import { StrategicModules } from './StrategicModules';
+import type { StrategicModule } from '../utils/strategicMetrics';
 import { FinalProjection } from './FinalProjection';
 import { ManagementView } from './ManagementView';
 import { FinancialMovements } from './FinancialMovements';
@@ -62,6 +64,9 @@ import { exportObraReportToExcel, createObraReportPdf } from '../utils/pdfReport
 interface ObraDashboardProps {
   obra: Obra;
   costIntelligenceOnly?: boolean;
+  strategicModule?: StrategicModule;
+  userScope?: string;
+  onOpenWork?:()=>void;
   onOpenCostMovement?: (nature: string) => void;
   customCategories?: string[];
   onBack: () => void;
@@ -84,6 +89,7 @@ interface ObraDashboardProps {
 export function ObraDashboard({
   obra,
   costIntelligenceOnly = false,
+  strategicModule, userScope, onOpenWork,
   onOpenCostMovement,
   customCategories: savedCustomCategories = [],
   onBack,
@@ -100,10 +106,11 @@ export function ObraDashboard({
   onViewReport,
   onOpenSettings,
 }: ObraDashboardProps) {
+  const [importedLoading,setImportedLoading]=useState(true);
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
-  useEffect(()=>{let active=true;setImportedRows(prev=>prev[0]?.obra_id===obra.id?prev:[]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));});return()=>{active=false;};},[obra.id,importedVersion]);
+  useEffect(()=>{let active=true;setImportedLoading(true);setImportedRows(prev=>prev[0]?.obra_id===obra.id?prev:[]);setImportedError('');(async()=>{const db=await planningClient();const all:CashRow[]=[];for(let start=0;;start+=500){const r=await db.from('obra_movimentacoes_financeiras').select('*').eq('obra_id',obra.id).order('data_baixa').order('id').range(start,start+499);if(r.error)throw r.error;all.push(...r.data);if(r.data.length<500)break;}if(active){if(!all.length && obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');setImportedRows(all);}})().catch(e=>{if(active)setImportedError(e.message||String(e));}).finally(()=>{if(active)setImportedLoading(false);});return()=>{active=false;};},[obra.id,importedVersion]);
   useEffect(() => {
     const sync = () => { if (document.visibilityState === 'visible') setImportedVersion(v => v + 1); };
     window.addEventListener('focus', sync);
@@ -644,7 +651,11 @@ export function ObraDashboard({
   const isProfit = hasImportedCash ? displayedResult > 0.005 : summary.statusResultado === 'lucro';
   const isLoss = hasImportedCash ? displayedResult < -0.005 : summary.statusResultado === 'prejuizo';
 
-  const renderCostIntelligence = () => (awaitingResults || importedError ? <div className="surface-card p-5 text-sm text-amber-800" role="status"><p>{fpg?.failed || importedError ? 'Não foi possível confirmar os dados financeiros. Recarregue antes de analisar os custos.' : 'Conciliando pagamentos e provisões para a análise de eficiência…'}</p>{(fpg?.failed || importedError) && <button type="button" className="mt-2 font-semibold underline" onClick={() => setImportedVersion(v => v + 1)}>Recarregar dados</button>}</div> : <CostIntelligence key={obra.id} obra={obra} entries={[...(settledEntries ?? obraFromCash(obra, []).lancamentos), ...provisions]} onViewCategory={nature => {if (costIntelligenceOnly && onOpenCostMovement) onOpenCostMovement(nature); else {setFinancialNature(nature);setObraTab('ledger');}}} />);
+  const renderCostIntelligence = () => (importedLoading || awaitingResults || importedError ? <div className="surface-card p-5 text-sm text-amber-800" role="status"><p>{fpg?.failed || importedError ? 'Não foi possível confirmar os dados financeiros. Recarregue antes de analisar os custos.' : 'Conciliando pagamentos e provisões para a análise de eficiência…'}</p>{(fpg?.failed || importedError) && <button type="button" className="mt-2 font-semibold underline" onClick={() => setImportedVersion(v => v + 1)}>Recarregar dados</button>}</div> : <CostIntelligence key={obra.id} obra={obra} entries={[...(settledEntries ?? obraFromCash(obra, []).lancamentos), ...provisions]} onViewCategory={nature => {if (costIntelligenceOnly && onOpenCostMovement) onOpenCostMovement(nature); else {setFinancialNature(nature);setObraTab('ledger');}}} />);
+  if (strategicModule) {
+    if (importedLoading || awaitingResults || importedError) return <div className="surface-card p-5 text-sm text-slate-700" role="status">{fpg?.failed || importedError ? <><p>Não foi possível confirmar os dados da obra. Recarregue antes da análise.</p><button type="button" className="mt-2 font-semibold text-blue-700 underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></> : <p>Conciliando a base financeira da obra…</p>}</div>;
+    return <StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={obra} entries={[...(settledEntries??obraFromCash(obra,[]).lancamentos),...provisions]} cashEntries={obraFromCash(obra,importedRows,true).lancamentos} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/>;
+  }
   if (costIntelligenceOnly) return renderCostIntelligence();
 
   return (
@@ -2091,3 +2102,4 @@ function CostCenterRow({
     </tr>
   );
 }
+

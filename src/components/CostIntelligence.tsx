@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, ChevronRight, Search, ShieldCheck, Target } from 'lucide-react';
 import type { Lancamento, Obra } from '../types/construction';
-import { computeCategoryBreakdown, formatCurrency, formatDateBR } from '../utils/finance';
+import { formatCurrency, formatDateBR } from '../utils/finance';
 import { diagnoseCosts, suggestedInvestigation, type CostDiagnostic, type CostRisk } from '../utils/costIntelligence';
+
+import { CostCenterFilter } from './CostCenterFilter';
+import { scopeEntries, ALL_CENTERS } from '../utils/strategicMetrics';
+import { budgetForCenter } from '../utils/strategicScope';
 
 type Filter = 'all' | CostRisk;
 type Props = {
@@ -28,14 +32,17 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'priority' | 'spend' | 'budget'>('priority');
   const [selected, setSelected] = useState<string>();
-  const report = useMemo(() => diagnoseCosts(computeCategoryBreakdown([obra]), entries, obra.costCenters), [obra, entries]);
+  const [center,setCenter] = useState(ALL_CENTERS);
+  const investigationRef = useRef<HTMLDivElement>(null);
+  const report = useMemo(() => diagnoseCosts(budgetForCenter(obra,center), scopeEntries(obra,entries,center), obra.costCenters), [obra, entries,center]);
+  const selectNature = (category:string) => {setSelected(category); investigationRef.current?.scrollIntoView({behavior:'smooth',block:'start'});};
   const visible = useMemo(() => {
     const rows = report.rows.filter(row => (filter === 'all' || row.risk === filter) && row.category.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
     if (sort === 'spend') rows.sort((a,b) => b.spentCents - a.spentCents);
     if (sort === 'budget') rows.sort((a,b) => b.budgetCents - a.budgetCents);
     return rows;
   }, [report, filter, query, sort]);
-  const detail = report.rows.find(row => row.category === selected) ?? visible[0];
+  const detail = report.rows.find(row => row.category === selected);
   const investigated = report.overrunCents + report.unbudgetedCents;
   const top = [...report.rows].filter(row => row.spentCents > 0).sort((a,b) => b.spentCents - a.spentCents).slice(0, 5);
   const consumption = report.totalBudgetCents > 0 ? report.totalSpentCents / report.totalBudgetCents * 100 : null;
@@ -49,13 +56,14 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"><ShieldCheck className="h-4 w-4"/> Somente análise</span>
       </div>
+      <div className="mt-5"><CostCenterFilter obra={obra} value={center} onChange={value=>{setCenter(value);setSelected(undefined);}}/></div>
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Gasto gerencial" amount={money(report.totalSpentCents)} caption={percent(consumption) + ' do orçamento por natureza'} tone="neutral"/>
         <Kpi label="Excesso de orçamento" amount={money(report.overrunCents)} caption={report.overrunCount + ' item(ns) acima da verba'} tone="danger"/>
         <Kpi label="Gasto sem orçamento" amount={money(report.unbudgetedCents)} caption={report.unbudgetedCount + ' natureza(s) sem verba'} tone="warning"/>
         <Kpi label="Valor a investigar" amount={money(investigated)} caption="Excessos + gastos sem verba" tone="neutral"/>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Base integral da obra: pagamentos conciliados e provisões gerenciais disponíveis, deduzidos os estornos. O valor a investigar não representa economia já realizada ou garantida.</p>
+      <p className="mt-3 text-xs text-slate-500">Escopo selecionado: pagamentos conciliados e provisões gerenciais disponíveis, deduzidos os estornos. O valor a investigar não representa economia já realizada ou garantida.</p>
     </div>
 
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
@@ -82,12 +90,12 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
             <thead className="sticky top-0 bg-slate-50 font-semibold text-slate-600"><tr><th className="p-3">Natureza</th><th className="p-3 text-right">Vigente</th><th className="p-3 text-right">Gasto</th><th className="p-3 text-right">Saldo</th><th className="p-3">Situação</th><th className="p-3"><span className="sr-only">Detalhes</span></th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {visible.map(row => <tr className={detail?.category === row.category ? 'bg-blue-50/50' : 'hover:bg-slate-50'} key={row.category}>
-                <td className="p-3 font-medium text-slate-900"><button type="button" className="text-left hover:text-blue-700 hover:underline" onClick={() => setSelected(row.category)}>{row.category}</button></td>
+                <td className="p-3 font-medium text-slate-900"><button type="button" className="text-left hover:text-blue-700 hover:underline" onClick={() => selectNature(row.category)}>{row.category}</button></td>
                 <td className="p-3 text-right whitespace-nowrap tabular-nums">{money(row.budgetCents)}</td>
                 <td className="p-3 text-right whitespace-nowrap font-semibold tabular-nums">{money(row.spentCents)}</td>
                 <td className={'p-3 text-right whitespace-nowrap tabular-nums ' + (row.budgetCents - row.spentCents < 0 ? 'font-semibold text-rose-700' : 'text-emerald-700')}>{money(row.budgetCents-row.spentCents)}</td>
                 <td className="p-3"><span className={'inline-block whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-semibold ' + colors[row.risk]}>{labels[row.risk]}</span><span className="mt-0.5 block text-[11px] text-slate-500">{percent(row.consumption)}</span></td>
-                <td className="p-3"><button type="button" onClick={() => setSelected(row.category)} aria-label={'Investigar ' + row.category} className="rounded-md border border-slate-200 bg-white p-1.5 text-blue-700 hover:border-blue-300"><ChevronRight className="h-4 w-4"/></button></td>
+                <td className="p-3"><button type="button" onClick={() => selectNature(row.category)} aria-label={'Investigar ' + row.category} className="rounded-md border border-slate-200 bg-white p-1.5 text-blue-700 hover:border-blue-300"><ChevronRight className="h-4 w-4"/></button></td>
               </tr>)}
               {visible.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-sm text-slate-500">Nenhum item correspondente aos filtros.</td></tr>}
             </tbody>
@@ -99,7 +107,7 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
         <div className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-blue-700"/><h3 className="text-base font-bold text-slate-900">Concentração de despesas</h3></div>
         <p className="mt-1 text-xs text-slate-500">Maiores naturezas por valor líquido, sem pressupor desperdício.</p>
         <div className="mt-5 space-y-5">
-          {top.map(row => <button key={row.category} type="button" className="block w-full rounded-lg text-left hover:bg-slate-50" onClick={() => {setFilter('all');setQuery('');setSelected(row.category);}}>
+          {top.map(row => <button key={row.category} type="button" className="block w-full rounded-lg text-left hover:bg-slate-50" onClick={() => {setFilter('all');setQuery('');selectNature(row.category);}}>
             <div className="flex items-center justify-between gap-2 text-sm"><span className="font-medium text-slate-800">{row.category}</span><span className="font-semibold tabular-nums whitespace-nowrap">{money(row.spentCents)}</span></div>
             <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full ' + (row.risk === 'overrun' ? 'bg-rose-500' : 'bg-blue-600')} style={{ width: Math.min(100, row.spentCents / top[0].spentCents * 100) + '%' }}/></div>
             <div className="mt-1 text-xs text-slate-500">{report.totalSpentCents > 0 ? percent(row.spentCents / report.totalSpentCents * 100) + ' dos gastos líquidos' : '—'}</div>
@@ -108,7 +116,17 @@ export function CostIntelligence({ obra, entries, onViewCategory }: Props) {
         </div>
       </div>
     </div>
-    {detail && <Investigation key={detail.category} row={detail} onViewCategory={onViewCategory}/>}
+    <div ref={investigationRef} className="surface-card scroll-mt-20 p-4 sm:p-6">
+      <h3 className="text-lg font-bold text-slate-900">Investigação da natureza</h3>
+      <label className="mt-3 block max-w-2xl text-sm font-semibold text-slate-700">Selecione a natureza que deseja investigar
+        <select aria-label="Selecionar natureza para investigação" className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white p-3 text-sm" value={detail?.category??''} onChange={e=>setSelected(e.target.value||undefined)}>
+          <option value="">Selecione uma natureza…</option>
+          {[...report.rows].sort((a,b)=>a.category.localeCompare(b.category,'pt-BR')).map(row=><option key={row.category} value={row.category}>{row.category} · {money(row.spentCents)} · {labels[row.risk]}</option>)}
+        </select>
+      </label>
+      {!detail&&<p className="mt-3 text-sm text-slate-500">Escolha qualquer natureza acima ou clique em uma linha do mapa de gargalos para abrir seus fornecedores, evolução e lançamentos.</p>}
+    </div>
+    {detail && <Investigation key={center+':'+detail.category} row={detail} onViewCategory={onViewCategory} scoped={center!==ALL_CENTERS}/>}
   </section>;
 }
 
@@ -120,7 +138,7 @@ function Kpi({label,amount,caption,tone}: {label: string; amount: string; captio
   </div>;
 }
 
-function Investigation({ row, onViewCategory }: { row: CostDiagnostic; onViewCategory: Props['onViewCategory'] }) {
+function Investigation({ row, onViewCategory, scoped }: { row: CostDiagnostic; onViewCategory: Props['onViewCategory']; scoped:boolean }) {
   const [showAll, setShowAll] = useState(false);
   const monthly = row.months.slice(-8);
   const monthMax = Math.max(1, ...monthly.map(item => Math.abs(item.cents)));
@@ -131,7 +149,7 @@ function Investigation({ row, onViewCategory }: { row: CostDiagnostic; onViewCat
         <h3 className="mt-1 text-lg font-bold text-slate-900">{row.category}</h3>
         <p className="mt-1 text-sm text-slate-600">{row.entries.length} lançamento(s) • Gasto líquido {money(row.spentCents)}</p>
       </div>
-      <button type="button" onClick={() => onViewCategory(row.category)} className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100">Abrir movimentações <span aria-hidden="true">›</span></button>
+      <button type="button" onClick={() => onViewCategory(row.category)} className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100">{scoped ? "Abrir movimentações da natureza (obra)" : "Abrir movimentações"} <span aria-hidden="true">›</span></button>
     </div>
     <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"/>
@@ -181,3 +199,4 @@ function Investigation({ row, onViewCategory }: { row: CostDiagnostic; onViewCat
     </div>
   </div>;
 }
+
