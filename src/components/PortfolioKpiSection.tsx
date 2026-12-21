@@ -56,6 +56,8 @@ export function PortfolioKpiSection({
   onViewReports,
   onViewLedger,
 }: PortfolioKpiSectionProps) {
+  const variable = !!metrics.hasVariableContracts;
+  const onlyVariable = variable && metrics.receitaContratada === 0;
   const isExecOver = metrics.percentualExecucaoPrevisto > 100.05;
   const isExecWarn = !isExecOver && metrics.percentualExecucaoPrevisto >= 90;
   const result = cashMode ? metrics.caixaReal : metrics.resultadoRealizado;
@@ -102,7 +104,7 @@ export function PortfolioKpiSection({
               <h2 className="text-xs font-semibold text-slate-700 leading-snug">
                 {cashMode?'Margem de caixa sobre recebimentos':'Margem de Lucro Consolidada'}
               </h2>
-              {!cashMode && <span
+              {!cashMode && !variable && <span
                 data-testid="kpi-trend-margem"
                 className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                   metrics.margemTrend === 'up'
@@ -145,7 +147,7 @@ export function PortfolioKpiSection({
               <span className="text-slate-600 truncate">
                 Prev.:{' '}
                 <strong className="font-mono text-slate-800">
-                  {formatPercent(metrics.margemPrevistaPercent)}
+                  {variable ? '—' : formatPercent(metrics.margemPrevistaPercent)}
                 </strong>
               </span>
               <span className="font-mono text-[11px] text-slate-600 whitespace-nowrap shrink-0">
@@ -173,9 +175,9 @@ export function PortfolioKpiSection({
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
               <h2 className="text-xs font-semibold text-slate-600 leading-snug">
-                Receita Total Contratada
+                {onlyVariable ? 'Receita medida acumulada' : variable ? 'Contratos fixos (valor global)' : 'Receita Total Contratada'}
               </h2>
-              <span
+              {!variable && <span
                 data-testid="kpi-trend-receita"
                 className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                   metrics.receitaTrend === 'up' ? 'text-emerald-700' : 'text-slate-500'
@@ -184,16 +186,16 @@ export function PortfolioKpiSection({
               >
                 <TrendIcon direction={metrics.receitaTrend} />
                 {cashMode ? formatPercent(recebidoShareInContract) + ' do contrato recebido' : formatPercent(metrics.percentualMedido) + ' med.'}
-              </span>
+              </span>}
             </div>
 
             <p className="mt-2.5 text-xl 2xl:text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
-              {formatCurrency(metrics.receitaContratada)}
+              {formatCurrency(onlyVariable ? metrics.receitaMedida : metrics.receitaContratada)}
             </p>
 
             <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
               {metrics.totalObras}{' '}
-              {metrics.totalObras === 1 ? 'obra ativa' : 'obras ativas'}{!cashMode && <> · A medir: <span className="font-mono font-medium text-slate-700">{formatCompactCurrency(metrics.receitaAMedir)}</span></>}
+              {metrics.totalObras === 1 ? 'obra ativa' : 'obras ativas'}{variable && ' · Obras por medição sem teto contratado'}{!cashMode && !variable && <> · A medir: <span className="font-mono font-medium text-slate-700">{formatCompactCurrency(metrics.receitaAMedir)}</span></>}
             </p>
           </div>
 
@@ -209,7 +211,7 @@ export function PortfolioKpiSection({
                 {cashMode ? 'Em aberto: ' + formatCompactCurrency(metrics.receitaAReceber) : formatPercent(metrics.percentualRecebidoSobreMedido) + ' rec.'}
               </span>
             </div>
-            <div
+            {!variable && <div
               className="h-2 w-full rounded-full bg-slate-100 overflow-hidden flex"
               aria-hidden="true"
             >
@@ -221,7 +223,7 @@ export function PortfolioKpiSection({
                 className="h-full bg-emerald-300 transition-all duration-300"
                 style={{ width: `${aReceberShareInContract}%` }}
               />
-            </div>
+            </div>}
           </div>
         </article>
 
@@ -259,9 +261,9 @@ export function PortfolioKpiSection({
 
             <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
               <strong className="font-mono text-slate-700">
-                {formatPercent(metrics.percentualConsumoContrato)}
+                {!variable && formatPercent(metrics.percentualConsumoContrato)}
               </strong>{' '}
-              contrato · Prev.:{' '}
+              {variable ? 'Prev.:' : 'contrato · Prev.:'}{' '}
               <span className="font-mono text-blue-700 font-medium whitespace-nowrap">
                 {formatCompactCurrency(metrics.custoPrevisto)}
               </span>
@@ -320,7 +322,7 @@ export function PortfolioKpiSection({
                 <TrendIcon direction={metrics.pendenciasTrend} />
                 {!hasPendencias
                   ? 'Em dia'
-                  : `${formatPercent(metrics.pendenciasSobreContratoPercent)} contr.`}
+                  : variable ? 'Pendências' : `${formatPercent(metrics.pendenciasSobreContratoPercent)} contr.`}
               </span>
             </div>
 
@@ -373,7 +375,7 @@ export function PortfolioKpiSection({
       {/* Unified Executive Composition & Operational Cashflow Strip */}
       <div className="rounded-xl surface-card overflow-hidden">
         {/* Contract Capital Allocation Bar */}
-        <div className="px-5 py-4 border-b border-slate-200/80 space-y-2.5">
+        {!variable && <div className="px-5 py-4 border-b border-slate-200/80 space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <span className="text-xs font-semibold text-slate-800">
               Composição do Valor Global do Contrato
@@ -445,7 +447,7 @@ export function PortfolioKpiSection({
               />
             )}
           </div>
-        </div>
+        </div>}
 
         {/* 4-Column Operational Cashflow & Health Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70">
@@ -453,7 +455,7 @@ export function PortfolioKpiSection({
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-500">Valor Previsto (Planejado)</span>
               <span className="font-mono font-medium text-blue-700 tabular-nums whitespace-nowrap shrink-0">
-                {formatPercent(metrics.percentualPrevistoSobreContrato)} contr.
+                {variable ? '—' : formatPercent(metrics.percentualPrevistoSobreContrato) + ' contr.'}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
@@ -470,7 +472,7 @@ export function PortfolioKpiSection({
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-500">Receita Recebida</span>
               <span className="font-mono font-medium text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
-                {cashMode ? formatPercent(recebidoShareInContract) + ' do contrato' : formatPercent(metrics.percentualRecebidoSobreMedido) + ' medido'}
+                {cashMode ? (variable ? '—' : formatPercent(recebidoShareInContract) + ' do contrato') : formatPercent(metrics.percentualRecebidoSobreMedido) + ' medido'}
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
@@ -537,3 +539,4 @@ export function PortfolioKpiSection({
     </section>
   );
 }
+

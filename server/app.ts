@@ -448,6 +448,7 @@ interface DbObraRow {
   start_date: string;
   end_date: string;
   contract_value: number | string;
+  contract_mode?: 'fixed' | 'variable';
   created_at?: string;
 }
 
@@ -633,6 +634,7 @@ function assembleObra(
     startDate: String(row.start_date).slice(0, 10),
     endDate: String(row.end_date).slice(0, 10),
     contractValue: Number(row.contract_value) || 0,
+    contractMode: row.contract_mode === 'variable' ? 'variable' : 'fixed',
     costCenters,
     lancamentos,
   };
@@ -926,7 +928,12 @@ export function createApiApp(): express.Express {
         res.status(400).json({ error: 'Data de início ou término inválida.' });
         return;
       }
-      const contractValue = parseNonNegativeNumber(body.contractValue);
+      if (body.contractMode !== undefined && !['fixed', 'variable'].includes(body.contractMode)) {
+        res.status(400).json({ error: 'Modalidade de contrato inválida.' });
+        return;
+      }
+      const contractMode = body.contractMode === 'variable' ? 'variable' : 'fixed';
+      const contractValue = contractMode === 'variable' ? 0 : parseNonNegativeNumber(body.contractValue);
 
       if (!code || !name || !client || contractValue === null) {
         res.status(400).json({
@@ -986,6 +993,7 @@ export function createApiApp(): express.Express {
           start_date: startDate,
           end_date: endDate,
           contract_value: contractValue,
+          contract_mode: contractMode,
         };
         let { error: obraErr } = await sb.from('obras').insert(
           scope ? { ...baseInsert, scope } : baseInsert
@@ -1033,6 +1041,7 @@ export function createApiApp(): express.Express {
         startDate,
         endDate,
         contractValue,
+        contractMode,
         costCenters,
         lancamentos: [],
       };
@@ -1107,6 +1116,10 @@ export function createApiApp(): express.Express {
         }
         if (body.status !== undefined && VALID_OBRA_STATUSES.includes(body.status)) {
           updates.status = body.status;
+        }
+        if (body.contractMode !== undefined) {
+          res.status(400).json({ error: 'A modalidade de contrato é definida somente no cadastro da obra.' });
+          return;
         }
         if (body.contractValue !== undefined) {
           const val = parseNonNegativeNumber(body.contractValue);
@@ -1220,7 +1233,12 @@ export function createApiApp(): express.Express {
       if (body.status !== undefined && VALID_OBRA_STATUSES.includes(body.status)) {
         obra.status = body.status;
       }
-      if (body.contractValue !== undefined) {
+      if (body.contractMode !== undefined) {
+        res.status(400).json({ error: 'A modalidade de contrato é definida somente no cadastro da obra.' });
+        return;
+      }
+      if (obra.contractMode === 'variable') obra.contractValue = 0;
+      else if (body.contractValue !== undefined) {
         const val = parseNonNegativeNumber(body.contractValue);
         if (val === null) {
           res.status(400).json({ error: 'Valor do contrato inválido.' });
@@ -2188,3 +2206,4 @@ export function createApiApp(): express.Express {
 
   return app;
 }
+

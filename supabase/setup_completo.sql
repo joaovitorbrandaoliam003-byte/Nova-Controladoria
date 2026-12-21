@@ -73,6 +73,7 @@ create table if not exists public.obras (
   start_date date not null default current_date,
   end_date date not null default current_date,
   contract_value numeric(15, 2) not null default 0 check (contract_value >= 0),
+  contract_mode text not null default 'fixed' check (contract_mode in ('fixed', 'variable')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -345,3 +346,4 @@ create policy "lancamentos_delete_authenticated"
   using (true);
 
 notify pgrst, 'reload schema';
+

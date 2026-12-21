@@ -308,6 +308,7 @@ export function ObraDashboard({
     : entry.amount;
   const measurementTotal = (entries: Lancamento[]) => entries.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100;
   const totalMeasured = measurementTotal(measurements);
+  const variableContract = obra.contractMode === 'variable';
   const paidMeasurements = measurements.filter(entry => entry.status === 'Pago');
   const percentMeasured = obra.contractValue > 0 ? totalMeasured / obra.contractValue * 100 : 0;
 
@@ -700,7 +701,7 @@ export function ObraDashboard({
 
   const displayedMargin = hasImportedCash
     ? (displayedRevenue > 0 ? displayedResult / displayedRevenue * 100 : null)
-    : summary.margemRealizadaPercent;
+    : variableContract && summary.receitaMedida <= 0 ? null : summary.margemRealizadaPercent;
   const isProfit = hasImportedCash ? displayedResult > 0.005 : summary.statusResultado === 'lucro';
   const isLoss = hasImportedCash ? displayedResult < -0.005 : summary.statusResultado === 'prejuizo';
 
@@ -982,7 +983,7 @@ export function ObraDashboard({
             className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><FileText className="h-4 w-4" /></span><span>Valor Global do Contrato</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"><FileText className="h-4 w-4" /></span><span>{variableContract ? 'Faturamento por medição' : 'Valor Global do Contrato'}</span></span>
               <button
                 type="button"
                 onClick={() => onAddEntry(null, 'receita')}
@@ -992,9 +993,9 @@ export function ObraDashboard({
               </button>
             </div>
             <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-slate-950 break-words">
-              {formatCurrency(summary.receitaContratada)}
+              {formatCurrency(variableContract ? totalMeasured : summary.receitaContratada)}
             </p>
-            <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
+            {variableContract ? <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-600">Sem valor global fixo • {measurements.length} medições registradas</p> : <div className="mt-4 border-t border-slate-100 pt-3 space-y-1.5">
               <div className="flex items-center justify-between text-xs text-slate-600 tabular-nums">
                 <span>Medido: {formatCurrency(totalMeasured)}</span>
                 <span className="font-mono font-semibold text-emerald-700">
@@ -1007,7 +1008,7 @@ export function ObraDashboard({
                   style={{ width: `${Math.min(100, percentMeasured)}%` }}
                 />
               </div>
-            </div>
+            </div>}
           </div>
 
           {/* 2. Valor Previsto */}
@@ -1030,7 +1031,7 @@ export function ObraDashboard({
             <p className="mt-3 text-2xl font-bold font-display tabular-nums tracking-tight text-blue-700 break-words">
               {formatCurrency(summary.totalPrevisto)}
             </p>
-            <div className="mt-4 border-t border-slate-100 pt-3 space-y-1 text-xs tabular-nums">
+            {variableContract ? <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">Margem final prevista indisponível sem previsão de receita.</p> : <div className="mt-4 border-t border-slate-100 pt-3 space-y-1 text-xs tabular-nums">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-500">Margem prev. (Contrato − Prev.)</span>
                 <span
@@ -1048,7 +1049,7 @@ export function ObraDashboard({
               >
                 {formatSignedCurrency(summary.resultadoPrevisto)}
               </p>
-            </div>
+            </div>}
           </div>
 
           {/* 3. Valor Gasto */}
@@ -1111,7 +1112,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado dos recebimentos' : provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : 'Apuração (Contrato − Gasto)'}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado dos recebimentos' : provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : variableContract ? 'Resultado (Medido − Gasto)' : 'Apuração (Contrato − Gasto)'}</span></span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -2203,6 +2204,7 @@ function CostCenterRow({
     </tr>
   );
 }
+
 
 
 

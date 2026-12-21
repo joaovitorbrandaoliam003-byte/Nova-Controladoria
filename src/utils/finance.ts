@@ -187,7 +187,8 @@ export function computeObraSummary(obra: Obra): ObraSummary {
   const percentualOrcamentoConsumido =
     totalPrevisto > 0 ? (totalRealizado / totalPrevisto) * 100 : totalRealizado > 0 ? 100 : 0;
 
-  const receitaContratada = obra.contractValue;
+  const variableContract = obra.contractMode === 'variable';
+  const receitaContratada = variableContract ? 0 : obra.contractValue;
   const receitaMedida = obra.lancamentos
     .filter((l) => l.type === 'receita')
     .reduce((acc, l) => acc + l.amount, 0);
@@ -195,8 +196,8 @@ export function computeObraSummary(obra: Obra): ObraSummary {
   const percentualMedido =
     receitaContratada > 0 ? (receitaMedida / receitaContratada) * 100 : 0;
 
-  const resultadoPrevisto = receitaContratada - totalPrevisto;
-  const resultadoBase = obra.financialBasis === 'cash' ? receitaMedida : receitaContratada;
+  const resultadoPrevisto = variableContract ? 0 : receitaContratada - totalPrevisto;
+  const resultadoBase = obra.financialBasis === 'cash' || variableContract ? receitaMedida : receitaContratada;
   const resultadoRealizado = Math.round((resultadoBase - totalRealizado) * 100) / 100;
   const saldoCaixa = receitaMedida - totalRealizado;
 
@@ -266,7 +267,7 @@ export function computePortfolioSummary(obras: Obra[]): PortfolioSummary {
   const custoTotalComprometido = custoTotalRealizado;
   const desvioTotalOrcamentario = Math.round((custoTotalPrevisto - custoTotalRealizado) * 100) / 100;
   const resultadoTotalRealizado = Math.round(summaries.reduce((acc, s) => acc + s.resultadoRealizado, 0) * 100) / 100;
-  const resultadoBaseConsolidado = summaries.reduce((acc, s, i) => acc + (obras[i].financialBasis === 'cash' ? s.receitaMedida : s.receitaContratada), 0);
+  const resultadoBaseConsolidado = summaries.reduce((acc, s, i) => acc + (obras[i].financialBasis === 'cash' || obras[i].contractMode === 'variable' ? s.receitaMedida : s.receitaContratada), 0);
 
   const margemConsolidadaPercent =
     resultadoBaseConsolidado > 0
@@ -312,7 +313,7 @@ export function exportObraToCsv(obra: Obra): string {
   lines.push(
     [
       'Contrato',
-      summary.receitaContratada.toFixed(2),
+      obra.contractMode === 'variable' ? 'Por medição' : summary.receitaContratada.toFixed(2),
       'Previsto Total',
       summary.totalPrevisto.toFixed(2),
       'Realizado Total',
@@ -1269,8 +1270,9 @@ export function computeExpenseReport(
       }
     }
 
-    const obraReceitaContratada = Math.max(0, obra.contractValue);
-    const obraResultadoBase = obra.financialBasis === 'cash' ? obraReceitaRecebida : obraReceitaContratada;
+    const variableContract = obra.contractMode === 'variable';
+    const obraReceitaContratada = variableContract ? 0 : Math.max(0, obra.contractValue);
+    const obraResultadoBase = obra.financialBasis === 'cash' ? obraReceitaRecebida : variableContract ? obraReceitaMedida : obraReceitaContratada;
     resultadoBaseTotal += obraResultadoBase;
     receitaContratadaTotal += obraReceitaContratada;
     receitaMedidaTotal += obraReceitaMedida;
@@ -1410,6 +1412,7 @@ export function computeExpenseReport(
     pendenteTotal += Math.round(obraPendente * 100) / 100;
 
     byObra.push({
+      variableContract,
       obraId: obra.id,
       obraCode: obra.code,
       obraName: obra.name,
@@ -1604,8 +1607,8 @@ export function computeExpenseReport(
       ? 100
       : 0;
 
-  const resultadoPrevistoTotal =
-    Math.round((receitaContratadaRounded - previstoTotal) * 100) / 100;
+  const hasVariableContracts = scopedObras.some(obra => obra.contractMode === 'variable');
+  const resultadoPrevistoTotal = hasVariableContracts ? 0 : Math.round((receitaContratadaRounded - previstoTotal) * 100) / 100;
   const resultadoRealizadoTotal =
     Math.round((resultadoBaseTotal - realizadoRounded) * 100) / 100;
   const margemPrevistaPercent =
@@ -1621,6 +1624,7 @@ export function computeExpenseReport(
 
   return {
     filter,
+    hasVariableContracts,
     totalObras: scopedObras.length,
     receitaContratadaTotal: receitaContratadaRounded,
     receitaMedidaTotal: receitaMedidaRounded,
@@ -1713,7 +1717,7 @@ export function exportExpenseReportToCsv(report: ExpenseReportData): string {
         row.client,
         row.ccCode,
         row.ccName,
-        row.receitaContratada.toFixed(2),
+        row.variableContract ? 'Por medição' : row.receitaContratada.toFixed(2),
         row.receitaMedida.toFixed(2),
         row.previstoTotal.toFixed(2),
         row.realizadoTotal.toFixed(2),
@@ -1846,6 +1850,7 @@ export function exportExpenseReportToCsv(report: ExpenseReportData): string {
 export type TrendDirection = 'up' | 'down' | 'flat';
 
 export interface PortfolioKpiMetrics {
+  hasVariableContracts?: boolean;
   receitaContratada: number;
   receitaMedida: number;
   receitaAMedir: number;
@@ -2018,6 +2023,7 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
   const excessoPercent = base > 0 ? Math.round((excessoSobreContrato / base) * 1000) / 10 : 0;
 
   return {
+    hasVariableContracts: obras.some(obra => obra.contractMode === 'variable'),
     receitaContratada,
     receitaMedida,
     receitaAMedir,
@@ -2074,4 +2080,5 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
     },
   };
 }
+
 

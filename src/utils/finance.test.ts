@@ -1272,3 +1272,35 @@ test('PR 2024 273 sums actual receipts, including explicit zero and partial paym
  assert.equal(computeExpenseReport([projected],{}).resultadoRealizadoTotal,1050);
  assert.equal(Math.round(computeObraSummary(projected).margemRealizadaPercent*100)/100,25.93);
 });
+
+
+test('variable contract accrues measured revenue without a global ceiling; existing fixed contracts are unchanged', () => {
+  const obra: Obra = { ...sampleProfitObra, id: 'variable-work', contractValue: 0, contractMode: 'variable' };
+  const summary = computeObraSummary(obra);
+  assert.equal(summary.receitaContratada, 0);
+  assert.equal(summary.receitaMedida, 700000);
+  assert.equal(summary.totalRealizado, 630000);
+  assert.equal(summary.resultadoRealizado, 70000);
+  assert.equal(summary.margemRealizadaPercent, 10);
+  assert.equal(computeExpenseReport([obra], {}).resultadoRealizadoTotal, 70000);
+  assert.equal(computeExpenseReport([obra], {}).hasVariableContracts, true);
+  const mixed = computePortfolioKpiMetrics([sampleProfitObra, obra]);
+  assert.equal(mixed.receitaContratada, 1000000);
+  assert.equal(mixed.resultadoRealizado, 440000);
+  assert.equal(mixed.hasVariableContracts, true);
+  assert.equal(computeObraSummary(sampleProfitObra).resultadoRealizado, 370000);
+  assert.match(exportObraToCsv(obra), /Por medição/);
+});
+
+test('variable contract separates measured and received revenue, and tracks costs even before the first measurement', () => {
+  const entries = sampleProfitObra.lancamentos.map(l => l.type === 'receita'
+    ? { ...l, status: 'Pendente' as const, receivedAmount: 100000 }
+    : l);
+  const obra: Obra = { ...sampleProfitObra, contractMode: 'variable', contractValue: 0, lancamentos: entries };
+  const report = computeExpenseReport([obra], {});
+  assert.equal(report.receitaMedidaTotal, 700000);
+  assert.equal(report.receitaRecebidaTotal, 100000);
+  assert.equal(report.receitaAReceberTotal, 600000);
+  assert.equal(report.resultadoRealizadoTotal, 70000);
+  assert.equal(computeObraSummary({...obra, lancamentos: entries.filter(l => l.type !== 'receita')}).resultadoRealizado, -630000);
+});

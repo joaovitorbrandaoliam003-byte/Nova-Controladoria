@@ -52,6 +52,7 @@ function cloneObraForBackup(obra: Obra): Obra {
     startDate: obra.startDate,
     endDate: obra.endDate,
     contractValue: Number(obra.contractValue) || 0,
+    ...(obra.contractMode === 'variable' ? { contractMode: 'variable' as const } : {}),
     ...(obra.approvedBudget && { approvedBudget: { ...obra.approvedBudget } }),
     costCenters: (obra.costCenters ?? []).map((cc) => ({
       id: cc.id,
@@ -217,3 +218,4 @@ export function exportSystemBackupToJson(
     bytes,
   };
 }
+

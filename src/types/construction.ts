@@ -207,6 +207,7 @@ export interface Obra {
   startDate: string;
   endDate: string;
   contractValue: number;
+  contractMode?: 'fixed' | 'variable';
   costCenters: CentroCusto[];
   lancamentos: Lancamento[];
   /** Read-only approved budget per cost category. */
@@ -408,6 +409,7 @@ export interface ExpenseReportFilter {
 }
 
 export interface ExpenseReportObraRow {
+  variableContract?: boolean;
   obraId: string;
   obraCode: string;
   obraName: string;
@@ -495,6 +497,7 @@ export interface ExpenseReportItemRow {
 }
 
 export interface ExpenseReportData {
+  hasVariableContracts?: boolean;
   filter: ExpenseReportFilter;
   totalObras: number;
   receitaContratadaTotal: number;
@@ -526,4 +529,5 @@ export interface ExpenseReportData {
   byMonth: ExpenseReportMonthRow[];
   items: ExpenseReportItemRow[];
 }
+
 

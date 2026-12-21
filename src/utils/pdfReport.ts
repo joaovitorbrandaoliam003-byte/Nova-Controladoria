@@ -302,15 +302,15 @@ export function buildObraPdfReportModel(
 
   const kpis: ObraPdfKpiBlock[] = [
     {
-      label: 'Valor Global do Contrato',
-      value: formatCurrency(summary.receitaContratada),
-      detail: `${cashBasis ? 'Recebido' : 'Medido'}: ${formatCurrency(summary.receitaMedida)} (${formatPercent(summary.percentualMedido)})`,
+      label: obra.contractMode === 'variable' ? 'Contrato por medição' : 'Valor Global do Contrato',
+      value: obra.contractMode === 'variable' ? 'Sem valor global' : formatCurrency(summary.receitaContratada),
+      detail: `${cashBasis ? 'Recebido' : 'Medido'}: ${formatCurrency(summary.receitaMedida)}${obra.contractMode === 'variable' ? '' : ' (' + formatPercent(summary.percentualMedido) + ')'}`,
       tone: 'neutral',
     },
     {
       label: 'Valor Previsto',
       value: formatCurrency(summary.totalPrevisto),
-      detail: `Margem prev.: ${formatSignedCurrency(summary.resultadoPrevisto)} (${formatPercent(summary.margemPrevistaPercent)})`,
+      detail: obra.contractMode === 'variable' ? 'Margem final prevista indisponível' : `Margem prev.: ${formatSignedCurrency(summary.resultadoPrevisto)} (${formatPercent(summary.margemPrevistaPercent)})`,
       tone: margemPrevistaPositiva ? 'blue' : 'rose',
     },
     {
@@ -320,7 +320,7 @@ export function buildObraPdfReportModel(
       tone: gastoOverBudget ? 'rose' : 'neutral',
     },
     {
-      label: cashBasis ? 'Lucro' : `Apuração (Contrato - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
+      label: cashBasis ? 'Lucro' : `Apuração (${obra.contractMode === 'variable' ? 'Medido' : 'Contrato'} - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
       value: formatSignedCurrency(cashBasis ? saldoCaixaReal : summary.resultadoRealizado),
       detail: cashBasis
         ? `Margem de caixa: ${receitaRecebida > 0 ? formatPercent(saldoCaixaReal / receitaRecebida * 100) : '—'}`
@@ -493,7 +493,7 @@ export function buildConsolidatedPdfReportModel(
 
   const kpis: ObraPdfKpiBlock[] = [
     {
-      label: 'Valor Global do Contrato',
+      label: report.hasVariableContracts ? 'Contratos fixos (valor global)' : 'Valor Global do Contrato',
       value: formatCurrency(report.receitaContratadaTotal),
       detail: cashBasis ? `Recebido: ${formatCurrency(report.receitaRecebidaTotal)}` : `Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
       tone: 'neutral',
@@ -501,7 +501,7 @@ export function buildConsolidatedPdfReportModel(
     {
       label: 'Valor Previsto',
       value: formatCurrency(report.previstoTotal),
-      detail: `Margem prev.: ${formatSignedCurrency(report.resultadoPrevistoTotal)}`,
+      detail: report.hasVariableContracts ? 'Margem final prevista indisponível' : `Margem prev.: ${formatSignedCurrency(report.resultadoPrevistoTotal)}`,
       tone: report.resultadoPrevistoTotal >= -0.005 ? 'blue' : 'rose',
     },
     {
@@ -511,7 +511,7 @@ export function buildConsolidatedPdfReportModel(
       tone: report.desvioTotal < -0.005 ? 'rose' : 'neutral',
     },
     {
-      label: cashBasis ? 'Resultado (Recebido - Gasto)' : `Apuração (Contrato - Gasto) · ${getResultadoLabel(report.statusResultadoTotal)}`,
+      label: cashBasis ? 'Resultado (Recebido - Gasto)' : `Apuração (${report.hasVariableContracts ? 'Receita-base' : 'Contrato'} - Gasto) · ${getResultadoLabel(report.statusResultadoTotal)}`,
       value: formatSignedCurrency(report.resultadoRealizadoTotal),
       detail: `${cashBasis ? 'Margem sobre recebimentos' : 'Margem real'}: ${formatPercent(report.margemRealizadaPercent)}`,
       tone:
@@ -545,7 +545,7 @@ export function buildConsolidatedPdfReportModel(
     obraRows: report.byObra.map((row) => ({
       obraLabel: `${row.obraCode} - ${row.obraName}`,
       ccLabel: `${row.ccCode} · ${row.ccName}`,
-      contrato: formatCurrency(row.receitaContratada),
+      contrato: row.variableContract ? 'Por medição' : formatCurrency(row.receitaContratada),
       medido: formatCurrency(row.receitaMedida),
       previsto: formatCurrency(row.previstoTotal),
       realizado: formatCurrency(row.realizadoTotal),
@@ -1720,7 +1720,7 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   const cardsEnd = drawKpiGrid(doc, 82, [
     {label:'Valor recebido',value:formatCurrency(received),detail:'Recebimentos efetivos no período',tone:'blue'},
     {label:'Valor gasto com provisões',value:formatCurrency(spent),detail:'Pago: '+formatCurrency(paid)+' · Prov.: '+formatCurrency(provisionCents/100),tone:'neutral'},
-    {label:'Valor global do contrato',value:formatCurrency(obra.contractValue),detail:'Valor contratado',tone:'neutral'},
+    {label:obra.contractMode==='variable'?'Contrato por medição':'Valor global do contrato',value:obra.contractMode==='variable'?'Sem valor global':formatCurrency(obra.contractValue),detail:obra.contractMode==='variable'?'Receita variável':'Valor contratado',tone:'neutral'},
     {label:'Orçamento total',value:formatCurrency(budget),detail:'Saldo: '+formatSignedCurrency(budget-spent),tone:'blue'}
   ]);
   const barsY = cardsEnd+10;
@@ -2119,3 +2119,4 @@ export async function exportConsolidatedReportToPdf(params: {
   doc.save(model.filename);
   return model.filename;
 }
+

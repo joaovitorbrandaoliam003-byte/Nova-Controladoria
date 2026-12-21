@@ -172,6 +172,7 @@ export interface CreateObraPayload {
   startDate: string;
   endDate: string;
   contractValue: number;
+  contractMode?: 'fixed' | 'variable';
   costCenters?: Array<Omit<CentroCusto, 'id'>>;
 }
 
@@ -299,3 +300,4 @@ export async function deleteEntry(
   const data = await handleResponse<{ obra: Obra }>(res);
   return data.obra;
 }
+

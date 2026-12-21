@@ -231,6 +231,7 @@ export function ObraModal({
   const [startDate, setStartDate] = useState('2026-11-01');
   const [endDate, setEndDate] = useState('2027-10-30');
   const [contractValue, setContractValue] = useState('');
+  const [contractMode, setContractMode] = useState<'fixed' | 'variable'>('fixed');
   const [ccName, setCcName] = useState('');
   const [ccNameTouched, setCcNameTouched] = useState(false);
   const [ccCategory, setCcCategory] = useState('Geral');
@@ -263,6 +264,7 @@ export function ObraModal({
       setStatus(initialObra.status);
       setStartDate(initialObra.startDate);
       setEndDate(initialObra.endDate);
+      setContractMode(initialObra.contractMode ?? 'fixed');
       setContractValue(String(initialObra.contractValue));
       const primaryCc = initialObra.costCenters[0];
       setCcName(primaryCc?.name ?? '');
@@ -287,6 +289,7 @@ export function ObraModal({
       setStatus('Em Andamento');
       setStartDate('2026-11-25');
       setEndDate('2027-11-25');
+      setContractMode('fixed');
       setContractValue('');
       setCcName('');
       setCcNameTouched(false);
@@ -307,12 +310,12 @@ export function ObraModal({
       setError('Revise a natureza e o valor de todos os itens do orçamento.');
       return;
     }
-    const parsedContract = Number(contractValue);
+    const parsedContract = contractMode === 'variable' ? 0 : Number(contractValue);
     if (!code.trim() || !name.trim() || !client.trim()) {
       setError('Informe código, nome da obra e cliente.');
       return;
     }
-    if (!Number.isFinite(parsedContract) || parsedContract < 0 || contractValue.trim() === '') {
+    if (contractMode === 'fixed' && (!Number.isFinite(parsedContract) || parsedContract < 0 || contractValue.trim() === '')) {
       setError('Informe um valor de contrato válido.');
       return;
     }
@@ -352,6 +355,7 @@ export function ObraModal({
           startDate,
           endDate,
           contractValue: parsedContract,
+          ...(!initialObra ? { contractMode } : {}),
           costCenters: hasEditableSingleCc
             ? [
                 {
@@ -491,7 +495,13 @@ export function ObraModal({
                 className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
-            <div>
+            <div className="space-y-2">
+              {!initialObra && <><label htmlFor="obra-contract-mode" className="block text-xs font-medium text-slate-700">Modalidade do contrato</label>
+              <select id="obra-contract-mode" value={contractMode} onChange={e => setContractMode(e.target.value === 'variable' ? 'variable' : 'fixed')} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900">
+                <option value="fixed">Valor global fixo</option>
+                <option value="variable">Valor variável por medição</option>
+              </select></>}
+              {contractMode === 'variable' ? <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">Sem valor global obrigatório. As medições formam o faturamento da obra; os recebimentos e custos continuam sendo controlados separadamente.</div> : <div>
               <label htmlFor="obra-contract" className="block text-xs font-medium text-slate-700 mb-1.5">
                 Valor Global do Contrato (R$)
               </label>
@@ -505,6 +515,7 @@ export function ObraModal({
                 placeholder="1000000"
                 className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm font-mono tabular-nums text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
+              </div>}
             </div>
           </div>
 
@@ -651,9 +662,9 @@ export function ObraModal({
 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
                 <span className="text-slate-600">
-                  Valor Global do Contrato:{' '}
+                  Modalidade / valor:{' '}
                   <strong className="font-mono text-slate-900 tabular-nums">
-                    {formatCurrency(Number(contractValue) || 0)}
+                    {contractMode === 'variable' ? 'Variável por medição' : formatCurrency(Number(contractValue) || 0)}
                   </strong>
                 </span>
                 <span className="text-slate-500">
@@ -1862,3 +1873,4 @@ export function ConfirmModal({
     </div>
   );
 }
+

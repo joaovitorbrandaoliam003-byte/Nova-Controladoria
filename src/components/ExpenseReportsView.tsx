@@ -603,14 +603,14 @@ export function ExpenseReportsView({
           <div className="rounded-xl surface-card p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">
-                Valor Global do Contrato
+                {report.hasVariableContracts && report.receitaContratadaTotal === 0 ? 'Faturamento medido' : report.hasVariableContracts ? 'Contratos fixos (valor global)' : 'Valor Global do Contrato'}
               </p>
               <span className="text-xs font-medium text-emerald-700 whitespace-nowrap shrink-0">
-                Teto fixo
+                {report.hasVariableContracts ? 'Por medição' : 'Teto fixo'}
               </span>
             </div>
             <p className="mt-2.5 text-[20px] sm:text-xl 2xl:text-[23px] font-bold font-mono tabular-nums tracking-tight text-slate-950 whitespace-nowrap">
-              {formatCurrency(report.receitaContratadaTotal)}
+              {formatCurrency(report.hasVariableContracts && report.receitaContratadaTotal === 0 ? report.receitaMedidaTotal : report.receitaContratadaTotal)}
             </p>
             <div className="mt-4 space-y-1 text-xs text-slate-600 tabular-nums">
               <p>
@@ -641,7 +641,7 @@ export function ExpenseReportsView({
                   report.resultadoPrevistoTotal >= 0 ? 'text-blue-700' : 'text-rose-700'
                 }`}
               >
-                {formatSignedCurrency(report.resultadoPrevistoTotal)}
+                {report.hasVariableContracts ? '—' : formatSignedCurrency(report.resultadoPrevistoTotal)}
               </strong>
             </p>
           </div>
@@ -700,7 +700,7 @@ export function ExpenseReportsView({
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-slate-600">
-                {cashMode?'Valor recebido − gasto líquido':'Apuração (Contrato − Gasto)'}
+                {cashMode?'Valor recebido − gasto líquido':report.hasVariableContracts ? 'Apuração (Receita-base − Gasto)' : 'Apuração (Contrato − Gasto)'}
               </p>
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
@@ -742,7 +742,7 @@ export function ExpenseReportsView({
             </p>
             <p className="mt-4 text-xs text-slate-600 tabular-nums">
               {cashMode?'Margem sobre recebimentos':'Margem real'} {formatPercent(report.margemRealizadaPercent)} · Previsto:{' '}
-              {formatPercent(report.margemPrevistaPercent)}
+              {report.hasVariableContracts ? '—' : formatPercent(report.margemPrevistaPercent)}
             </p>
           </div>
         </div>
@@ -953,7 +953,7 @@ export function ExpenseReportsView({
                           </button>
                         </td>
                         <td className="py-4 px-3 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                          <div>{formatCurrency(row.receitaContratada)}</div>
+                          <div>{row.variableContract ? 'Por medição' : formatCurrency(row.receitaContratada)}</div>
                         </td>
                         <td className="py-4 px-3 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
                           {formatCurrency(row.receitaMedida)}
@@ -1550,4 +1550,5 @@ export function ExpenseReportsView({
     </div>
   );
 }
+
 

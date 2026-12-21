@@ -922,7 +922,7 @@ export function PortfolioDashboard({
                           </td>
                           <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className="font-mono text-xs tabular-nums text-slate-900 font-medium">
-                              {formatCurrency(summary.receitaContratada)}
+                              {obra.contractMode === 'variable' ? 'Por medição' : formatCurrency(summary.receitaContratada)}
                             </div>
                             <div className="font-mono text-[10px] tabular-nums text-emerald-700">
                               {cashMode?'Rec.':'Med.'}: {formatCompactCurrency(summary.receitaMedida)}
@@ -1072,7 +1072,7 @@ export function PortfolioDashboard({
                         <div>
                           <span className="text-slate-500 block">Contrato</span>
                           <span className="font-mono font-medium text-slate-900">
-                            {formatCompactCurrency(summary.receitaContratada)}
+                            {obra.contractMode === 'variable' ? 'Por medição' : formatCompactCurrency(summary.receitaContratada)}
                           </span>
                         </div>
                         <div>
@@ -1599,4 +1599,5 @@ export function PortfolioDashboard({
     </div>
   );
 }
+
 
