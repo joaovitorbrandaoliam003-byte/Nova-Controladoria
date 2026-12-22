@@ -1365,16 +1365,19 @@ type LaborMonth = {
   vacationCents: number;
   bonusCents: number;
   taxCents: number;
+  fgtsFolhaCents: number;
+  inssCents: number;
   unpaidProvisionCents: number;
   spentCents: number;
 };
 const LABOR_NATURES = ['Mão de Obra Direta','Mão de Obra Indireta'] as const;
-const blankLaborMonth = (month: string): LaborMonth => ({month,payrollCents:0,otherCents:0,vacationCents:0,bonusCents:0,taxCents:0,unpaidProvisionCents:0,spentCents:0});
+const blankLaborMonth = (month: string): LaborMonth => ({month,payrollCents:0,otherCents:0,vacationCents:0,bonusCents:0,taxCents:0,fgtsFolhaCents:0,inssCents:0,unpaidProvisionCents:0,spentCents:0});
 const sumLaborMonths = (rows: LaborMonth[]) => rows.reduce((sum,row) => ({
   month:'',
   payrollCents:sum.payrollCents+row.payrollCents, otherCents:sum.otherCents+row.otherCents,
   vacationCents:sum.vacationCents+row.vacationCents, bonusCents:sum.bonusCents+row.bonusCents,
-  taxCents:sum.taxCents+row.taxCents, unpaidProvisionCents:sum.unpaidProvisionCents+row.unpaidProvisionCents,
+  taxCents:sum.taxCents+row.taxCents, fgtsFolhaCents:sum.fgtsFolhaCents+row.fgtsFolhaCents,
+  inssCents:sum.inssCents+row.inssCents, unpaidProvisionCents:sum.unpaidProvisionCents+row.unpaidProvisionCents,
   spentCents:sum.spentCents+row.spentCents,
 }),blankLaborMonth(''));
 
@@ -1403,7 +1406,19 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
     if(payroll)r.payrollCents+=cents;else r.otherCents+=cents;
     r.spentCents+=cents;
     const supplier=source?.contraparte??entry.supplierOrClient,doc=source?.documento??entry.documentNumber,desc=source?.descricao_controladoria??entry.description;
-    if(normTax(supplier)==='provisaodeimpostos'||normTax(doc).startsWith('provimpostos')||normTax(desc).startsWith('provisaodeimpostos'))r.taxCents+=cents;
+    const taxProvision=normTax(supplier)==='provisaodeimpostos'||normTax(doc).startsWith('provimpostos')||normTax(desc).startsWith('provisaodeimpostos');
+    if(taxProvision)r.taxCents+=cents;
+    // These are subsets of the reconciled cost entries, not new expenses.
+    // Only monthly FGTS: do not mix termination-specific FGTS or fines into payroll.
+    const fgtsFolha=normTax(desc).startsWith('fgtsfolha')||normTax(doc).startsWith('fgtsfolha');
+    const rescissionOrFine=[source?.categoria_controladoria,source?.plano_financeiro,desc,doc]
+      .some(value=>/rescis|multa/.test(normTax(value)));
+    const inss=[source?.plano_financeiro,desc,doc].some(value=>/^(inss|encargossociaisinss)/.test(normTax(value)))
+      || normTax(supplier)==='insspatronal';
+    if(!payroll&&!taxProvision){
+      if(fgtsFolha&&!rescissionOrFine)r.fgtsFolhaCents+=cents;
+      else if(inss)r.inssCents+=cents;
+    }
   }
   for(const accrual of accruals){
     if((report.range.from&&accrual.competencia<report.range.from)||(report.range.to&&accrual.competencia>report.range.to))continue;
@@ -1424,6 +1439,43 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
     return {nature,rows,total:sumLaborMonths(rows)};
   });
   return {groups,fgtsCents};
+}
+
+function drawPayrollCostSummary(
+  doc: JsPdfWithAutoTable, report: ObraReport,
+  groups: ReturnType<typeof computeMonthlyLaborComposition>['groups'],
+  previousEndY: number,
+) {
+  // Fit the standalone table below the monthly composition when possible.
+  // Otherwise reserve a fresh landscape page rather than splitting the summary.
+  let y=previousEndY+11;
+  if(y+53>doc.internal.pageSize.getHeight()-18){
+    doc.addPage('a4','landscape');
+    y=15;
+  }
+  const columns=(r:LaborMonth)=>[r.payrollCents,r.fgtsFolhaCents,r.inssCents,r.taxCents]
+    .map(cents=>normalizePdfText(formatCurrency(cents/100)));
+  const total=sumLaborMonths(groups.map(group=>group.total));
+  doc.setFont('helvetica','bold').setFontSize(15).setTextColor(...PALETTE.navy);
+  doc.text('Custos da folha de pagamento',MARGIN_X,y);
+  doc.setFont('helvetica','normal').setFontSize(9).setTextColor(...PALETTE.slate700);
+  doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Valores já contabilizados, por baixa.'),MARGIN_X,y+6);
+  autoTable(doc,{
+    startY:y+10,margin:{top:20,bottom:18,left:MARGIN_X,right:MARGIN_X},
+    head:[['Tipo de mão de obra','Folha','FGTS','INSS','Provisão de imposto']],
+    body:groups.map(group=>[normalizePdfText(group.nature),...columns(group.total)]),
+    foot:[['Total',...columns(total)]],
+    showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',theme:'striped',
+    styles:{font:'helvetica',fontSize:10,cellPadding:2.2,halign:'right',valign:'middle'},
+    columnStyles:{0:{cellWidth:77,halign:'left'},1:{cellWidth:48},2:{cellWidth:48},3:{cellWidth:48},4:{cellWidth:48}},
+    headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold',fontSize:9.5},
+    footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
+    didParseCell:({column,cell})=>{if(column.index===0)cell.styles.halign='left';}
+  });
+  const end=getFinalY(doc,y+43);
+  doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
+  doc.text('Folha: valores líquidos baixados, inclusive rescisões conciliadas. FGTS: somente mensal, sem rescisões e multas.',MARGIN_X,end+5);
+  doc.text('INSS: baixas registradas. Provisão de imposto: encargos sobre férias e 13º lançados. Não somar novamente ao gasto da obra.',MARGIN_X,end+10);
 }
 
 function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport, accruals: BudgetAccrual[], expected: {name:string;spentCents:number}[]) {
@@ -1465,12 +1517,15 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
       }
     });
   }
+  let previousEndY=getFinalY(doc,40);
   if(fgtsCents!==0) {
-    let y=getFinalY(doc,40)+7;
+    let y=previousEndY+7;
     if(y>doc.internal.pageSize.getHeight()-17){doc.addPage('a4','landscape');y=20}
     doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.navy);
     doc.text(normalizePdfText('FGTS global, sem multa de 40%: '+formatCurrency(fgtsCents/100)+' - já contabilizado no gasto da obra.'),MARGIN_X,y);
+    previousEndY=y;
   }
+  drawPayrollCostSummary(doc,report,groups,previousEndY);
 }
 
 
