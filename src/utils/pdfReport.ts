@@ -1449,11 +1449,11 @@ function drawPayrollCostSummary(
   // Fit the standalone table below the monthly composition when possible.
   // Otherwise reserve a fresh landscape page rather than splitting the summary.
   let y=previousEndY+11;
-  if(y+53>doc.internal.pageSize.getHeight()-18){
+  if(y+58>doc.internal.pageSize.getHeight()-18){
     doc.addPage('a4','landscape');
     y=15;
   }
-  const columns=(r:LaborMonth)=>[r.payrollCents,r.fgtsFolhaCents,r.inssCents,r.taxCents]
+  const columns=(r:LaborMonth)=>[r.payrollCents,r.fgtsFolhaCents,r.inssCents,r.taxCents,r.payrollCents+r.fgtsFolhaCents+r.inssCents+r.taxCents]
     .map(cents=>normalizePdfText(formatCurrency(cents/100)));
   const total=sumLaborMonths(groups.map(group=>group.total));
   doc.setFont('helvetica','bold').setFontSize(15).setTextColor(...PALETTE.navy);
@@ -1462,15 +1462,18 @@ function drawPayrollCostSummary(
   doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Valores já contabilizados, por baixa.'),MARGIN_X,y+6);
   autoTable(doc,{
     startY:y+10,margin:{top:20,bottom:18,left:MARGIN_X,right:MARGIN_X},
-    head:[['Tipo de mão de obra','Folha','FGTS','INSS','Provisão de imposto']],
+    head:[['Tipo de mão de obra','Folha','FGTS','INSS','Provisão de imposto','Total']],
     body:groups.map(group=>[normalizePdfText(group.nature),...columns(group.total)]),
-    foot:[['Total',...columns(total)]],
+    foot:[['Total geral',...columns(total)]],
     showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',theme:'striped',
     styles:{font:'helvetica',fontSize:10,cellPadding:2.2,halign:'right',valign:'middle'},
-    columnStyles:{0:{cellWidth:77,halign:'left'},1:{cellWidth:48},2:{cellWidth:48},3:{cellWidth:48},4:{cellWidth:48}},
+    columnStyles:{0:{cellWidth:69,halign:'left'},1:{cellWidth:40},2:{cellWidth:40},3:{cellWidth:40},4:{cellWidth:40},5:{cellWidth:40}},
     headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold',fontSize:9.5},
     footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
-    didParseCell:({column,cell})=>{if(column.index===0)cell.styles.halign='left';}
+    didParseCell:({section,column,cell})=>{
+      if(column.index===0)cell.styles.halign='left';
+      if(section==='body'&&column.index===5){cell.styles.fontStyle='bold';cell.styles.textColor=PALETTE.navy;}
+    }
   });
   const end=getFinalY(doc,y+43);
   doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
