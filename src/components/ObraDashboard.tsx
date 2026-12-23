@@ -113,6 +113,7 @@ export function ObraDashboard({
   const [lastImportedAt,setLastImportedAt]=useState('');
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [poolFiscalNet,setPoolFiscalNet] = useState<Record<string,number>|null>(null);
+  const [poolFiscalRetention,setPoolFiscalRetention] = useState<Record<string,number>|null>(null);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
   const importInFlight=useRef(false);
@@ -137,10 +138,11 @@ export function ObraDashboard({
       if(!active)return;
       if(!all.length&&obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');
       if(obra.id==='obra-659445b8'){
-        const fiscal=await db.from('obra_medicoes_fiscais').select('nf,valor_liquido').eq('obra_id',obra.id);
+        const fiscal=await db.from('obra_medicoes_fiscais').select('nf,valor_liquido,retencao_total').eq('obra_id',obra.id);
         if(!active)return;
         setPoolFiscalNet(fiscal.error||!fiscal.data?.length?null:Object.fromEntries(fiscal.data.map(r=>[String(r.nf),Number(r.valor_liquido)])));
-      } else setPoolFiscalNet(null);
+        setPoolFiscalRetention(fiscal.error||!fiscal.data?.length?null:Object.fromEntries(fiscal.data.map(r=>[String(r.nf),Number(r.retencao_total)])));
+      } else {setPoolFiscalNet(null);setPoolFiscalRetention(null);}
       setImportedRows(previous=>preserveUnchanged(previous,all));
       setConfirmedImportedObraId(obra.id);
       setImportedError('');
@@ -927,6 +929,13 @@ export function ObraDashboard({
           {id:'open' as const, label:'Em aberto', entries:open},
         ];
         const visible = groups.find(group => group.id === measurementFilter)?.entries ?? [];
+        const isPool = obra.id === 'obra-659445b8';
+        const fiscalKey = (entry:Lancamento) => String(entry.documentNumber??'').replace(/^NF[.\s:-]*/i,'').trim();
+        const fiscalNet = (entry:Lancamento) => poolFiscalNet?.[fiscalKey(entry)];
+        const fiscalRetention = (entry:Lancamento) => poolFiscalRetention?.[fiscalKey(entry)];
+        const pendingNet = (entry:Lancamento) => entry.status==='Pago'?0:fiscalNet(entry)===undefined?undefined:Math.max(0,Math.round((fiscalNet(entry)!-measurementReceivedAmount(entry))*100)/100);
+        const fiscalSum = (getter:(entry:Lancamento)=>number|undefined) => visible.every(e=>getter(e)!==undefined)?formatCurrency(visible.reduce((sum,e)=>sum+Math.round(getter(e)!*100),0)/100):'—';
+        const fiscalMoney = (value:number|undefined) => value===undefined?'—':formatCurrency(value);
         return <section className="surface-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 border-b border-slate-200">
             <h2 className="text-lg font-bold">Medições da obra</h2>
@@ -934,8 +943,9 @@ export function ObraDashboard({
           </div>
           <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
             {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
-              <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
-              <strong>{formatCurrency(group.id === 'paid' ? measurementReceivedTotal(group.entries) : measurementTotal(group.entries))}</strong>
+              <span className="block text-sm text-slate-600">{isPool ? group.id==='all'?'Faturadas (bruto)':group.id==='paid'?'Recebidas (líquido)':cashflowBreakdown.receitaAReceberLiquida?'Em aberto (líquido)':'Em aberto (bruto)' : group.label} · {group.entries.length}</span>
+              <strong>{formatCurrency(isPool && group.id==='open' && cashflowBreakdown.receitaAReceberLiquida ? cashflowBreakdown.receitaAReceber : group.id === 'paid' ? measurementReceivedTotal(group.entries) : measurementTotal(group.entries))}</strong>
+              {isPool && group.id==='open' && cashflowBreakdown.receitaAReceberLiquida && <span className="block text-xs text-slate-500 mt-1">Bruto em aberto: {formatCurrency(measurementTotal(group.entries))}</span>}
             </button>)}
           </div>
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
@@ -953,15 +963,17 @@ export function ObraDashboard({
             {receiptError && <p role="alert" className="w-full text-sm text-rose-700">{receiptError}</p>}
           </form>}
           {visible.length ? <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead><tr>{['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR DA MEDIÇÃO','VALOR RECEBIDO','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
+            <table className={isPool?'w-full min-w-[1180px] text-sm':'w-full min-w-[760px] text-sm'}>
+              <thead><tr>{(isPool?['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR BRUTO','RETENÇÕES','VALOR LÍQUIDO','VALOR RECEBIDO','A RECEBER (LÍQUIDO)','Ações']:['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR DA MEDIÇÃO','VALOR RECEBIDO','Ações']).map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
               <tbody>{visible.map(entry => <tr key={entry.id} className="border-t border-slate-100">
                 <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? (entry.receivedAmount ? 'Parcialmente recebida' : 'Em aberto') : 'Prevista'}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{entry.id.startsWith('imported-cash:') ? (importedMeasurements.get(entry.id) == null ? '—' : formatCurrency(Number(importedMeasurements.get(entry.id)))) : formatCurrency(entry.amount)}</td>
+                {isPool && <><td className="p-3 whitespace-nowrap">{fiscalMoney(fiscalRetention(entry))}</td><td className="p-3 font-semibold whitespace-nowrap">{fiscalMoney(fiscalNet(entry))}</td></>}
                 <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(measurementReceivedAmount(entry))}</td>
+                {isPool && <td className="p-3 font-semibold whitespace-nowrap">{fiscalMoney(pendingNet(entry))}</td>}
                 <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
                   <span className="text-slate-500">Recebimento importado</span>
                   {entry.amount > 0 && <button type="button" disabled={savingReceipt} className="text-left font-semibold text-blue-700" onClick={() => {
@@ -978,6 +990,7 @@ export function ObraDashboard({
                   <button type="button" onClick={() => onDeleteEntry(entry.id,entry.description)} className="font-semibold text-rose-700">Excluir</button>
                 </div>}</td>
               </tr>)}</tbody>
+              {isPool && <tfoot><tr className="border-t bg-slate-50 font-bold"><td colSpan={4} className="p-3">TOTAL ({visible.length} NFs)</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalRetention)}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalNet)}</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementReceivedTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(pendingNet)}</td><td/></tr></tfoot>}
             </table>
           </div> : <p className="p-8 text-center text-slate-500">{measurements.length ? 'Nenhuma medição nesta situação.' : 'Nenhuma medição cadastrada.'}</p>}
         </section>;
