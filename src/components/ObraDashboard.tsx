@@ -114,6 +114,7 @@ export function ObraDashboard({
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
   const [poolFiscalNet,setPoolFiscalNet] = useState<Record<string,number>|null>(null);
   const [poolFiscalRetention,setPoolFiscalRetention] = useState<Record<string,number>|null>(null);
+  const [poolFiscalDates,setPoolFiscalDates] = useState<Record<string,{emissao:string;vencimento:string;baixa_planilha:string|null}>|null>(null);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
   const importInFlight=useRef(false);
@@ -138,11 +139,12 @@ export function ObraDashboard({
       if(!active)return;
       if(!all.length&&obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');
       if(obra.id==='obra-659445b8'){
-        const fiscal=await db.from('obra_medicoes_fiscais').select('nf,valor_liquido,retencao_total').eq('obra_id',obra.id);
+        const fiscal=await db.from('obra_medicoes_fiscais').select('nf,valor_liquido,retencao_total,emissao,vencimento,baixa_planilha').eq('obra_id',obra.id);
         if(!active)return;
         setPoolFiscalNet(fiscal.error||!fiscal.data?.length?null:Object.fromEntries(fiscal.data.map(r=>[String(r.nf),Number(r.valor_liquido)])));
         setPoolFiscalRetention(fiscal.error||!fiscal.data?.length?null:Object.fromEntries(fiscal.data.map(r=>[String(r.nf),Number(r.retencao_total)])));
-      } else {setPoolFiscalNet(null);setPoolFiscalRetention(null);}
+        setPoolFiscalDates(fiscal.error||!fiscal.data?.length?null:Object.fromEntries(fiscal.data.map(r=>[String(r.nf),{emissao:r.emissao,vencimento:r.vencimento,baixa_planilha:r.baixa_planilha}])));
+      } else {setPoolFiscalNet(null);setPoolFiscalRetention(null);setPoolFiscalDates(null);}
       setImportedRows(previous=>preserveUnchanged(previous,all));
       setConfirmedImportedObraId(obra.id);
       setImportedError('');
@@ -933,6 +935,9 @@ export function ObraDashboard({
         const fiscalKey = (entry:Lancamento) => String(entry.documentNumber??'').replace(/^NF[.\s:-]*/i,'').trim();
         const fiscalNet = (entry:Lancamento) => poolFiscalNet?.[fiscalKey(entry)];
         const fiscalRetention = (entry:Lancamento) => poolFiscalRetention?.[fiscalKey(entry)];
+        const fiscalDates = (entry:Lancamento) => poolFiscalDates?.[fiscalKey(entry)];
+        const fiscalDate = (value:string|null|undefined) => value?formatDateBR(value):'—';
+        const fiscalPaymentDate = (entry:Lancamento) => entry.status==='Pago' ? entry.id.startsWith('imported-cash:') ? formatDateBR(entry.date) : fiscalDate(fiscalDates(entry)?.baixa_planilha) : '—';
         const pendingNet = (entry:Lancamento) => entry.status==='Pago'?0:fiscalNet(entry)===undefined?undefined:Math.max(0,Math.round((fiscalNet(entry)!-measurementReceivedAmount(entry))*100)/100);
         const fiscalSum = (getter:(entry:Lancamento)=>number|undefined) => visible.every(e=>getter(e)!==undefined)?formatCurrency(visible.reduce((sum,e)=>sum+Math.round(getter(e)!*100),0)/100):'—';
         const fiscalMoney = (value:number|undefined) => value===undefined?'—':formatCurrency(value);
@@ -963,10 +968,10 @@ export function ObraDashboard({
             {receiptError && <p role="alert" className="w-full text-sm text-rose-700">{receiptError}</p>}
           </form>}
           {visible.length ? <div className="overflow-x-auto">
-            <table className={isPool?'w-full min-w-[1180px] text-sm':'w-full min-w-[760px] text-sm'}>
-              <thead><tr>{(isPool?['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR BRUTO','RETENÇÕES','VALOR LÍQUIDO','VALOR RECEBIDO','A RECEBER (LÍQUIDO)','Ações']:['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR DA MEDIÇÃO','VALOR RECEBIDO','Ações']).map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
+            <table className={isPool?'w-full min-w-[1400px] text-sm':'w-full min-w-[760px] text-sm'}>
+              <thead><tr>{(isPool?['Emissão da NF','Vencimento previsto','Data da baixa','Descrição','Nº da NF / documento','Situação','VALOR BRUTO','RETENÇÕES','VALOR LÍQUIDO','VALOR RECEBIDO','A RECEBER (LÍQUIDO)','Ações']:['Data da medição / baixa','Descrição','Nº da NF / documento','Situação','VALOR DA MEDIÇÃO','VALOR RECEBIDO','Ações']).map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
               <tbody>{visible.map(entry => <tr key={entry.id} className="border-t border-slate-100">
-                <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>
+                {isPool ? <><td className="p-3 whitespace-nowrap">{fiscalDate(fiscalDates(entry)?.emissao)}</td><td className="p-3 whitespace-nowrap font-medium">{fiscalDate(fiscalDates(entry)?.vencimento)}</td><td className="p-3 whitespace-nowrap">{fiscalPaymentDate(entry)}</td></> : <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td>}
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? (entry.receivedAmount ? 'Parcialmente recebida' : 'Em aberto') : 'Prevista'}</td>
@@ -990,7 +995,7 @@ export function ObraDashboard({
                   <button type="button" onClick={() => onDeleteEntry(entry.id,entry.description)} className="font-semibold text-rose-700">Excluir</button>
                 </div>}</td>
               </tr>)}</tbody>
-              {isPool && <tfoot><tr className="border-t bg-slate-50 font-bold"><td colSpan={4} className="p-3">TOTAL ({visible.length} NFs)</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalRetention)}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalNet)}</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementReceivedTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(pendingNet)}</td><td/></tr></tfoot>}
+              {isPool && <tfoot><tr className="border-t bg-slate-50 font-bold"><td colSpan={6} className="p-3">TOTAL ({visible.length} NFs)</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalRetention)}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalNet)}</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementReceivedTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(pendingNet)}</td><td/></tr></tfoot>}
             </table>
           </div> : <p className="p-8 text-center text-slate-500">{measurements.length ? 'Nenhuma medição nesta situação.' : 'Nenhuma medição cadastrada.'}</p>}
         </section>;
