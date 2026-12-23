@@ -297,12 +297,13 @@ export function ObraDashboard({
   const measurements = useMemo(() => {
         const manual = obra.lancamentos.filter(entry => entry.type === 'receita');
         const settledIds = new Set(settledEntries?.map(entry => entry.id) ?? []);
-        const imported = (settledEntries ?? []).filter(entry => entry.type === 'receita' && entry.id.startsWith('imported-cash:'));
+        const poolMeasuredIds = new Set(importedRows.filter(row => row.valor_medicao != null && Number(row.valor_medicao) > 0).map(row => 'imported-cash:' + row.id + ':credito'));
+        const imported = (settledEntries ?? []).filter(entry => entry.type === 'receita' && entry.id.startsWith('imported-cash:') && (obra.id !== 'obra-659445b8' || poolMeasuredIds.has(entry.id)));
         return [
           ...manual.filter(entry => !settledEntries || (entry.status !== 'Pago' && !entry.receivedAmount) || settledIds.has(entry.id)),
           ...imported,
         ].sort((first, second) => first.date.localeCompare(second.date));
-  }, [obra.lancamentos, settledEntries]);
+  }, [obra.id, obra.lancamentos, settledEntries, importedRows]);
   const measuredAmount = (entry: Lancamento) => entry.id.startsWith('imported-cash:')
     ? Number(importedMeasurements.get(entry.id) ?? 0)
     : entry.amount;
