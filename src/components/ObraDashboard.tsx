@@ -112,6 +112,7 @@ export function ObraDashboard({
   const [confirmedImportedObraId,setConfirmedImportedObraId]=useState<string|null>(null);
   const [lastImportedAt,setLastImportedAt]=useState('');
   const [importedRows,setImportedRows] = useState<CashRow[]>([]);
+  const [poolFiscalNet,setPoolFiscalNet] = useState<Record<string,number>|null>(null);
   const [importedError,setImportedError] = useState('');
   const [importedVersion,setImportedVersion] = useState(0);
   const importInFlight=useRef(false);
@@ -135,6 +136,11 @@ export function ObraDashboard({
       }
       if(!active)return;
       if(!all.length&&obra.id==='obra-17b2805f')throw new Error('Nenhuma movimentação encontrada para esta obra.');
+      if(obra.id==='obra-659445b8'){
+        const fiscal=await db.from('obra_medicoes_fiscais').select('nf,valor_liquido').eq('obra_id',obra.id);
+        if(!active)return;
+        setPoolFiscalNet(fiscal.error||!fiscal.data?.length?null:Object.fromEntries(fiscal.data.map(r=>[String(r.nf),Number(r.valor_liquido)])));
+      } else setPoolFiscalNet(null);
       setImportedRows(previous=>preserveUnchanged(previous,all));
       setConfirmedImportedObraId(obra.id);
       setImportedError('');
@@ -453,11 +459,15 @@ export function ObraDashboard({
     let receitaAReceber = 0;
     let totalPago = 0;
     let totalPendente = 0;
+    const docKey = (doc:string) => String(doc??'').replace(/^NF[.\s:-]*/i,'').trim();
+    const poolNetReady = obra.id==='obra-659445b8' && poolFiscalNet!==null && obra.lancamentos.filter(l=>l.type==='receita' && l.status!=='Pago').every(l=>poolFiscalNet[docKey(l.documentNumber)]!==undefined);
     for (const l of obra.lancamentos) {
       if (l.type === 'receita') {
         const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
         receitaRecebida += recebido;
-        receitaAReceber += Math.max(0, l.amount - recebido);
+        if (obra.id!=='obra-659445b8' || l.status!=='Pago') {
+          receitaAReceber += Math.max(0, (poolNetReady ? poolFiscalNet![docKey(l.documentNumber)] : l.amount) - recebido);
+        }
       } else if (l.type === 'custo_realizado') {
         if (l.status === 'Pago') totalPago += l.amount;
         else totalPendente += l.amount;
@@ -470,10 +480,11 @@ export function ObraDashboard({
     return {
       receitaRecebida: Math.round(receitaRecebida * 100) / 100,
       receitaAReceber: Math.round(receitaAReceber * 100) / 100,
+      receitaAReceberLiquida: poolNetReady,
       totalPago: Math.round(totalPago * 100) / 100,
       totalPendente: Math.round(totalPendente * 100) / 100,
     };
-  }, [obra, settledEntries]);
+  }, [obra, settledEntries, poolFiscalNet]);
 
   const customCategories = useMemo(() => {
     const merged = new Set([
@@ -1180,7 +1191,7 @@ export function ObraDashboard({
                   {formatCurrency(displayedRevenue)}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
-                  A rec.: {formatCompactCurrency(cashflowBreakdown.receitaAReceber)}
+                  {obra.id==='obra-659445b8' ? cashflowBreakdown.receitaAReceberLiquida ? 'A rec. líquido:' : 'A rec. bruto:' : 'A rec.:'} {formatCompactCurrency(cashflowBreakdown.receitaAReceber)}
                 </span>
               </div>
             </div>
