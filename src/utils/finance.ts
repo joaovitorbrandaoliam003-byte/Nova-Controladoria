@@ -1095,7 +1095,7 @@ export function computeMonthlyBillingSeries(obras: Obra[]): MonthlyBillingPoint[
       bucket.total += l.amount;
       const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
       bucket.pago += recebido;
-      bucket.pendente += Math.max(0, l.amount - recebido);
+      if (l.status !== 'Pago') bucket.pendente += Math.max(0, l.amount - recebido);
       bucket.count += 1;
       revenueByMonth.set(mk, bucket);
     }
@@ -1235,6 +1235,7 @@ export function computeExpenseReport(
   let receitaContratadaTotal = 0;
   let receitaMedidaTotal = 0;
   let receitaRecebidaTotal = 0;
+  let receitaAReceberTotal = 0;
   let resultadoBaseTotal = 0;
   let orcamentoBaseTotal = 0;
   let aditivosPrevistosTotal = 0;
@@ -1264,7 +1265,9 @@ export function computeExpenseReport(
       const mk = toMonthKey(l.date);
       if (hasMonthRange && !inMonthRange(mk)) continue;
       obraReceitaMedida += l.amount;
-      obraReceitaRecebida += l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
+      const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
+      obraReceitaRecebida += recebido;
+      if (l.status !== 'Pago') receitaAReceberTotal += Math.max(0, l.amount - recebido);
       if (mk) {
         receitaByMonth.set(mk, (receitaByMonth.get(mk) ?? 0) + l.amount);
       }
@@ -1586,10 +1589,7 @@ export function computeExpenseReport(
   const receitaContratadaRounded = Math.round(receitaContratadaTotal * 100) / 100;
   const receitaMedidaRounded = Math.round(receitaMedidaTotal * 100) / 100;
   const receitaRecebidaRounded = Math.round(receitaRecebidaTotal * 100) / 100;
-  const receitaAReceberRounded = Math.max(
-    0,
-    Math.round((receitaMedidaRounded - receitaRecebidaRounded) * 100) / 100
-  );
+  const receitaAReceberRounded = Math.round(receitaAReceberTotal * 100) / 100;
 
   const orcamentoBaseRounded = Math.round(orcamentoBaseTotal * 100) / 100;
   const aditivosRounded = Math.round(aditivosPrevistosTotal * 100) / 100;

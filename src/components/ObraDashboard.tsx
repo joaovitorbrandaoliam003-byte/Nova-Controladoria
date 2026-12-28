@@ -469,7 +469,7 @@ export function ObraDashboard({
       if (l.type === 'receita') {
         const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
         receitaRecebida += recebido;
-        if (obra.id!=='obra-659445b8' || l.status!=='Pago') {
+        if (l.status!=='Pago') {
           receitaAReceber += Math.max(0, (poolNetReady ? poolFiscalNet![docKey(l.documentNumber)] : l.amount) - recebido);
         }
       } else if (l.type === 'custo_realizado') {

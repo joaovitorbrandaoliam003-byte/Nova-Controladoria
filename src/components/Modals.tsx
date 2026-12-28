@@ -1099,7 +1099,7 @@ export function EntryModal({
       setDocumentNumber('');
       setAmount('');
       setReceived('');
-      setStatus(defaultType === 'custo_previsto' ? 'Previsto' : 'Pago');
+      setStatus(defaultType === 'custo_previsto' ? 'Previsto' : defaultType === 'receita' ? 'Pendente' : 'Pago');
     }
   }, [isOpen, initialEntry, defaultCostCenterId, defaultType, defaultObraId, obras, costCenters, knownCategories]);
 
@@ -1143,7 +1143,12 @@ export function EntryModal({
     e.preventDefault();
     setError('');
     const parsedAmount = Number(amount);
+    const parsedReceived = Number(received || 0);
     const parsedQty = Number(quantity);
+    if (type === 'receita' && (!Number.isFinite(parsedReceived) || parsedReceived < 0 || (status === 'Pago' && !received.trim()))) {
+      setError('Informe o valor efetivamente recebido, inclusive zero quando aplicável.');
+      return;
+    }
     const cleanedUnit = unit.trim();
 
     if (!description.trim()) {
@@ -1202,7 +1207,7 @@ export function EntryModal({
           supplierOrClient: supplierOrClient.trim() || 'Não informado',
           documentNumber: documentNumber.trim() || 'S/N',
           amount: Math.round(parsedAmount * 100) / 100,
-          ...(type === 'receita' ? {receivedAmount: Number(received || 0)} : {}),
+          ...(type === 'receita' ? {receivedAmount: Math.round(parsedReceived * 100) / 100} : {}),
           status,
         },
         initialEntry?.id,
@@ -1382,8 +1387,11 @@ export function EntryModal({
                 role="radio"
                 aria-checked={type === 'receita'}
                 onClick={() => {
+                  if (type !== 'receita') {
+                    setReceived('');
+                    setStatus('Pendente');
+                  }
                   setType('receita');
-                  setStatus((prev) => (prev === 'Previsto' ? 'Pago' : prev));
                 }}
                 className={`relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-all duration-150 ${
                   type === 'receita'
@@ -1702,8 +1710,9 @@ export function EntryModal({
                 />
               </div>
               {type === 'receita' && <label className="block text-xs font-medium text-slate-700">
-                VALOR RECEBIDO
-                <input type="number" min="0" step="0.01" value={received} onChange={event => setReceived(event.target.value)} placeholder="0,00" className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"/>
+                VALOR EFETIVAMENTE RECEBIDO
+                <input type="number" min="0" step="0.01" value={received} onChange={event => setReceived(event.target.value)} placeholder="0,00" required={status === 'Pago'} className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"/>
+                <span className="mt-1 block text-xs font-normal text-slate-500">Use o valor real da baixa, mesmo quando menor que a medição.</span>
               </label>}
               <div>
                 <label htmlFor="entry-date" className="block text-xs font-medium text-slate-700 mb-1.5">
@@ -1747,7 +1756,7 @@ export function EntryModal({
                 className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
               />
             </div>
-            <div className={type === 'receita' ? 'hidden' : 'sm:col-span-1'}>
+            <div className="sm:col-span-1">
               <label htmlFor="entry-status" className="block text-xs font-medium text-slate-700 mb-1.5">
                 {type === 'receita'
                   ? 'Status do Recebimento'
@@ -1770,7 +1779,7 @@ export function EntryModal({
                   className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                 >
                   <option value="Pago">
-                    {type === 'receita' ? 'Pago (Recebido)' : 'Pago (Quitado)'}
+                    {type === 'receita' ? 'Já paga (quitada)' : 'Pago (Quitado)'}
                   </option>
                   <option value="Pendente">
                     {type === 'receita' ? 'Pendente (A Receber)' : 'Pendente (A Pagar)'}

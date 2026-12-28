@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { resolveReceiptSettlement } from '../src/utils/receiptSettlement';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -1627,9 +1628,19 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const receivedAmount = type === 'receita' && body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount) : undefined;
-      if (receivedAmount === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
-      if (receivedAmount !== undefined) status = receivedAmount >= amount ? 'Pago' : 'Pendente';
+      let receivedAmount: number | undefined;
+      if (type === 'receita') {
+        const submitted = body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount) : undefined;
+        if (submitted === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
+        const settlement = resolveReceiptSettlement({
+          measured: amount,
+          requestedReceived: submitted,
+          requestedStatus: VALID_ENTRY_STATUSES.includes(body.status) ? body.status : undefined,
+        });
+        if (settlement.ok === false) { res.status(400).json({error:settlement.error}); return; }
+        receivedAmount = settlement.receivedAmount;
+        status = settlement.status;
+      }
       let unit: string | undefined;
       let quantity: number | undefined;
       let unitPrice: number | undefined;
@@ -1960,14 +1971,22 @@ export function createApiApp(): express.Express {
         }
 
         if (type !== 'receita' && existing.received_amount != null) updates.received_amount = null;
-        if (type === 'receita' && (body.receivedAmount !== undefined || existing.received_amount != null)) {
-          const measured = Number(updates.amount ?? existing.amount);
-          const received = body.receivedAmount !== undefined
-            ? parseNonNegativeNumber(body.receivedAmount)
-            : body.status === 'Pago' ? measured : body.status === 'Pendente' ? 0 : Number(existing.received_amount);
-          if (received === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
-          updates.received_amount = received;
-          updates.status = received >= measured ? 'Pago' : 'Pendente';
+        if (type === 'receita') {
+          const submitted = body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount) : undefined;
+          if (submitted === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
+          const settlement = resolveReceiptSettlement({
+            measured: Number(updates.amount ?? existing.amount),
+            requestedReceived: submitted,
+            requestedStatus: VALID_ENTRY_STATUSES.includes(body.status) ? body.status : undefined,
+            previous: existing.type === 'receita' ? {
+              amount: Number(existing.amount),
+              receivedAmount: existing.received_amount == null ? undefined : Number(existing.received_amount),
+              status: existing.status,
+            } : undefined,
+          });
+          if (settlement.ok === false) { res.status(400).json({error:settlement.error}); return; }
+          updates.received_amount = settlement.receivedAmount;
+          updates.status = settlement.status;
         }
         const { data: updatedRow, error: updErr } = await sb
           .from('lancamentos')
@@ -2002,6 +2021,9 @@ export function createApiApp(): express.Express {
       const type: LancamentoType = VALID_ENTRY_TYPES.includes(body.type)
         ? body.type
         : entry.type;
+      const previousReceipt = entry.type === 'receita'
+        ? {amount: entry.amount, receivedAmount: entry.receivedAmount, status: entry.status}
+        : undefined;
 
       if (body.description !== undefined) {
         const description = cleanText(body.description, 180);
@@ -2037,13 +2059,19 @@ export function createApiApp(): express.Express {
         entry.status = body.status;
       }
 
-      if (type === 'receita' && (body.receivedAmount !== undefined || entry.receivedAmount !== undefined)) {
-        const received = body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount)
-          : body.status === 'Pago' ? entry.amount : body.status === 'Pendente' ? 0 : entry.receivedAmount ?? 0;
-        if (received === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
-        entry.receivedAmount = received;
-        entry.status = received >= entry.amount ? 'Pago' : 'Pendente';
-      } else if (type !== 'receita') {
+      if (type === 'receita') {
+        const submitted = body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount) : undefined;
+        if (submitted === null) { res.status(400).json({error:'Valor recebido inválido.'}); return; }
+        const settlement = resolveReceiptSettlement({
+          measured: entry.amount,
+          requestedReceived: submitted,
+          requestedStatus: VALID_ENTRY_STATUSES.includes(body.status) ? body.status : undefined,
+          previous: previousReceipt,
+        });
+        if (settlement.ok === false) { res.status(400).json({error:settlement.error}); return; }
+        entry.receivedAmount = settlement.receivedAmount;
+        entry.status = settlement.status;
+      } else {
         delete entry.receivedAmount;
       }
       entry.type = type;

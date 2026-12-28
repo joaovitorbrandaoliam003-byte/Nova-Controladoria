@@ -1304,3 +1304,23 @@ test('variable contract separates measured and received revenue, and tracks cost
   assert.equal(report.resultadoRealizadoTotal, 70000);
   assert.equal(computeObraSummary({...obra, lancamentos: entries.filter(l => l.type !== 'receita')}).resultadoRealizado, -630000);
 });
+
+test('quitada com valor recebido menor não vira uma medição em aberto nem altera o bruto', async () => {
+  const {resolveReceiptSettlement} = await import('./receiptSettlement');
+  const previous = {amount: 362098.46, receivedAmount: 320704.53, status: 'Pendente' as const};
+  const paid = resolveReceiptSettlement({measured: previous.amount, previous, requestedStatus:'Pago'});
+  assert.deepEqual(paid, {ok:true,receivedAmount:320704.53,status:'Pago'});
+  const editing = resolveReceiptSettlement({measured: previous.amount, previous:{...previous,status:'Pago'}, requestedReceived:310000, requestedStatus:'Pago'});
+  assert.deepEqual(editing, {ok:true,receivedAmount:310000,status:'Pago'});
+  assert.deepEqual(resolveReceiptSettlement({measured: previous.amount, previous:{...previous,status:'Pago'}, requestedStatus:'Pendente'}), {ok:true,receivedAmount:320704.53,status:'Pendente'});
+  assert.equal(resolveReceiptSettlement({measured:100,previous:{amount:100,receivedAmount:0,status:'Pendente'},requestedStatus:'Pago'}).ok,false);
+  assert.deepEqual(resolveReceiptSettlement({measured:100,requestedReceived:0,requestedStatus:'Pago'}),{ok:true,receivedAmount:0,status:'Pago'});
+  const obra: Obra = {...sampleProfitObra, lancamentos:[{id:'receipt-test',type:'receita',costCenterId:null,date:'2026-12-26',description:'Medição',supplierOrClient:'Cliente',documentNumber:'NF-TEST',amount:previous.amount,receivedAmount:previous.receivedAmount,status:'Pago'}]};
+  const month = computeMonthlyBillingSeries([obra]).find(point=>point.monthKey==='2026-12')!;
+  assert.equal(month.faturamentoPago,320704.53);
+  assert.equal(month.faturamentoPendente,0);
+  const report = computeExpenseReport([obra],{});
+  assert.equal(report.receitaMedidaTotal,362098.46);
+  assert.equal(report.receitaRecebidaTotal,320704.53);
+  assert.equal(report.receitaAReceberTotal,0);
+});
