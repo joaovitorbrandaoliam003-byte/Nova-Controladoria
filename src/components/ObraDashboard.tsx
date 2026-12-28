@@ -913,7 +913,47 @@ export function ObraDashboard({
         {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Movimentações Financeiras'],['measurements','Medições'],['dre','DRE Geral'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['cost-intelligence','Inteligência de Custos'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>{if(id==='ledger')setFinancialNature(undefined);setObraTab(id);}} className="project-tab">{label}</button>)}
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
-      {obraTab==='ledger' && <FinancialMovements onRemoveManual={onRemoveManual} key={obra.id} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
+      {obra.id==='obra-659445b8' && ['summary','ledger'].includes(obraTab) && (
+        <section className="surface-card rounded-xl p-4 sm:p-5 space-y-3" aria-label="Insumos e EPI/EPC por origem">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Insumos e EPI/EPC — PROJETELE x Fornecedores</h2>
+              <p className="text-xs text-slate-600">Movimentações de 2026, valores líquidos de estornos; não são custos adicionais.</p>
+            </div>
+            <button type="button" disabled={importedLoading} onClick={refreshImported} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-blue-800 disabled:opacity-50">Atualizar dados</button>
+          </div>
+          {confirmedImportedObraId!==obra.id ? (
+            <p role="status" className="text-sm text-slate-600">{importedError?'Não foi possível carregar os lançamentos.':'Carregando classificação por origem…'}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[530px] text-sm tabular-nums">
+                <thead className="bg-slate-50 text-slate-700">
+                  <tr><th scope="col" className="p-3 text-left">Segmento</th><th scope="col" className="p-3 text-right">PROJETELE</th><th scope="col" className="p-3 text-right">Fornecedores</th><th scope="col" className="p-3 text-right">Total líquido</th></tr>
+                </thead>
+                <tbody>
+                  {['Insumo','EPI/EPC'].map(family=>{
+                    const amounts=['PROJETELE','Fornecedores'].map(origin=>{
+                      const nature=family+' - '+origin;
+                      const matches=importedRows.filter(row=>row.data_baixa?.startsWith('2026-') && row.categoria_controladoria?.trim()===nature && Number(row.debito)!==0);
+                      return {nature,count:matches.length,cents:matches.reduce((sum,row)=>sum+Math.round(Number(row.debito)*100),0)};
+                    });
+                    return <tr key={family} className="border-b border-slate-200">
+                      <th scope="row" className="p-3 text-left font-semibold">{family}</th>
+                      {amounts.map(item=><td key={item.nature} className="p-3 text-right">
+                        <button type="button" aria-pressed={financialNature===item.nature} onClick={()=>{setFinancialNature(item.nature);setObraTab('ledger');}} className="font-semibold text-blue-800 underline underline-offset-2">{formatCurrency(item.cents/100)}</button>
+                        <span className="block text-xs text-slate-500">{item.count} lançamentos</span>
+                      </td>)}
+                      <td className="p-3 text-right font-bold">{formatCurrency(amounts.reduce((sum,item)=>sum+item.cents,0)/100)}</td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-slate-600">Clique no valor para consultar somente os lançamentos daquela origem.</p>
+            </div>
+          )}
+        </section>
+      )}
+      {obraTab==='ledger' && <FinancialMovements onRemoveManual={onRemoveManual} key={obra.id+":"+ (financialNature??"")} obra={obra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
       {awaitingResults && ['summary','dre'].includes(obraTab) && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed||importedError?'Resultado indisponível. Confira a carga das 13 competências e dos pagamentos.':'Carregando pagamentos e provisões das 13 competências…'} <button className="underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></p>}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {fpgRefreshError&&resultsReady&&<p role="status" className="text-amber-700">Não foi possível atualizar as provisões. Exibindo a última conciliação confirmada.</p>}
@@ -1264,7 +1304,7 @@ export function ObraDashboard({
           </div>
         </div>
       </section>
-      {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" paidSummary={usePaidMeasurements ? {count:paidMeasurements.length,revenue:displayedRevenue,spend:displayedSpend,result:displayedResult,balance:displayedBudgetBalance} : undefined} contract={obra.contractValue} budget={summary.totalPrevisto} />}
+      {obraTab === 'summary' && <ImportedFinancialSummary obra={obra} rows={importedRows} mode="summary" onViewNature={nature=>{setFinancialNature(nature);setObraTab("ledger");}} paidSummary={usePaidMeasurements ? {count:paidMeasurements.length,revenue:displayedRevenue,spend:displayedSpend,result:displayedResult,balance:displayedBudgetBalance} : undefined} contract={obra.contractValue} budget={summary.totalPrevisto} />}
       <BudgetControl obra={obra} customCategories={customCategories} paidByCategory={managerialBudget} provisions={provisions.length?provisionItems:undefined} transportBreakdown={transportBreakdown} payrollBreakdown={isAngloGold && payroll?.obraId === obra.id && payroll.totals && settledEntries ? payrollBreakdown : undefined} onViewEntries={nature=>{setFinancialNature(nature);setObraTab('ledger');}} />
 
 
