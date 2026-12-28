@@ -170,7 +170,7 @@ export function computeObraSummary(obra: Obra): ObraSummary {
     .filter((l) => l.type === 'custo_realizado')
     .reduce((acc, l) => acc + l.amount, 0);
 
-  const centrosCusto = obra.costCenters.map((cc) =>
+  let centrosCusto = obra.costCenters.map((cc) =>
     computeCentroCustoSummary(cc, obra.lancamentos, totalRealizadoGeral)
   );
 
@@ -182,12 +182,15 @@ export function computeObraSummary(obra: Obra): ObraSummary {
   const totalPrevisto = Math.round((orcamentoBase + totalLancamentosPrevistos) * 100) / 100;
   const totalRealizado = centrosCusto.reduce((acc, cc) => acc + cc.realizado, 0);
   const totalComprometido = totalRealizado;
-  const desvioOrcamentario = Math.round((totalPrevisto - totalRealizado) * 100) / 100;
-  const desvioProjetado = desvioOrcamentario;
-  const percentualOrcamentoConsumido =
-    totalPrevisto > 0 ? (totalRealizado / totalPrevisto) * 100 : totalRealizado > 0 ? 100 : 0;
-
   const variableContract = obra.contractMode === 'variable';
+  const hasBudget = totalPrevisto > 0;
+  if (variableContract && !hasBudget) {
+    centrosCusto = centrosCusto.map(cc => ({ ...cc, desvio: 0, desvioProjetado: 0, percentualExecutado: 0, situacao: 'no_orcamento' }));
+  }
+  const desvioOrcamentario = hasBudget ? Math.round((totalPrevisto - totalRealizado) * 100) / 100 : 0;
+  const desvioProjetado = desvioOrcamentario;
+  const percentualOrcamentoConsumido = hasBudget ? (totalRealizado / totalPrevisto) * 100 : 0;
+
   const receitaContratada = variableContract ? 0 : obra.contractValue;
   const receitaMedida = obra.lancamentos
     .filter((l) => l.type === 'receita')
@@ -265,7 +268,7 @@ export function computePortfolioSummary(obras: Obra[]): PortfolioSummary {
     0
   );
   const custoTotalComprometido = custoTotalRealizado;
-  const desvioTotalOrcamentario = Math.round((custoTotalPrevisto - custoTotalRealizado) * 100) / 100;
+  const desvioTotalOrcamentario = Math.round(summaries.filter(s => s.totalPrevisto > 0).reduce((sum, s) => sum + s.desvioOrcamentario, 0) * 100) / 100;
   const resultadoTotalRealizado = Math.round(summaries.reduce((acc, s) => acc + s.resultadoRealizado, 0) * 100) / 100;
   const resultadoBaseConsolidado = summaries.reduce((acc, s, i) => acc + (obras[i].financialBasis === 'cash' || obras[i].contractMode === 'variable' ? s.receitaMedida : s.receitaContratada), 0);
 
@@ -892,6 +895,7 @@ export function getCriticalCostCenters(obras: Obra[]): CriticalCostCenterAlert[]
 
   for (const obra of obras) {
     const summary = computeObraSummary(obra);
+    if (summary.totalPrevisto <= 0) continue;
     for (const cc of summary.centrosCusto) {
       if (cc.situacao === 'estourado' || cc.situacao === 'atencao') {
         alerts.push({
@@ -1095,9 +1099,21 @@ export function computeMonthlyBillingSeries(obras: Obra[]): MonthlyBillingPoint[
       bucket.total += l.amount;
       const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
       bucket.pago += recebido;
-      if (l.status !== 'Pago') bucket.pendente += Math.max(0, l.amount - recebido);
+      if (l.status !== 'Pago') bucket.pendente += l.receivableAmount ?? Math.max(0, l.amount - recebido);
       bucket.count += 1;
       revenueByMonth.set(mk, bucket);
+    }
+    // Open invoices are shown by due date, but never included as cash received.
+    for (const entry of obra.reportingMeasurements ?? []) {
+      if (entry.status === 'Pago') continue;
+      const pending = entry.receivableAmount ?? Math.max(0, entry.amount - (entry.receivedAmount ?? 0));
+      const mk = toMonthKey(entry.receivableDate || entry.date);
+      if (!mk || pending <= 0) continue;
+      if (!minMonth || mk < minMonth) minMonth = mk;
+      if (!maxMonth || mk > maxMonth) maxMonth = mk;
+      const bucket = revenueByMonth.get(mk) ?? {total:0,pago:0,pendente:0,count:0};
+      bucket.pendente += pending;
+      revenueByMonth.set(mk,bucket);
     }
   }
 
@@ -1267,12 +1283,17 @@ export function computeExpenseReport(
       obraReceitaMedida += l.amount;
       const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
       obraReceitaRecebida += recebido;
-      if (l.status !== 'Pago') receitaAReceberTotal += Math.max(0, l.amount - recebido);
+      if (!obra.reportingMeasurements && l.status !== 'Pago') receitaAReceberTotal += l.receivableAmount ?? Math.max(0, l.amount - recebido);
       if (mk) {
         receitaByMonth.set(mk, (receitaByMonth.get(mk) ?? 0) + l.amount);
       }
     }
 
+    if (obra.reportingMeasurements) {
+      const measured = obra.reportingMeasurements.filter(l => l.type === 'receita' && (!hasMonthRange || inMonthRange(toMonthKey(l.date))));
+      obraReceitaMedida = measured.reduce((sum, l) => sum + l.amount, 0);
+      receitaAReceberTotal += measured.filter(l => l.status !== 'Pago').reduce((sum, l) => sum + (l.receivableAmount ?? Math.max(0, l.amount - (l.receivedAmount ?? 0))), 0);
+    }
     const variableContract = obra.contractMode === 'variable';
     const obraReceitaContratada = variableContract ? 0 : Math.max(0, obra.contractValue);
     const obraResultadoBase = obra.financialBasis === 'cash' ? obraReceitaRecebida : variableContract ? obraReceitaMedida : obraReceitaContratada;
@@ -1380,17 +1401,20 @@ export function computeExpenseReport(
       supplierBuckets.set(supplierKey, supBucket);
     }
 
+    if (obra.reportingPendingCosts) {
+      obraPendente += obra.reportingPendingCosts.filter(l =>
+        (!entryTypeFilter || l.type === entryTypeFilter) &&
+        (!statusFilter || l.status === statusFilter) &&
+        (!hasMonthRange || inMonthRange(toMonthKey(l.date))) &&
+        (!categoryFilter || (l.costCategory || ccMap.get(l.costCenterId ?? '')?.category || 'Geral') === categoryFilter)
+      ).reduce((sum, l) => sum + l.amount, 0);
+    }
     const obraBaseRounded = Math.round(obraBaseBudget * 100) / 100;
     const obraAditivosRounded = Math.round(obraAditivos * 100) / 100;
     const obraPrevistoTotal = Math.round((obraBaseRounded + obraAditivosRounded) * 100) / 100;
     const obraRealizadoRounded = Math.round(obraRealizado * 100) / 100;
-    const obraDesvio = Math.round((obraPrevistoTotal - obraRealizadoRounded) * 100) / 100;
-    const obraPct =
-      obraPrevistoTotal > 0
-        ? Math.round((obraRealizadoRounded / obraPrevistoTotal) * 1000) / 10
-        : obraRealizadoRounded > 0
-        ? 100
-        : 0;
+    const obraDesvio = obraPrevistoTotal > 0 ? Math.round((obraPrevistoTotal - obraRealizadoRounded) * 100) / 100 : 0;
+    const obraPct = obraPrevistoTotal > 0 ? Math.round((obraRealizadoRounded / obraPrevistoTotal) * 1000) / 10 : 0;
 
     const obraResultadoRealizado =
       Math.round((obraResultadoBase - obraRealizadoRounded) * 100) / 100;
@@ -1402,7 +1426,7 @@ export function computeExpenseReport(
         : 0;
 
     let situacao: CentroCustoSituacao = 'no_orcamento';
-    if (obraRealizadoRounded > obraPrevistoTotal + 0.005) {
+    if (obraPrevistoTotal > 0 && obraRealizadoRounded > obraPrevistoTotal + 0.005) {
       situacao = 'estourado';
     } else if (obraPrevistoTotal > 0 && obraRealizadoRounded / obraPrevistoTotal >= 0.9) {
       situacao = 'atencao';
@@ -1598,14 +1622,10 @@ export function computeExpenseReport(
   const comprometidoRounded = realizadoRounded;
   const pagoRounded = Math.round(pagoTotal * 100) / 100;
   const pendenteRounded = Math.round(pendenteTotal * 100) / 100;
-  const desvioTotal = Math.round((previstoTotal - realizadoRounded) * 100) / 100;
+  const realizadoComparavel = byObra.filter(row => row.previstoTotal > 0).reduce((sum, row) => sum + row.realizadoTotal, 0);
+  const desvioTotal = Math.round((previstoTotal - realizadoComparavel) * 100) / 100;
   const desvioProjetadoTotal = desvioTotal;
-  const percentualExecutado =
-    previstoTotal > 0
-      ? Math.round((realizadoRounded / previstoTotal) * 1000) / 10
-      : realizadoRounded > 0
-      ? 100
-      : 0;
+  const percentualExecutado = previstoTotal > 0 ? Math.round((realizadoComparavel / previstoTotal) * 1000) / 10 : 0;
 
   const hasVariableContracts = scopedObras.some(obra => obra.contractMode === 'variable');
   const resultadoPrevistoTotal = hasVariableContracts ? 0 : Math.round((receitaContratadaRounded - previstoTotal) * 100) / 100;
@@ -1851,6 +1871,12 @@ export type TrendDirection = 'up' | 'down' | 'flat';
 
 export interface PortfolioKpiMetrics {
   hasVariableContracts?: boolean;
+  variableCount: number;
+  receitaMedidaVariavel: number;
+  budgetedCount: number;
+  custoComparavel: number;
+  custoSemOrcamento: number;
+  semOrcamentoCount: number;
   receitaContratada: number;
   receitaMedida: number;
   receitaAMedir: number;
@@ -1913,10 +1939,11 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
   const alerts = getCriticalCostCenters(obras);
 
   const receitaContratada = portfolio.receitaTotalContratada;
-  const receitaMedida = portfolio.receitaTotalMedida;
-  const receitaAMedir = Math.max(0, Math.round((receitaContratada - receitaMedida) * 100) / 100);
-  const percentualMedido =
-    receitaContratada > 0 ? Math.round((receitaMedida / receitaContratada) * 1000) / 10 : 0;
+  const receitaMedida = report.receitaMedidaTotal;
+  const receitaMedidaVariavel = report.byObra.filter(row => row.variableContract).reduce((sum, row) => sum + row.receitaMedida, 0);
+  const receitaMedidaFixa = receitaMedida - receitaMedidaVariavel;
+  const receitaAMedir = Math.max(0, Math.round((receitaContratada - receitaMedidaFixa) * 100) / 100);
+  const percentualMedido = receitaContratada > 0 ? Math.round((receitaMedidaFixa / receitaContratada) * 1000) / 10 : 0;
   const receitaTrend: TrendDirection = percentualMedido > 0.05 ? 'up' : 'flat';
 
   const receitaRecebida = report.receitaRecebidaTotal;
@@ -1932,15 +1959,16 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
     receitaContratada > 0 ? Math.round((margemPrevista / receitaContratada) * 1000) / 10 : 0;
 
   const custoRealizado = portfolio.custoTotalRealizado;
+  const budgetedRows = report.byObra.filter(row => row.previstoTotal > 0);
+  const custoComparavel = budgetedRows.reduce((sum, row) => sum + row.realizadoTotal, 0);
+  const custoSemOrcamento = Math.round((custoRealizado - custoComparavel) * 100) / 100;
   const custoPago = report.pagoTotal;
   const custoAPagar = report.pendenteTotal;
   const percentualPagoSobreGasto =
     custoRealizado > 0 ? Math.round((custoPago / custoRealizado) * 1000) / 10 : 0;
   const custoVariacaoPrevistoPercent =
     custoPrevisto > 0
-      ? Math.round(((custoRealizado - custoPrevisto) / custoPrevisto) * 1000) / 10
-      : custoRealizado > 0
-      ? 100
+      ? Math.round(((custoComparavel - custoPrevisto) / custoPrevisto) * 1000) / 10
       : 0;
   const custoTrend: TrendDirection =
     custoVariacaoPrevistoPercent > 0.05
@@ -1952,9 +1980,7 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
   const saldoOrcamentario = portfolio.desvioTotalOrcamentario;
   const percentualExecucaoPrevisto =
     custoPrevisto > 0
-      ? Math.round((custoRealizado / custoPrevisto) * 1000) / 10
-      : custoRealizado > 0
-      ? 100
+      ? Math.round((custoComparavel / custoPrevisto) * 1000) / 10
       : 0;
   const percentualConsumoContrato =
     receitaContratada > 0 ? Math.round((custoRealizado / receitaContratada) * 1000) / 10 : 0;
@@ -1969,13 +1995,8 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
   let pendenciasAPagarCount = 0;
   let pendenciasAReceberCount = 0;
   for (const obra of obras) {
-    for (const l of obra.lancamentos) {
-      if (l.type === 'custo_realizado' && l.status !== 'Pago') {
-        pendenciasAPagarCount += 1;
-      } else if (l.type === 'receita' && l.status !== 'Pago') {
-        pendenciasAReceberCount += 1;
-      }
-    }
+    pendenciasAPagarCount += (obra.reportingPendingCosts ?? obra.lancamentos).filter(l => l.type === 'custo_realizado' && l.status !== 'Pago').length;
+    pendenciasAReceberCount += (obra.reportingMeasurements ?? obra.lancamentos).filter(l => l.type === 'receita' && l.status !== 'Pago').length;
   }
   const pendenciasFinanceirasTotal = Math.round((custoAPagar + receitaAReceber) * 100) / 100;
   const pendenciasCount = pendenciasAPagarCount + pendenciasAReceberCount;
@@ -1995,7 +2016,9 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
 
   const estouradosCount = alerts.filter((a) => a.situacao === 'estourado').length;
   const atencaoCount = alerts.filter((a) => a.situacao === 'atencao').length;
-  const totalCcCount = obras.reduce((acc, o) => acc + o.costCenters.length, 0);
+  const budgetedIds = new Set(budgetedRows.map(row => row.obraId));
+  const semOrcamentoCount = obras.filter(o => !budgetedIds.has(o.id)).length;
+  const totalCcCount = obras.filter(o => budgetedIds.has(o.id)).reduce((acc, o) => acc + o.costCenters.length, 0);
   const noOrcamentoCount = Math.max(0, totalCcCount - estouradosCount - atencaoCount);
 
   const lancamentosCount = obras.reduce((acc, o) => acc + o.lancamentos.length, 0);
@@ -2024,6 +2047,12 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
 
   return {
     hasVariableContracts: obras.some(obra => obra.contractMode === 'variable'),
+    variableCount: obras.filter(obra => obra.contractMode === 'variable').length,
+    receitaMedidaVariavel,
+    budgetedCount: budgetedRows.length,
+    custoComparavel,
+    custoSemOrcamento,
+    semOrcamentoCount,
     receitaContratada,
     receitaMedida,
     receitaAMedir,

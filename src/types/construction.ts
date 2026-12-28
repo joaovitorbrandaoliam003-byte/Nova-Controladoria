@@ -190,12 +190,18 @@ export interface Lancamento {
   documentNumber: string;
   amount: number;
   receivedAmount?: number;
+  /** Read-only net amount still due, when the fiscal record supplies one. */
+  receivableAmount?: number;
+  receivableDate?: string;
   status: LancamentoPaymentStatus;
 }
 
 export interface Obra {
   /** Read-only reporting projection; never persisted. */
   financialBasis?: 'cash';
+  /** Read-only gross/receivable detail for the cash dashboard and reports. */
+  reportingMeasurements?: Lancamento[];
+  reportingPendingCosts?: Lancamento[];
   id: string;
   code: string;
   name: string;

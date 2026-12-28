@@ -1324,3 +1324,39 @@ test('quitada com valor recebido menor não vira uma medição em aberto nem alt
   assert.equal(report.receitaRecebidaTotal,320704.53);
   assert.equal(report.receitaAReceberTotal,0);
 });
+
+test('dashboard POOL projects gross measurements, actual receipts and fiscal net receivables independently', async () => {
+  const {portfolioFinancialView,grossMeasured} = await import('./portfolioFinancialView');
+  const obra: Obra = {...sampleProfitObra,id:'obra-659445b8',contractMode:'variable',contractValue:0,lancamentos:[
+    {id:'pending-nf',type:'receita',costCenterId:null,date:'2026-12-01',description:'NF',supplierOrClient:'Cliente',documentNumber:'NF.2',amount:200,receivedAmount:0,status:'Pendente'},
+  ]};
+  const base={obra_id:obra.id,data_baixa:'2026-12-05',vencimento:null,contraparte:'Cliente',titulo_parcela:'',documento:'NF.1',codigo_plano:'',plano_financeiro:'Medição',credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0};
+  const rows=[{...base,id:'paid',credito:80,valor_medicao:100},{...base,id:'not-measurement',credito:900},{...base,id:'cost',credito:0,debito:70,plano_financeiro:'Mão de Obra Direta'}];
+  const fiscal=[{obra_id:obra.id,nf:'2',valor_liquido:175,competencia:null,emissao:'2026-12-01'}];
+  const cash=portfolioFinancialView(obra,rows,fiscal,true);
+  const metrics=computePortfolioKpiMetrics([cash]);
+  assert.equal(grossMeasured(cash),300);
+  assert.equal(metrics.receitaMedida,300);
+  assert.equal(metrics.receitaRecebida,80);
+  assert.equal(metrics.receitaAReceber,175);
+  assert.equal(computeMonthlyBillingSeries([cash]).reduce((sum,p)=>sum+p.faturamentoPendente,0),175);
+  assert.equal(metrics.caixaReal,10);
+  assert.equal(metrics.budgetedCount,0);
+  assert.equal(metrics.estouradosCount,0);
+  assert.equal(metrics.semOrcamentoCount,1);
+  assert.equal(metrics.saldoOrcamentario,0);
+  assert.equal(metrics.percentualExecucaoPrevisto,0);
+  assert.equal(getCriticalCostCenters([cash]).length,0);
+  const mixed=computePortfolioKpiMetrics([sampleProfitObra,cash]);
+  assert.equal(mixed.receitaContratada,1000000);
+  assert.equal(mixed.receitaMedidaVariavel,300);
+  assert.equal(mixed.custoRealizado,630070);
+  assert.equal(mixed.custoComparavel,630000);
+  assert.equal(mixed.custoSemOrcamento,70);
+  assert.equal(mixed.percentualExecucaoPrevisto,90);
+  assert.equal(mixed.saldoOrcamentario,70000);
+  const competence=portfolioFinancialView(obra,rows,fiscal,false);
+  assert.equal(computeObraSummary(competence).receitaMedida,300);
+  assert.equal(computeExpenseReport([competence],{}).receitaRecebidaTotal,80);
+  assert.equal(computeExpenseReport([competence],{}).receitaAReceberTotal,175);
+});

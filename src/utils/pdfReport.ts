@@ -491,23 +491,27 @@ export function buildConsolidatedPdfReportModel(
       ? `${singleObra.code} - ${singleObra.name} (${singleObra.client})`
       : `${report.totalObras} ${report.totalObras === 1 ? 'obra' : 'obras'} no escopo consolidado`);
 
+  const hasBudget=report.previstoTotal>0;
+  const hasUnbudgeted=report.byObra.some(row=>row.previstoTotal<=0);
+  const onlyVariable=report.hasVariableContracts && report.byObra.every(row=>row.variableContract);
+  const variableMeasured=report.byObra.filter(row=>row.variableContract).reduce((sum,row)=>sum+row.receitaMedida,0);
   const kpis: ObraPdfKpiBlock[] = [
     {
-      label: report.hasVariableContracts ? 'Contratos fixos (valor global)' : 'Valor Global do Contrato',
-      value: formatCurrency(report.receitaContratadaTotal),
-      detail: cashBasis ? `Recebido: ${formatCurrency(report.receitaRecebidaTotal)}` : `Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
+      label: onlyVariable?'Receita medida acumulada':report.hasVariableContracts?'Contratos fixos (valor global)':'Valor Global do Contrato',
+      value: formatCurrency(onlyVariable?report.receitaMedidaTotal:report.receitaContratadaTotal),
+      detail: report.hasVariableContracts&&!onlyVariable?`Medições variáveis: ${formatCurrency(variableMeasured)}`:cashBasis?`Recebido: ${formatCurrency(report.receitaRecebidaTotal)}`:`Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
       tone: 'neutral',
     },
     {
       label: 'Valor Previsto',
-      value: formatCurrency(report.previstoTotal),
-      detail: report.hasVariableContracts ? 'Margem final prevista indisponível' : `Margem prev.: ${formatSignedCurrency(report.resultadoPrevistoTotal)}`,
+      value: hasBudget?formatCurrency(report.previstoTotal):'Não aplicável',
+      detail: !hasBudget?'Sem orçamento cadastrado':report.hasVariableContracts ? 'Margem final prevista indisponível' : `Margem prev.: ${formatSignedCurrency(report.resultadoPrevistoTotal)}`,
       tone: report.resultadoPrevistoTotal >= -0.005 ? 'blue' : 'rose',
     },
     {
       label: 'Valor Gasto',
       value: formatCurrency(report.realizadoTotal),
-      detail: `Saldo prev.: ${formatSignedCurrency(report.desvioTotal)} (${formatPercent(report.percentualExecutado)})`,
+      detail: hasBudget?`Saldo das obras orçadas: ${formatSignedCurrency(report.desvioTotal)} (${formatPercent(report.percentualExecutado)})`:'Sem comparação orçamentária',
       tone: report.desvioTotal < -0.005 ? 'rose' : 'neutral',
     },
     {
@@ -547,11 +551,11 @@ export function buildConsolidatedPdfReportModel(
       ccLabel: `${row.ccCode} · ${row.ccName}`,
       contrato: row.variableContract ? 'Por medição' : formatCurrency(row.receitaContratada),
       medido: formatCurrency(row.receitaMedida),
-      previsto: formatCurrency(row.previstoTotal),
+      previsto: row.previstoTotal>0?formatCurrency(row.previstoTotal):'—',
       realizado: formatCurrency(row.realizadoTotal),
-      desvio: formatSignedCurrency(row.desvio),
+      desvio: row.previstoTotal>0?formatSignedCurrency(row.desvio):'—',
       resultado: `${getResultadoLabel(row.statusResultado)} ${formatSignedCurrency(row.resultadoRealizado)}`,
-      situacao: getSituacaoLabel(row.situacao),
+      situacao: row.previstoTotal>0?getSituacaoLabel(row.situacao):'Sem orçamento',
       statusResultado: row.statusResultado,
     })),
     categoryRows: report.byCategory
@@ -563,7 +567,7 @@ export function buildConsolidatedPdfReportModel(
         realizado: formatCurrency(c.realizado),
         pago: formatCurrency(c.pago),
         pendente: formatCurrency(c.pendente),
-        desvio: c.previsto > 0 ? formatSignedCurrency(c.desvio) : '-',
+        desvio: !hasUnbudgeted&&c.previsto > 0 ? formatSignedCurrency(c.desvio) : '-',
         part: formatPercent(c.participacaoRealizadoPercent),
       })),
     supplierRows: report.bySupplier.slice(0, 25).map((s) => ({

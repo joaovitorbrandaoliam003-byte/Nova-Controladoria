@@ -564,6 +564,7 @@ export function MonthlyBillingChart({
 }
 
 interface CategoryBreakdownChartProps {
+  actualOnly?: boolean;
   items: CategoryCostSummary[];
   customCategories?: string[];
   totalGlobalBudget?: number;
@@ -592,13 +593,15 @@ const DONUT_PALETTE = [
 ];
 
 export function CategoryBreakdownChart({
-  items,
+  items: sourceItems,
+  actualOnly=false,
   customCategories = [],
   totalGlobalBudget,
   onQuickAction,
   onOpenSettings,
   actionLabel = '+ Lançar Custo',
 }: CategoryBreakdownChartProps) {
+  const items=useMemo(()=>actualOnly?sourceItems.map(item=>({...item,previsto:0,desvio:0,percentualExecutado:0})):sourceItems,[sourceItems,actualOnly]);
   const [view, setView] = useState<'grafico' | 'tabela'>('grafico');
   const [collapsed, setCollapsed] = useState(false);
   const [groupFilter, setGroupFilter] = useState<string>('todas');
@@ -703,7 +706,7 @@ export function CategoryBreakdownChart({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Custos por Natureza: Valor Previsto vs. Valor Gasto
+              {actualOnly ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Valor Gasto'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {items.length} {items.length === 1 ? 'natureza ativa' : 'naturezas ativas'} · mão de obra, máquinas, materiais, etapas e personalizadas.
@@ -803,14 +806,10 @@ export function CategoryBreakdownChart({
           </div>
           <div>
             <span className="text-slate-500">
-              {selectedItem.previsto > 0 ? 'Valor Previsto na Natureza' : 'Valor Previsto Total'}
+              {actualOnly ? 'Base' : selectedItem.previsto > 0 ? 'Valor Previsto na Natureza' : 'Valor Previsto Total'}
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-blue-700 whitespace-nowrap">
-              {formatCurrency(
-                selectedItem.previsto > 0
-                  ? selectedItem.previsto
-                  : totalGlobalBudget ?? 0
-              )}
+              {actualOnly ? 'Gasto realizado' : selectedItem.previsto > 0 ? formatCurrency(selectedItem.previsto) : totalGlobalBudget ? formatCurrency(totalGlobalBudget) : '—'}
             </p>
           </div>
           <div>

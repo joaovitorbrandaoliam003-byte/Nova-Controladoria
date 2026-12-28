@@ -1,5 +1,5 @@
-import {planningClient} from './ManagementView';
-import {obraFromCash,type CashRow} from '../utils/cashProjection';
+import {usePortfolioFinancialData} from './usePortfolioFinancialData';
+import {portfolioFinancialView} from '../utils/portfolioFinancialView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -70,13 +70,10 @@ export function ExpenseReportsView({
   onNewMeasurement,
   onOpenSettings,
 }: ExpenseReportsViewProps) {
-  const [cashRows,setCashRows]=useState<CashRow[]>([]);
-  const [cashError,setCashError]=useState('');
+  const {cashRows,fiscalRows,cashError,financialReady}=usePortfolioFinancialData(baseObras);
   const [cashBasis,setCashBasis]=useState(true);
-  useEffect(()=>{let active=true;const ids=new Set(baseObras.map(o=>o.id));setCashRows(previous=>previous.every(row=>ids.has(row.obra_id))?previous:previous.filter(row=>ids.has(row.obra_id)));if(!baseObras.length){setCashError('');return;}
-  (async()=>{const db=await planningClient();const result:CashRow[]=[];for(let start=0;;start+=500){const q=await db.from('obra_movimentacoes_financeiras').select('*').in('obra_id',baseObras.map(o=>o.id)).order('id').range(start,start+499);if(q.error)throw q.error;result.push(...q.data);if(q.data.length<500)break;}if(active){setCashRows(previous=>JSON.stringify(previous)===JSON.stringify(result)?previous:result);setCashError('');}})().catch(e=>{if(active)setCashError(e.message||String(e));});return()=>{active=false;};},[baseObras]);
-  const cashMode=cashBasis&&cashRows.length>0;
-  const obras=useMemo(()=>cashMode?baseObras.map(o=>obraFromCash(o,cashRows.filter(r=>r.obra_id===o.id))):baseObras,[baseObras,cashRows,cashMode]);
+  const cashMode=cashBasis;
+  const obras=useMemo(()=>baseObras.map(o=>portfolioFinancialView(o,cashRows.filter(r=>r.obra_id===o.id),fiscalRows,cashMode)),[baseObras,cashRows,fiscalRows,cashMode]);
   const [obraId, setObraId] = useState<string>(initialObraId || 'todas');
   const [monthFrom, setMonthFrom] = useState<string>('');
   const [monthTo, setMonthTo] = useState<string>('');
@@ -137,10 +134,10 @@ export function ExpenseReportsView({
 
   const scopedSingleObra = scopedObras.length === 1 ? scopedObras[0] : undefined;
 
-  const scopedTimeline = useMemo(
-    () => computePortfolioCostTimeline(scopedObras),
-    [scopedObras]
-  );
+  const budgetedObras=useMemo(()=>scopedObras.filter(obra=>computeObraSummary(obra).totalPrevisto>0),[scopedObras]);
+  const hasUnbudgeted=budgetedObras.length<scopedObras.length;
+  const hasBudget=report.previstoTotal>0;
+  const scopedTimeline=useMemo(()=>computePortfolioCostTimeline(budgetedObras),[budgetedObras]);
 
   const scopedCategoryBreakdown = useMemo(
     () => computeCategoryBreakdown(scopedObras, customCategories),
@@ -299,6 +296,7 @@ export function ExpenseReportsView({
   const targetObraIdForAction =
     effectiveObraId !== 'todas' ? effectiveObraId : obras[0]?.id;
 
+  if (!financialReady && baseObras.length) return <div className="surface-card p-8 text-center" role={cashError?'alert':'status'}>{cashError ? 'Não foi possível consultar as movimentações e medições: '+cashError : 'Carregando movimentações financeiras e medições…'}</div>;
   if (obras.length === 0) {
     return (
       <section className="rounded-2xl surface-card p-8 sm:p-12 text-center">
@@ -443,7 +441,7 @@ export function ExpenseReportsView({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="text-sm font-semibold text-slate-900">
             Filtros Analíticos do Relatório
-          </h2>{cashError&&<p role="alert">Caixa importado indisponível: {cashError}</p>}{cashRows.length>0&&<label className="block my-2 text-sm font-semibold">Base do relatório <select className="ml-2 rounded border p-1" value={cashBasis?'cash':'competencia'} onChange={ev=>setCashBasis(ev.target.value==='cash')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>}
+          </h2>{cashError&&<p role="alert">Caixa importado indisponível: {cashError}</p>}{obras.length>0&&<label className="block my-2 text-sm font-semibold">Base do relatório <select className="ml-2 rounded border p-1" value={cashBasis?'cash':'competencia'} onChange={ev=>setCashBasis(ev.target.value==='cash')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>}
           {hasActiveFilters && (
             <button
               type="button"
@@ -632,7 +630,7 @@ export function ExpenseReportsView({
               </span>
             </div>
             <p className="mt-2.5 text-[20px] sm:text-xl 2xl:text-[23px] font-bold font-mono tabular-nums tracking-tight text-blue-700 whitespace-nowrap">
-              {formatCurrency(report.previstoTotal)}
+              {hasBudget?formatCurrency(report.previstoTotal):'Não aplicável'}
             </p>
             <p className="mt-4 text-xs text-slate-500 tabular-nums">
               Margem prev. (Contrato − Prev.):{' '}
@@ -641,7 +639,7 @@ export function ExpenseReportsView({
                   report.resultadoPrevistoTotal >= 0 ? 'text-blue-700' : 'text-rose-700'
                 }`}
               >
-                {report.hasVariableContracts ? '—' : formatSignedCurrency(report.resultadoPrevistoTotal)}
+                {report.hasVariableContracts||!hasBudget ? '—' : formatSignedCurrency(report.resultadoPrevistoTotal)}
               </strong>
             </p>
           </div>
@@ -656,7 +654,7 @@ export function ExpenseReportsView({
                   isOverrun ? 'text-rose-700' : 'text-emerald-700'
                 }`}
               >
-                {isOverrun ? 'Estouro' : 'No limite'}
+                {hasBudget?(isOverrun ? 'Estouro nas obras orçadas' : 'Sem estouro nas obras orçadas'):'Sem orçamento'}
               </span>
             </div>
             <p className="mt-2.5 text-[20px] sm:text-xl 2xl:text-[23px] font-bold font-mono tabular-nums tracking-tight text-slate-950 whitespace-nowrap">
@@ -665,16 +663,16 @@ export function ExpenseReportsView({
             <div className="mt-4 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
                 <span className="truncate">
-                  Saldo prev.:{' '}
+                  Saldo das obras orçadas:{' '}
                   <strong className={`whitespace-nowrap ${isOverrun ? 'text-rose-700' : 'text-emerald-700'}`}>
-                    {formatSignedCurrency(report.desvioTotal)}
+                    {hasBudget?formatSignedCurrency(report.desvioTotal):'—'}
                   </strong>
                 </span>
                 <span className="font-mono font-semibold text-slate-800 shrink-0">
-                  {formatPercent(report.percentualExecutado)}
+                  {hasBudget?formatPercent(report.percentualExecutado):'—'}
                 </span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              {hasBudget&&<div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
                     report.percentualExecutado > 100
@@ -685,7 +683,7 @@ export function ExpenseReportsView({
                   }`}
                   style={{ width: `${Math.min(100, report.percentualExecutado)}%` }}
                 />
-              </div>
+              </div>}
             </div>
           </div>
 
@@ -776,7 +774,7 @@ export function ExpenseReportsView({
                 isOverrun ? 'text-rose-700' : 'text-emerald-700'
               }`}
             >
-              {formatSignedCurrency(report.desvioTotal)}
+              {hasBudget?formatSignedCurrency(report.desvioTotal):'—'}
             </p>
             <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-500">
               {report.realizadosCount} gastos · {report.previstosCount} previstos
@@ -796,7 +794,7 @@ export function ExpenseReportsView({
           <div className="px-6 py-4">
             <p className="text-xs text-slate-500">{cashMode?'Receita Recebida':'Receita Medida (Faturamento)'}</p>
             <p className="mt-1 font-mono text-sm font-bold tabular-nums text-emerald-700">
-              {formatCurrency(report.receitaMedidaTotal)}
+              {formatCurrency(cashMode?report.receitaRecebidaTotal:report.receitaMedidaTotal)}
             </p>
             <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-500">
               Rec.: {formatCompactCurrency(report.receitaRecebidaTotal)} · A rec.:{' '}
@@ -814,7 +812,7 @@ export function ExpenseReportsView({
               {formatSignedCurrency(report.saldoCaixaReal)}
             </p>
             <p className="mt-0.5 font-mono text-xs tabular-nums text-slate-500">
-              Caixa medido: {formatSignedCurrency(report.saldoCaixaMedido)}
+              Recebido − pago: {formatSignedCurrency(report.saldoCaixaReal)}
             </p>
           </div>
         </div>
@@ -822,25 +820,19 @@ export function ExpenseReportsView({
 
       {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
       <div ref={costCurveChartRef} data-pdf-chart="reports-cost-curve">
-        <CostEvolutionChart
-          obra={scopedSingleObra}
-          timelineOverride={scopedSingleObra ? undefined : scopedTimeline}
+        {budgetedObras.length ? <CostEvolutionChart
+          timelineOverride={scopedTimeline}
           title="Evolução Mensal: Valor Previsto vs. Valor Gasto"
-          subtitle={
-            scopedSingleObra
-              ? `Evolução mensal e acumulada da obra ${scopedSingleObra.code} (${
-                  scopedSingleObra.costCenters[0]?.code ?? 'CC-01'
-                }).`
-              : 'Evolução mensal e acumulada (Curva S) das obras filtradas.'
-          }
-        />
+          subtitle={hasUnbudgeted?'Somente obras com orçamento cadastrado.':'Evolução mensal e acumulada das obras filtradas.'}
+        />:<section className="surface-card p-6"><h2 className="font-semibold">Controle orçamentário</h2><p className="mt-2 text-sm text-slate-600">Não aplicável: sem orçamento cadastrado. Consulte os recebimentos e custos no gráfico mensal.</p></section>}
       </div>
 
       {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
       <div ref={categoryChartRef} data-pdf-chart="reports-category-breakdown">
         <CategoryBreakdownChart
           items={scopedCategoryBreakdown}
-          totalGlobalBudget={report.previstoTotal}
+          totalGlobalBudget={hasUnbudgeted?undefined:report.previstoTotal}
+          actualOnly={hasUnbudgeted}
           customCategories={customCategories}
           onOpenSettings={onOpenSettings}
           onQuickAction={() => onNewRealizedCost(targetObraIdForAction)}
@@ -865,6 +857,7 @@ export function ExpenseReportsView({
         <div ref={rechartsBudgetRef} data-pdf-chart="reports-recharts-budget">
           <ObraBudgetRechartsCard
             obrasWithSummaries={scopedObrasWithSummaries}
+            cashMode={cashMode}
             onSelectObra={onSelectObra}
           />
         </div>
@@ -959,12 +952,12 @@ export function ExpenseReportsView({
                           {formatCurrency(row.receitaMedida)}
                         </td>
                         <td className="py-4 px-3 text-right font-mono text-xs tabular-nums font-semibold text-blue-700 whitespace-nowrap">
-                          {formatCurrency(row.previstoTotal)}
+                          {row.previstoTotal>0?formatCurrency(row.previstoTotal):'—'}
                         </td>
                         <td className="py-4 px-3 text-right font-mono text-xs tabular-nums font-semibold text-slate-950 whitespace-nowrap">
                           {formatCurrency(row.realizadoTotal)}
                           <span className="block font-normal text-[10px] text-slate-500">
-                            {formatPercent(row.percentualExecutado)} exec.
+                            {row.previstoTotal>0?formatPercent(row.percentualExecutado)+' exec.':'Sem orçamento'}
                           </span>
                         </td>
                         <td
@@ -972,7 +965,7 @@ export function ExpenseReportsView({
                             row.desvio >= 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
-                          {formatSignedCurrency(row.desvio)}
+                          {row.previstoTotal>0?formatSignedCurrency(row.desvio):'—'}
                         </td>
                         <td className="py-4 px-3 text-right whitespace-nowrap">
                           <span
@@ -992,7 +985,7 @@ export function ExpenseReportsView({
                           </span>
                         </td>
                         <td className="py-4 px-3 text-center whitespace-nowrap">
-                          {row.situacao === 'estourado' ? (
+                          {row.previstoTotal<=0 ? <span className="text-slate-500">Sem orçamento</span> : row.situacao === 'estourado' ? (
                             <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
                               <AlertTriangle className="h-3.5 w-3.5" />
                               Estourado
@@ -1030,13 +1023,13 @@ export function ExpenseReportsView({
                       {report.totalObras === 1 ? 'obra' : 'obras'})
                     </td>
                     <td className="py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      {formatCurrency(report.receitaContratadaTotal)}
+                      {report.hasVariableContracts&&report.receitaContratadaTotal===0?'Por medição':formatCurrency(report.receitaContratadaTotal)}
                     </td>
                     <td className="py-4 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                       {formatCurrency(report.receitaMedidaTotal)}
                     </td>
                     <td className="py-4 px-3 text-right font-mono tabular-nums text-blue-700 whitespace-nowrap">
-                      {formatCurrency(report.previstoTotal)}
+                      {hasBudget?formatCurrency(report.previstoTotal):'—'}
                     </td>
                     <td className="py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                       {formatCurrency(report.realizadoTotal)}
@@ -1046,7 +1039,7 @@ export function ExpenseReportsView({
                         report.desvioTotal >= 0 ? 'text-emerald-700' : 'text-rose-700'
                       }`}
                     >
-                      {formatSignedCurrency(report.desvioTotal)}
+                      {hasBudget?formatSignedCurrency(report.desvioTotal):'—'}
                     </td>
                     <td
                       className={`py-4 px-3 text-right font-mono tabular-nums whitespace-nowrap ${
@@ -1112,7 +1105,7 @@ export function ExpenseReportsView({
                             : 'text-slate-500'
                         }`}
                       >
-                        {cat.previsto > 0 ? formatSignedCurrency(cat.desvio) : '—'}
+                        {!hasUnbudgeted&&cat.previsto > 0 ? formatSignedCurrency(cat.desvio) : '—'}
                       </td>
                       <td className="py-3.5 pl-3 pr-6 text-right font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
                         {formatPercent(cat.participacaoRealizadoPercent)}
@@ -1139,7 +1132,7 @@ export function ExpenseReportsView({
                       {formatCurrency(categoryTotals.pendente)}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      {formatSignedCurrency(categoryTotals.previsto - categoryTotals.realizado)}
+                      {!hasUnbudgeted?formatSignedCurrency(categoryTotals.previsto - categoryTotals.realizado):'—'}
                     </td>
                     <td className="py-3 pl-3 pr-6 text-right font-mono tabular-nums">
                       {categoryTotals.realizado > 0 ? '100,0%' : '0,0%'}
@@ -1309,7 +1302,7 @@ export function ExpenseReportsView({
                       <th className="py-3 px-3 text-right">Valor Previsto Mês</th>
                       <th className="py-3 px-3 text-right">Valor Gasto Mês</th>
                       <th className="py-3 px-3 text-right">Saldo Mês</th>
-                      <th className="py-3 px-3 text-right">Medido Mês</th>
+                      <th className="py-3 px-3 text-right">{cashMode?'Recebido mês':'Medido mês'}</th>
                       <th className="py-3 px-3 text-right">Caixa Mês</th>
                       <th className="py-3 px-3 text-right">Previsto Acum.</th>
                       <th className="py-3 px-3 text-right">Gasto Acum.</th>
@@ -1333,7 +1326,7 @@ export function ExpenseReportsView({
                             row.desvioPeriodo >= 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
-                          {formatSignedCurrency(row.desvioPeriodo)}
+                          {!hasUnbudgeted?formatSignedCurrency(row.desvioPeriodo):'—'}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs tabular-nums text-emerald-700 whitespace-nowrap">
                           {formatCurrency(row.receitaMedidaPeriodo)}
@@ -1356,7 +1349,7 @@ export function ExpenseReportsView({
                             row.desvioAcumulado >= 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
-                          {formatSignedCurrency(row.desvioAcumulado)}
+                          {!hasUnbudgeted?formatSignedCurrency(row.desvioAcumulado):'—'}
                         </td>
                       </tr>
                     ))}

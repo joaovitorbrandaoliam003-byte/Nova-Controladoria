@@ -11,6 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import { TrendingDown, TrendingUp } from 'lucide-react';
+import {grossMeasured} from '../utils/portfolioFinancialView';
 import type { Obra, ObraSummary } from '../types/construction';
 import {
   formatCompactCurrency,
@@ -26,6 +27,7 @@ interface ObraWithSummary {
 
 interface ObraBudgetRechartsCardProps {
   obrasWithSummaries: ObraWithSummary[];
+  cashMode?: boolean;
   onSelectObra: (obraId: string) => void;
   onNewObra?: () => void;
 }
@@ -36,6 +38,10 @@ interface ObraChartPoint {
   name: string;
   shortName: string;
   client: string;
+  variable: boolean;
+  hasBudget: boolean;
+  receitaBase: number;
+  cashMode: boolean;
   orcamento: number;
   gastos: number;
   contrato: number;
@@ -68,15 +74,16 @@ function BudgetComparisonTooltip({ active, payload }: CustomTooltipProps) {
       <div className="space-y-1 border-t border-slate-100 pt-2 font-mono tabular-nums">
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 font-sans">Valor Global do Contrato</span>
-          <span className="text-slate-700">{formatCurrency(pt.contrato)}</span>
+          <span className="text-slate-700">{pt.variable?'Por medição':formatCurrency(pt.contrato)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 font-sans">Receita medida</span>
           <span className="font-semibold text-emerald-700">{formatCurrency(pt.medido)}</span>
         </div>
+        {pt.cashMode&&<div className="flex items-center justify-between gap-4"><span className="text-slate-600 font-sans">Receita recebida</span><strong>{formatCurrency(pt.receitaBase)}</strong></div>}
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 font-sans">Valor Previsto</span>
-          <span className="font-semibold text-blue-700">{formatCurrency(pt.orcamento)}</span>
+          <span className="font-semibold text-blue-700">{pt.hasBudget?formatCurrency(pt.orcamento):'—'}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 font-sans">Valor Gasto</span>
@@ -95,13 +102,13 @@ function BudgetComparisonTooltip({ active, payload }: CustomTooltipProps) {
               pt.desvio >= 0 ? 'text-emerald-700' : 'text-rose-700'
             }`}
           >
-            {formatSignedCurrency(pt.desvio)}
+            {pt.hasBudget?formatSignedCurrency(pt.desvio):'—'}
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 font-sans">Execução</span>
           <span className="font-semibold text-slate-900">
-            {formatPercent(pt.percentualExec)}
+            {pt.hasBudget?formatPercent(pt.percentualExec):'—'}
           </span>
         </div>
       </div>
@@ -163,6 +170,7 @@ function ExecutionPercentTooltip({ active, payload }: CustomTooltipProps) {
 
 export function ObraBudgetRechartsCard({
   obrasWithSummaries,
+  cashMode=false,
   onSelectObra,
   onNewObra,
 }: ObraBudgetRechartsCardProps) {
@@ -174,8 +182,9 @@ export function ObraBudgetRechartsCard({
       const gastos = Math.round(summary.totalRealizado * 100) / 100;
       const percentualExec =
         Math.round(summary.percentualOrcamentoConsumido * 10) / 10;
-      const isOverBudget = gastos > orcamento + 0.005;
-      const isWarning = !isOverBudget && percentualExec >= 90;
+      const hasBudget=orcamento>0;
+      const isOverBudget = hasBudget && gastos > orcamento + 0.005;
+      const isWarning = hasBudget && !isOverBudget && percentualExec >= 90;
       const shortName =
         obra.name.length > 20 ? `${obra.name.slice(0, 18)}…` : obra.name;
 
@@ -185,10 +194,14 @@ export function ObraBudgetRechartsCard({
         name: obra.name,
         shortName,
         client: obra.client,
+        variable: obra.contractMode==='variable',
+        hasBudget,
+        receitaBase: cashMode ? summary.receitaMedida : grossMeasured(obra),
+        cashMode,
         orcamento,
         gastos,
         contrato: Math.round(summary.receitaContratada * 100) / 100,
-        medido: Math.round(summary.receitaMedida * 100) / 100,
+        medido: grossMeasured(obra),
         desvio: Math.round(summary.desvioOrcamentario * 100) / 100,
         percentualExec,
         resultado: Math.round(summary.resultadoRealizado * 100) / 100,
@@ -196,16 +209,18 @@ export function ObraBudgetRechartsCard({
         isWarning,
       };
     });
-  }, [obrasWithSummaries]);
+  }, [obrasWithSummaries,cashMode]);
+  const executionData=chartData.filter(item=>item.hasBudget);
+  const variableCount=chartData.filter(item=>item.variable).length;
 
   const totals = useMemo(() => {
     const orcamentoTotal = chartData.reduce((acc, item) => acc + item.orcamento, 0);
     const gastosTotal = chartData.reduce((acc, item) => acc + item.gastos, 0);
     const contratoTotal = chartData.reduce((acc, item) => acc + item.contrato, 0);
     const receitaMedidaTotal = chartData.reduce((acc, item) => acc + item.medido, 0);
-    const saldoTotal = orcamentoTotal - gastosTotal;
-    const execTotal =
-      orcamentoTotal > 0 ? (gastosTotal / orcamentoTotal) * 100 : gastosTotal > 0 ? 100 : 0;
+    const custosComparaveis=chartData.filter(item=>item.hasBudget).reduce((acc,item)=>acc+item.gastos,0);
+    const saldoTotal=orcamentoTotal-custosComparaveis;
+    const execTotal=orcamentoTotal>0?custosComparaveis/orcamentoTotal*100:0;
     const estouradas = chartData.filter((item) => item.isOverBudget).length;
     return {
       orcamentoTotal,
@@ -240,10 +255,10 @@ export function ObraBudgetRechartsCard({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Valor Global do Contrato, Valor Previsto e Valor Gasto por Obra
+            Receita e custos por obra
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Compare Valor Global do Contrato, Valor Previsto e Valor Gasto entre todas as obras. Clique em uma barra para abrir a obra.
+            Compare receitas e gastos de todas as obras; a execução orçamentária inclui apenas obras com orçamento cadastrado.
           </p>
         </div>
 
@@ -258,7 +273,7 @@ export function ObraBudgetRechartsCard({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Contrato, Previsto & Gasto
+              Receita, Previsto & Gasto
             </button>
             <button
               type="button"
@@ -280,7 +295,7 @@ export function ObraBudgetRechartsCard({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Contrato/Medido vs. Gasto
+              Receita vs. Gasto
             </button>
           </div>
         </div>
@@ -289,18 +304,18 @@ export function ObraBudgetRechartsCard({
       {/* Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4 text-xs">
         <div>
-          <span className="text-slate-500">Valor Global do Contrato</span>
+          <span className="text-slate-500">{variableCount===chartData.length&&variableCount>0?'Receita medida':'Contratos fixos'}</span>
           <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-emerald-700">
-            {formatCurrency(totals.contratoTotal)}
+            {formatCurrency(variableCount===chartData.length&&variableCount>0?totals.receitaMedidaTotal:totals.contratoTotal)}
           </p>
           <span className="block font-mono text-[11px] text-slate-600">
-            Medido: {formatCompactCurrency(totals.receitaMedidaTotal)}
+            {cashMode?'Recebido: '+formatCompactCurrency(chartData.reduce((sum,item)=>sum+item.receitaBase,0)):'Medido: '+formatCompactCurrency(totals.receitaMedidaTotal)}
           </span>
         </div>
         <div>
           <span className="text-slate-500">Valor Previsto</span>
           <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-blue-700">
-            {formatCurrency(totals.orcamentoTotal)}
+            {executionData.length?formatCurrency(totals.orcamentoTotal):'—'}
           </p>
         </div>
         <div>
@@ -313,19 +328,19 @@ export function ObraBudgetRechartsCard({
               totals.saldoTotal >= 0 ? 'text-slate-600' : 'text-rose-700'
             }`}
           >
-            Saldo (Prev. − Gasto): {formatSignedCurrency(totals.saldoTotal)}
+            Saldo das obras orçadas: {executionData.length?formatSignedCurrency(totals.saldoTotal):'—'}
           </span>
         </div>
         <div>
           <span className="text-slate-500">Execução média · Situação</span>
           <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">
-            {formatPercent(totals.execTotal)}
+            {executionData.length?formatPercent(totals.execTotal):'—'}
             <span className="font-sans text-xs font-normal text-slate-500">
               {' '}
               ·{' '}
               {totals.estouradas > 0
                 ? `${totals.estouradas} ${totals.estouradas === 1 ? 'obra estourada' : 'obras estouradas'}`
-                : 'Todas no orçamento'}
+                : executionData.length ? 'Sem estouro nas obras orçadas' : 'Sem orçamento cadastrado'}
             </span>
           </p>
         </div>
@@ -374,7 +389,7 @@ export function ObraBudgetRechartsCard({
               {(chartMode === 'completo' || chartMode === 'receita_custos') && (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" aria-hidden="true" />
-                  {chartMode === 'receita_custos' ? 'Receita Medida' : 'Valor Global do Contrato'}
+                  {cashMode?'Receita recebida':'Receita medida'}
                 </span>
               )}
               {(chartMode === 'completo' || chartMode === 'orcamento_gastos') && (
@@ -420,21 +435,11 @@ export function ObraBudgetRechartsCard({
                   cursor={{ fill: '#f1f5f9' }}
                   content={<BudgetComparisonTooltip />}
                 />
-                {chartMode === 'receita_custos' && (
-                  <Bar
-                    dataKey="contrato"
-                    name="Valor Global do Contrato"
-                    fill="#cbd5e1"
-                    radius={[4, 4, 0, 0]}
-                    maxBarSize={28}
-                    onClick={handleBarClick}
-                    className="cursor-pointer"
-                  />
-                )}
+
                 {(chartMode === 'completo' || chartMode === 'receita_custos') && (
                   <Bar
-                    dataKey={chartMode === 'receita_custos' ? 'medido' : 'contrato'}
-                    name={chartMode === 'receita_custos' ? 'Receita Medida' : 'Valor Global do Contrato'}
+                    dataKey="receitaBase"
+                    name={cashMode?'Receita recebida':'Receita medida'}
                     fill="#059669"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={28}
@@ -500,10 +505,10 @@ export function ObraBudgetRechartsCard({
             </div>
           </div>
 
-          <div className="w-full min-w-0" style={{ height: `${executionChartHeight}px` }}>
+          {!executionData.length ? <p className="p-6 text-sm text-slate-500">Não aplicável — nenhuma obra com orçamento cadastrado.</p> : <div className="w-full min-w-0" style={{ height: `${executionChartHeight}px` }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={chartData}
+                data={executionData}
                 layout="vertical"
                 margin={{ top: 8, right: 24, left: 4, bottom: 8 }}
               >
@@ -539,10 +544,10 @@ export function ObraBudgetRechartsCard({
                   name="Execução (%)"
                   radius={[0, 4, 4, 0]}
                   barSize={20}
-                  onClick={handleBarClick}
+                  onClick={(_data,index)=>{const item=executionData[index];if(item)onSelectObra(item.obraId);}}
                   className="cursor-pointer"
                 >
-                  {chartData.map((entry) => (
+                  {executionData.map((entry) => (
                     <Cell
                       key={entry.obraId}
                       fill={
@@ -557,7 +562,7 @@ export function ObraBudgetRechartsCard({
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div>}
         </div>
         </div>
       )}
