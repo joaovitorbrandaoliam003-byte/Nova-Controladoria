@@ -1,5 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { resolveReceiptSettlement } from '../src/utils/receiptSettlement';
+import { resolveReceiptSettlement } from '../src/utils/receiptSettlement.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
