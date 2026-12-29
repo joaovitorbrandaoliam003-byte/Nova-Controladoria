@@ -92,7 +92,7 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  useEffect(()=>{let alive=true;setFolha([]);setFolhaErro('');(async()=>{const db=await planningClient();const r=await db.from('obra_folha_liquida').select('competencia,funcionario,natureza,valor').eq('obra_id',obraId).order('competencia').order('funcionario');if(r.error)throw r.error;if(alive)setFolha(r.data??[]);})().catch(e=>{if(alive)setFolhaErro(e.message||String(e));});return()=>{alive=false;};},[obraId]);
  const natureOf = (row: FinancialRow) => {
   if(isAdvance(row))return ADVANCE;
-  if((row as ConsultaRow).fpgTipo)return row.categoria_controladoria||'';
+  if((row as ConsultaRow).fpgTipo)return row.item_orcamento?.trim()||row.categoria_controladoria?.trim()||'A classificar';
   const nature = row.categoria_controladoria || row.plano_financeiro || 'Geral';
   return (Number(row.debito) !== 0 || (row as MovementRow).manualId) ? resolveImportedCostNature(obra, row) : nature.trim();
  };
@@ -153,7 +153,7 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  useEffect(()=>{if(selectedFile&&loaded&&!busy){onFileConsumed?.();void choose(selectedFile);}},[selectedFile,loaded,busy]);
  const duplicates=useMemo(()=>{const keys=new Set(rows.map(rowKey));return preview?.rows.filter(r=>keys.has(rowKey(r))).length??0;},[rows,preview]);
  const manualMatches=useMemo(()=>preview?.rows.filter(r=>obra.lancamentos.some(l=>l.type!=='custo_previsto' && Math.round(l.amount*100)===Math.round(Math.abs(r.credito||r.debito)*100) && ((r.credito!==0)===(l.type==='receita')) && ((r.documento&&l.documentNumber===r.documento)||(l.date===r.data_baixa&&l.supplierOrClient.trim().toLowerCase()===r.contraparte.trim().toLowerCase())))).length??0,[preview,obra.lancamentos]);
- const confirm=async()=>{if(!preview||!preview.rows.length||!loaded||Object.values(mapping).some(v=>!v))return;if(!window.confirm('Importar '+preview.rows.length+' lançamentos individuais? '+duplicates+' coincidem com lotes anteriores; confira antes de prosseguir. '+preview.warnings.length+' inconsistências sinalizadas; confira os ajustes excluídos e vencimentos inválidos.'))return;setBusy(true);setError('');try{const db=await planningClient();const r=await db.rpc('importar_movimentacoes',{p_obra:obraId,p_nome:preview.name,p_hash:preview.hash,p_rows:preview.rows.map(r=>({...r,categoria_controladoria:resolveCashCostNature(obra, mapping[r.plano_financeiro], r.codigo_plano)}))});if(r.error)throw r.error;setPreview(null);await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
+ const confirm=async()=>{if(!preview||!preview.rows.length||!loaded||Object.values(mapping).some(v=>!v))return;if(!window.confirm('Importar '+preview.rows.length+' lançamentos individuais? '+duplicates+' coincidem com lotes anteriores; confira antes de prosseguir. '+preview.warnings.length+' inconsistências sinalizadas; confira os ajustes excluídos e vencimentos inválidos.'))return;setBusy(true);setError('');try{const db=await planningClient();const r=await db.rpc('importar_movimentacoes',{p_obra:obraId,p_nome:preview.name,p_hash:preview.hash,p_rows:preview.rows.map(r=>({...r,categoria_controladoria:resolveCashCostNature(obra, mapping[r.plano_financeiro], r.codigo_plano),item_orcamento:Number(r.debito)!==0?resolveCashCostNature(obra,mapping[r.plano_financeiro],r.codigo_plano):null}))});if(r.error)throw r.error;setPreview(null);await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}};
  const undo=async(id:string)=>{if(!window.confirm('Desfazer somente este lote importado?'))return;setBusy(true);try{const db=await planningClient();const r=await db.from('obra_importacoes_financeiras').delete().eq('id',id).eq('obra_id',obraId).select('id');if(r.error)throw r.error;if(!r.data.length)throw new Error('Sem permissão para desfazer este lote.');await refresh();onChanged?.();}catch(e){fail(e);}finally{setBusy(false);}}; 
  async function removeMovement(r:ConsultaRow,manual?:Lancamento){
    if(busy||preview||r.fpgTipo)return;
@@ -182,13 +182,14 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  const [valueFilter, setValueFilter] = useState('');
  const matchesValue=filtroDeValor(valueFilter);
 
- const budgetItemOf = (row: FinancialRow) => (row as ConsultaRow).fpgTipo ? row.item_orcamento||"A classificar" : (Number(row.debito) !== 0 || (row as MovementRow).manualId) ? (row.item_orcamento || (budgetItems.includes(natureOf(row)) ? natureOf(row) : 'A classificar')) : '—';
- const manualBudgetItem = (entry: Lancamento) => {
-   const nature = entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral';
-   return budgetItems.includes(nature) ? nature : 'A classificar';
- };
- const budgetFilterOptions = [...new Set([...budgetItems,...rows.map(budgetItemOf),...obra.lancamentos.filter(e=>e.type==='custo_realizado').map(manualBudgetItem),'A classificar'])].filter(item=>item!=='—').sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const budgetItemOf = natureOf;
  const [fpgRows,setFpgRows]=useState<ConsultaRow[]>([]);
+ const selectedCategory=natureFilter||budgetFilter;
+ function selectCategory(value:string){
+   if(natureFilter)onClearNature?.();
+   setBudgetFilter(value);
+   setPage(0);
+ }
  const mostrarFpg=obraId==='obra-17b2805f'&&modo==='auto'&&!preview;
  const revisaoFpg=useAtualizacaoFpg(mostrarFpg);
  useEffect(()=>{
@@ -250,12 +251,18 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
       ||normalizeSearch(r.documento).startsWith('provimpostos')
       ||normalizeSearch(r.descricao_controladoria ?? '').startsWith('provisaodeimpostos'));
  const isFgtsFolha=(r:ConsultaRow)=>!r.fpgTipo && r.plano_financeiro==='Encargos Sociais FGTS' && descricaoCurta(r)==='FGTS FOLHA' && Number(r.debito)!==0;
- const filtered=combined.filter(r=>inFinancialYear(r.data_baixa,year)&&(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&(modo!=='provisaoImpostos'||isTaxProvision(r))&&(modo!=='fgtsFolha'||isFgtsFolha(r))&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descriptionFilterOf(r)===descricaoFiltro)&&(!plan||planFilterOf(r)===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, descricaoCurta(r), r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
+ const options=[...new Set([...budgetItems,...combined.map(natureOf),...folha.map(r=>r.natureza),selectedCategory].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const categoryOptions=[...new Set([...categories,...options,editing?.category].filter((c):c is string=>!!c))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const matchesSearch=(r:ConsultaRow)=>normalizeSearch([r.contraparte,display(r).documento,r.documento,descricaoCurta(r),r.plano_financeiro,r.categoria_controladoria,r.descricao_controladoria,r.fpgTipo?'Folha de pagamento':'',natureOf(r),r.item_orcamento].join(' ')).includes(searchText);
+ const searchResults=searchText?combined.filter(matchesSearch):combined;
+ const filtered=searchResults.filter(r=>inFinancialYear(r.data_baixa,year)&&(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&(modo!=='provisaoImpostos'||isTaxProvision(r))&&(modo!=='fgtsFolha'||isFgtsFolha(r))&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descriptionFilterOf(r)===descricaoFiltro)&&(!plan||planFilterOf(r)===plan)&&(!selectedCategory||natureOf(r)===selectedCategory));
+ const outsideYear=year!=='all'&&searchText?searchResults.filter(r=>!inFinancialYear(r.data_baixa,year)):[];
+ const hiddenHere=searchText?searchResults.length-outsideYear.length-filtered.length:0;
  const showFolha = !preview && modo==='folha';
  const showTaxProvision = !preview && modo==='provisaoImpostos';
  const showFgtsFolha = !preview && modo==='fgtsFolha';
  const showAdvances=!preview && modo==='adiantamento' && obraId==='obra-17b2805f';
- const folhaVisivel = folha.filter(r=>inFinancialYear(r.competencia,year)&&matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
+ const folhaVisivel = folha.filter(r=>inFinancialYear(r.competencia,year)&&matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!selectedCategory||r.natureza===selectedCategory)&&normalizeSearch(r.funcionario).includes(searchText));
  const folhaTotal = folhaVisivel.reduce((sum,r)=>sum+Math.round(Number(r.valor)*100),0)/100;
  const active:ConsultaRow[]=preview?.rows??filtered;
  const competencias=active.filter(r=>r.fpgTipo);
@@ -293,7 +300,7 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  }, [editingOpen]);
 
  async function saveCategory(){
-  if(!editing || !editingRow || busy || (editing.category !== editing.originalCategory && !categories.includes(editing.category)))return;
+  if(!editing || !editingRow || busy || (!editing.category || !categoryOptions.includes(editing.category)))return;
   const parseAmount = (input: string) => {
     const value = input.trim();
     if (!value) return 0;
@@ -318,14 +325,14 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
   try{
    const db=await planningClient();
    const result=await db.from('obra_movimentacoes_financeiras').update({
-     ...(editing.category !== editing.originalCategory && {categoria_controladoria:editing.category}),
+     ...(editing.category !== editingRow.categoria_controladoria && {categoria_controladoria:editing.category}),
      ...(editing.documento !== (editingRow.documento ?? '') && {documento:editing.documento.trim()}),
      ...(editing.plano !== (editingRow.plano_financeiro ?? '') && {plano_financeiro:editing.plano.trim()}),
      ...(credito !== Number(editingRow.credito) && {credito}),
      ...(debito !== Number(editingRow.debito) && {debito}),
      ...(linha !== Number(editingRow.linha_origem) && {linha_origem:linha}),
      descricao_controladoria:editing.description.trim() || null,
-     item_orcamento:editing.budgetItem || null,
+     item_orcamento:Number(editingRow.debito)!==0 ? editing.category : editingRow.item_orcamento??null,
    }).eq('obra_id',obraId).eq('id',editing.id).select('id').maybeSingle();
    if(result.error)throw result.error;
    if(!result.data)throw new Error('Sem permissão para editar este lançamento.');
@@ -359,21 +366,15 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
          <input className={button+' w-full'} inputMode="numeric" value={editing.linha} onChange={e=>setEditing({...editing,linha:e.target.value})} />
        </label>
      </div>
-     <label className="block text-xs font-semibold">Natureza<select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({...editing,category:e.target.value})}>
+     <label className="block text-xs font-semibold">Natureza / Item do orçamento<select aria-label="Nova natureza do lançamento" className={button+' w-full'} value={editing.category} onChange={e=>setEditing({...editing,category:e.target.value})}>
                    <option value="">Selecione</option>
-                   {[...new Set([...categories,editing.originalCategory].filter(Boolean))].map(c=><option key={c}>{c}</option>)}
+                   {categoryOptions.map(c=><option key={c}>{c}</option>)}
                  </select></label>
                  <label className="block text-xs font-semibold">
                    Descrição na Controladoria
                    <input className={button+' w-full'} value={editing.description} onChange={e=>setEditing({...editing,description:e.target.value})} placeholder={editingRow.contraparte} />
                  </label>
-                 <label className="block text-xs font-semibold">
-                   Item do orçamento
-                   <select className={button+' w-full'} value={editing.budgetItem} onChange={e=>setEditing({...editing,budgetItem:e.target.value})}>
-                     <option value="">Sem vínculo manual</option>
-                     {[...new Set([...budgetItems,editingRow.item_orcamento].filter(Boolean))].map(item=><option key={item}>{item}</option>)}
-                   </select>
-                 </label>
+                 <p className="text-xs text-slate-600">A classificação escolhida vale para Natureza e Item do orçamento.</p>
                  <button type="button" className="mr-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50" disabled={busy} onClick={saveCategory}>{busy ? "Salvando…" : "Salvar alterações"}</button>
                  <button type="button" className={button} disabled={busy} onClick={()=>setEditing(null)}>Cancelar</button>
                
@@ -388,8 +389,31 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  {!preview && (modo==="ferias" || modo==="decimo" || modo==="inss") && obraId==="obra-17b2805f" ? <EncargosFPG key={modo} plano={modo} budgetItems={budgetItems}/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
  {!showFolha && estornos > 0 && <p className="text-sm text-emerald-800">Devoluções 304 → 231 aparecem como crédito de estorno. Reduzem o custo da obra e ficam fora dos recebimentos de clientes.</p>}
  {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${porVerba ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}>{(showTaxProvision || showFgtsFolha ? [[showFgtsFolha?'FGTS FOLHA — total':'Provisão de impostos — total',formatCurrency(totalTaxProvision())],['Mão de Obra Direta',formatCurrency(totalTaxProvision('Mão de Obra Direta'))],['Mão de Obra Indireta',formatCurrency(totalTaxProvision('Mão de Obra Indireta'))],['Lançamentos',active.length]] : porVerba ? [["Total",formatCurrency(somaFpg)],...["Mão de Obra Direta","Mão de Obra Indireta"].map(n=>[n,formatCurrency(competencias.reduce((a,r)=>a+(r.categoria_controladoria===n?Math.round((r.fpgValor??0)*100):0),0)/100)])] : [[advanced?'Recebimentos de clientes':'Recebimentos',formatCurrency((credited-advanced)/100)],...(advanced?[[ADVANCE,formatCurrency(advanced/100)]]:[]),...(commitments?[['A desembolsar',formatCurrency(commitments/100)]]:[]),...(estornos ? [['Estornos já descontados',formatCurrency(estornos/100)]] : []),[estornos?'Desembolsos líquidos':'Desembolsos (total)',formatCurrency(despesasLiquidas/100)],...(repassesRetidos?[['Imposto retido — repasse sem custo',formatCurrency(repassesRetidos/100)]]:[]),[repassesRetidos?'Saídas de caixa (inclui repasses)':estornos?'Pagamentos líquidos':'Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo de caixa da obra',formatCurrency((credited-t.debito+repassesRetidos)/100)],['Lançamentos',active.length]]).map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
- {!preview&&natureFilter&&<p className="text-sm font-semibold">Natureza: {natureFilter} <button type="button" className="ml-2 underline" onClick={onClearNature}>Limpar filtro</button></p>}
- {!preview&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"><input className={button} placeholder="Buscar fornecedor ou documento" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/><CampoValor value={valueFilter} onChange={setValueFilter}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select disabled={showFolha} className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option>{mostrarFpg&&<option value="fpg">Competência FPG</option>}</select><select disabled={showFolha} aria-label="Descrição / plano financeiro" title="Descrição / plano financeiro" className={button+' max-w-full sm:max-w-xs'} value={descricaoFiltro} onChange={e=>setDescricaoFiltro(e.target.value)}><option value="">Descrição / plano financeiro</option>{descricoes.map(d=><option key={d} value={d}>{d}</option>)}</select><select disabled={showFolha} aria-label="Filtrar plano financeiro" className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{planos.map(p=><option key={p} value={p}>{p}</option>)}</select><select className={button} aria-label="Filtrar item do orçamento" value={budgetFilter} onChange={e=>setBudgetFilter(e.target.value)}><option value="">Todos os itens do orçamento</option>{(modo==='demais'||modo==='fgtsFolha' ? ['Mão de Obra Direta','Mão de Obra Indireta'] : budgetFilterOptions).map(item=><option key={item} value={item}>{item}</option>)}</select><button type="button" className={button} onClick={()=>{setSearch('');setValueFilter('');setFrom('');setTo('');setKind('');setPlan('');setDescricaoFiltro('');setBudgetFilter('');setPage(0);onClearNature?.();}}>Limpar filtros</button></div>}
+ {!preview&&<div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+   <div className="grid gap-3 md:grid-cols-3">
+    <label className="text-xs font-semibold">Fornecedor ou documento
+      <input className={button+' mt-1 w-full'} placeholder="Nome, NF ou descrição" aria-label="Pesquisar movimentações" value={search} onChange={e=>setSearch(e.target.value)}/>
+    </label>
+    {['Natureza','Item do orçamento'].map(label=><label key={label} className="text-xs font-semibold">{label}
+     <select className={button+' mt-1 w-full'} aria-label={label} value={selectedCategory} onChange={e=>selectCategory(e.target.value)}>
+       <option value="">{label==='Natureza'?'Todas as naturezas':'Todos os itens'}</option>
+       {options.map(item=><option key={item} value={item}>{item}</option>)}
+     </select>
+    </label>)}
+   </div>
+   <div className="flex flex-wrap items-center justify-between gap-2">
+     <span className="text-sm font-medium">{showFolha?folhaVisivel.length:filtered.length} lançamentos · {year==='all'?'Todos os anos':year}</span>
+     <span className="text-xs text-slate-600">Natureza e item usam a mesma classificação.</span>
+     <button type="button" className={button} onClick={()=>{setModo('auto');setSearch('');setValueFilter('');setFrom('');setTo('');setKind('');setPlan('');setDescricaoFiltro('');setBudgetFilter('');setPage(0);onClearNature?.();}}>Limpar filtros</button>
+   </div>
+   <details><summary className="cursor-pointer text-sm font-semibold text-blue-800">Mais filtros{(valueFilter||from||to||kind||descricaoFiltro||plan)?' · ativos':''}</summary><div className="mt-2 flex flex-wrap gap-2"><CampoValor value={valueFilter} onChange={setValueFilter}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select disabled={showFolha} className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option>{mostrarFpg&&<option value="fpg">Competência FPG</option>}</select><select disabled={showFolha} aria-label="Descrição / plano financeiro" title="Descrição / plano financeiro" className={button+' max-w-full sm:max-w-xs'} value={descricaoFiltro} onChange={e=>setDescricaoFiltro(e.target.value)}><option value="">Descrição / plano financeiro</option>{descricoes.map(d=><option key={d} value={d}>{d}</option>)}</select><select disabled={showFolha} aria-label="Filtrar plano financeiro" className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{planos.map(p=><option key={p} value={p}>{p}</option>)}</select></div></details>
+   {!showFolha&&hiddenHere>0&&<button type="button" className="text-sm text-blue-700 underline" onClick={()=>{setModo('auto');setFrom('');setTo('');setKind('');setPlan('');setDescricaoFiltro('');setValueFilter('');selectCategory('')}}>Mostrar mais {hiddenHere} resultado(s) da busca ocultos pelos filtros</button>}
+   {!showFolha&&outsideYear.length>0&&<details className="rounded-lg bg-blue-50 p-3 text-sm">
+    <summary className="cursor-pointer font-semibold text-blue-900">{outsideYear.length} resultado(s) da busca em outros exercícios · fora do total</summary>
+    <p className="my-2">Busca sem filtros adicionais. Selecione Todos os anos para consultar os lançamentos juntos.</p>
+    {outsideYear.map((r,i)=><p className="border-t border-blue-100 py-1" key={r.id??i}>{formatDateBR(r.data_baixa)} · {r.contraparte} · {r.descricao_controladoria||r.documento} · {natureOf(r)} · {formatCurrency(r.fpgValor??r.pendingAmount??(r.debito||r.credito))}</p>)}
+   </details>}
+ </div>}
  {showFolha ? <section className="rounded-xl border border-slate-200 overflow-hidden"><div className="p-4"><h3 className="font-bold">Folha líquida por competência — PDF/Excel</h3><p className="text-xs text-slate-600">Valores da coluna Salário líquido; não representam baixas financeiras e não são somados novamente ao caixa. O período filtra a competência mensal.</p></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{['Competência','Funcionário','Item do orçamento','Salário líquido','Ações'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{folhaVisivel.map(r=><tr key={r.competencia+'|'+r.funcionario} className="border-t border-slate-100"><td className="p-3">{r.competencia.slice(5,7)}/{r.competencia.slice(0,4)}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3 font-semibold">{formatCurrency(Number(r.valor))}</td><td className="p-3"><button type="button" className={button} onClick={()=>{setFolhaErro('');setFolhaEdit({...r,valor:Number(r.valor).toFixed(2)});}}>Editar</button></td></tr>)}</tbody></table>{!folhaVisivel.length&&<p className="p-4 text-slate-500">Nenhum registro de folha neste filtro.</p>}</div></section> : <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
           <span>Tabela de movimentações financeiras</span>
@@ -442,14 +466,14 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
              <td className="[overflow-wrap:anywhere] font-semibold text-slate-900 lg:sticky lg:left-[104px] lg:z-[2] lg:border-r lg:border-slate-200 lg:bg-inherit">{r.contraparte || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{display(r).documento || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-slate-700">{isAdvance(r)?ADVANCE:descricaoCurta(r)}</td>
-             <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{(preview ? category : r.categoria_controladoria || category) || 'A classificar'}</span></td>
+             <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{category || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{displayCredit===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(displayCredit)}</strong>}{isReturn(r,obraId) && <span className="block text-xs text-emerald-700">Estorno</span>}</td>
              <td className="whitespace-nowrap text-right tabular-nums"><strong className="text-slate-900">{formatCurrency(displayDebit)}</strong></td>
 
              <td className="text-right text-xs tabular-nums text-slate-600">{r.fpgTipo&&!r.linha_origem?'—':id?.startsWith('manual:') ? '—' : r.linha_origem}</td>
              {!preview && <td className="[overflow-wrap:anywhere] text-sm text-slate-700">{budgetItemOf(r)}</td>}
              {!preview && <td className="text-xs font-semibold">{r.fpgTipo?(r.pagamentoFpg?'FPG / Manual':r.linha_origem?'FPG':'Ajuste FPG'):manualId ? (id?.startsWith('manual:')?'Manual':'Sienge / Manual') : 'Sienge'}</td>}
-             {!preview && <td><div className="flex items-center justify-center gap-2 whitespace-nowrap">{r.fpgTipo?<button type="button" className="rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={()=>{if(r.fpgTipo)setModo(r.fpgTipo)}}>Ver na FPG</button>:manualEntry ? <button type="button" aria-label="Editar lançamento" title="Editar lançamento" className="rounded-md border border-blue-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50" onClick={()=>onEditEntry(manualEntry)}>Editar</button> : id && <button type="button" aria-label="Editar lançamento" title="Editar lançamento" className="rounded-md border border-blue-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:r.categoria_controladoria ?? '',originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(displayCredit).toFixed(2).replace('.',','),debito:Number(debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar</button>}{!r.fpgTipo && (manualEntry ? !!onRemoveManual : !!id) && <button type="button" className="rounded-md border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50" disabled={busy} onClick={()=>void removeMovement(r,manualEntry)}>Excluir</button>}</div></td>}
+             {!preview && <td><div className="flex items-center justify-center gap-2 whitespace-nowrap">{r.fpgTipo?<button type="button" className="rounded-md border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={()=>{if(r.fpgTipo)setModo(r.fpgTipo)}}>Ver na FPG</button>:manualEntry ? <button type="button" aria-label="Editar lançamento" title="Editar lançamento" className="rounded-md border border-blue-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50" onClick={()=>onEditEntry(manualEntry)}>Editar</button> : id && <button type="button" aria-label="Editar lançamento" title="Editar lançamento" className="rounded-md border border-blue-200 bg-white px-2.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50" disabled={busy} onClick={()=>{setError("");setEditing({id,category:natureOf(r),originalCategory:r.categoria_controladoria ?? '',description:r.descricao_controladoria ?? '',budgetItem:r.item_orcamento ?? '',documento:r.documento ?? '',plano:r.plano_financeiro ?? '',credito:Number(displayCredit).toFixed(2).replace('.',','),debito:Number(debito).toFixed(2).replace('.',','),linha:String(r.linha_origem ?? 0)});}}>Editar</button>}{!r.fpgTipo && (manualEntry ? !!onRemoveManual : !!id) && <button type="button" className="rounded-md border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50" disabled={busy} onClick={()=>void removeMovement(r,manualEntry)}>Excluir</button>}</div></td>}
            </tr>;
          })}
        </tbody>
