@@ -1337,7 +1337,7 @@ function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, 
   autoTable(doc,{
     startY,margin:{top:20,left:MARGIN_X,right:MARGIN_X,bottom:18},
     head:[['Item do orçamento','Previsto','Desembolsos','Valor excedido','% acima']],
-    body:summary.rows.map(row=>[normalizePdfText([row.description,row.nature!==row.description?row.nature:''].filter(Boolean).join('\n')),
+    body:summary.rows.map(row=>[normalizePdfText(row.nature.trim() || 'A classificar'),
       currency(row.plannedCents),currency(row.spentCents),currency(row.excessCents),normalizePdfText(percent(row.excessPercent))]),
     foot:[['Total dos itens acima',currency(summary.plannedCents),currency(summary.spentCents),currency(summary.excessCents),summary.excessPercent===null?'—':normalizePdfText(formatOverrunPercent(summary.excessPercent))]],
     showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
@@ -1363,8 +1363,8 @@ function drawDetailedBudget(doc: JsPdfWithAutoTable, report: ObraReport, visible
       : [subtotal];
     autoTable(doc, {
       startY:27, margin:{top:27,bottom:18,left:MARGIN_X,right:MARGIN_X},
-      head:dashboard ? [['Data','Tipo','Centro de Custo','Discriminação e Documento','Qtd. / Un.','Previsto','Desembolsos','Valor ultrapassado','%\nultrapassada','Status']]
-        : [['Discriminação e Documento','Previsto','Desembolsos']],
+      head:dashboard ? [['Data','Tipo','Centro de Custo','Item do orçamento','Qtd. / Un.','Previsto','Desembolsos','Valor ultrapassado','%\nultrapassada','Status']]
+        : [['Item do orçamento','Previsto','Desembolsos']],
       body,
       foot:footer,
       showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',

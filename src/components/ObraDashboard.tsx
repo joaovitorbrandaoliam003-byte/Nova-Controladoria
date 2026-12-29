@@ -655,8 +655,8 @@ export function ObraDashboard({
             return [
               formatDateBR(entry.date),
               'Valor Previsto',
-              cc ? [cc.code, cc.name, entry.costCategory || cc.category].filter(Boolean).join('\n') : 'Receita\nFaturamento',
-              [entry.description, [entry.supplierOrClient, entry.documentNumber].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+              cc ? [cc.code, cc.name].filter(Boolean).join('\n') : 'Sem centro de custo',
+              entry.costCategory?.trim() || cc?.category?.trim() || 'A classificar',
               quantity,
               formatCurrency(entry.amount),
               gastoPorPrevisto.has(entry.id) ? formatCurrency(cents / 100) : '—',
@@ -668,9 +668,9 @@ export function ObraDashboard({
             const cc = row.centerId ? ccMap.get(row.centerId) : null;
             return [
               '—', 'Desembolso',
-              cc ? [cc.code, cc.name, row.nature].filter(Boolean).join('\n') : 'Sem centro de custo\n' + row.nature,
-              row.description + '\n' + row.count + ' lançamento(s) · Sem item previsto',
-              '—', '—', formatCurrency(row.spentCents / 100),
+              cc ? [cc.code, cc.name].filter(Boolean).join('\n') : 'Sem centro de custo',
+              row.nature.trim() || 'A classificar',
+              row.count + (row.count === 1 ? ' lançamento' : ' lançamentos'), '—', formatCurrency(row.spentCents / 100),
               row.spentCents > 0 ? formatCurrency(row.spentCents / 100) : '—', '—',
               getBudgetEntryStatus(0, row.spentCents).label,
             ];
