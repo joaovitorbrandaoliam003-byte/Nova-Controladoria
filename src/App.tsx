@@ -1,3 +1,4 @@
+import {isAdvance} from './utils/advances';
 import {docKey} from './utils/operation';
 import {OperationContext,useOperations} from './components/OperationPanel';
 import { FinancialYearContext, currentFinancialYear } from './components/FinancialYear';
@@ -419,7 +420,7 @@ export default function App() {
     if(!editingEntryId && payload.type==='receita'){
       const key=docKey(payload.documentNumber||'');
       if(obras.find(o=>o.id===obraId)?.lancamentos.some(l=>l.type==='receita'&&docKey(l.documentNumber||'')===key) ||
-         data.cashRows.some(r=>r.obra_id===obraId && Number(r.credito)>0 && docKey(r.documento||'')===key)){
+         data.cashRows.some(r=>r.obra_id===obraId && Number(r.credito)>0 && !isAdvance(r) && docKey(r.documento||'')===key)){
         throw new Error('Esta NF já aparece na obra. Confira a medição ou a baixa existente antes de lançar.');
       }
     }

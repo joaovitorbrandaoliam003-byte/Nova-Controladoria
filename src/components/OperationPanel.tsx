@@ -1,3 +1,4 @@
+import {ADVANCE,REPAYMENT} from '../utils/advances';
 import React,{createContext,useContext,useState,useEffect} from 'react';
 import {planningClient} from './ManagementView';
 import {formatCurrency,formatPercent} from '../utils/finance';
@@ -113,8 +114,12 @@ export function OperationPanel({views,editor=false}:{views:Obra[];editor?:boolea
   const single=views.length===1?views[0]:undefined;
   const monthly=current(rows);
   const periods=[...new Set(monthly.map(r=>r.mes.slice(0,7)))].sort();
+  const bank=views.flatMap(o=>o.bank?.details.length?[{o,b:o.bank}]:[]);
+  const advanceTotal=bank.reduce((s,{b})=>s+b.advanced,0)/100;
+  const reservedChange=bank.reduce((s,{b})=>s+b.reservedChange,0)/100;
+  const returnedTotal=bank.reduce((s,{b})=>s+b.returned,0)/100;
   const cards=[
-    ['Recebimentos',money(k.receitaRecebida)],['Desembolsos',money(k.custoPago)],['Saldo de caixa',money(k.caixaReal)],['Margem financeira',pct(a.margin)],
+    [advanceTotal?'Entradas de caixa':'Recebimentos',money(k.receitaRecebida)],[returnedTotal?'Saídas de caixa':'Desembolsos',money(k.custoPago)],[bank.length?'Variação de caixa disponível':'Saldo de caixa',money(k.caixaReal-reservedChange)],[bank.length?'Margem sem financiamento':'Margem financeira',pct(bank.length?(k.receitaRecebida>advanceTotal?(k.caixaReal-advanceTotal+returnedTotal)*100/(k.receitaRecebida-advanceTotal):null):a.margin)],
     ['A receber',money(k.receitaAReceber)],['A desembolsar',money(k.custoAPagar)],
     ['Recebimentos previstos',money(a.forecastIn)],['Desembolsos previstos',money(a.forecastOut)],
     ['Recebimentos projetados',money(a.incoming)],['Desembolsos projetados',money(a.outgoing)],['Resultado projetado',money(a.result)],
@@ -124,6 +129,23 @@ export function OperationPanel({views,editor=false}:{views:Obra[];editor?:boolea
     <p className="text-sm text-slate-600">{single?modeName(single):'Consolidado por obra'}{single?.contractMode==='variable'?' · Saldo global não aplicável':''}</p></div>
     {variable&&<label className="text-sm">Cenário <select className="rounded-lg border p-2" value={scenario} onChange={e=>choose(e.target.value as Scenario)}><option value="low">Conservador</option><option value="base">Base</option><option value="high">Otimista</option></select></label>}</header>
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{cards.map(([label,value],i)=><div key={label} className={i===2||i===10?'rounded-xl bg-slate-900 p-3 text-white':'rounded-xl bg-slate-50 p-3 text-slate-800'}><dt className="text-xs">{label}</dt><dd className="mt-1 text-lg font-bold tabular-nums">{i>=6&&i<=10&&!state.ready?'—':value}</dd></div>)}</dl>
+    {bank.length>0&&<section className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+      <h3 className="font-bold text-blue-950">{ADVANCE}</h3>
+      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div><dt>Recebimentos de clientes</dt><dd className="font-bold">{money(k.receitaRecebida-advanceTotal)}</dd></div>
+        <div><dt>Adiantamentos no período</dt><dd className="font-bold">{money(advanceTotal)}</dd></div>
+        <div><dt>Principal devolvido ao banco</dt><dd className="font-bold">{money(returnedTotal)}</dd></div>
+        <div><dt>Resultado sem financiamento</dt><dd className="font-bold">{money(k.caixaReal-advanceTotal+returnedTotal)}</dd></div>
+      </dl>
+      {bank.map(({o,b})=>b.details.map(d=><div key={o.id+d.nf} className="rounded-lg bg-white p-3 text-sm">
+        <strong>{o.code} · NF {d.nf} · {d.date.split('-').reverse().join('/')}</strong>
+        <p>Adiantado {money(d.principal/100)} · Recebido do cliente {money(d.customer/100)} · Devolvido {money(d.returned/100)}</p>
+        <p className="font-semibold">{d.remaining?'Devolução a conferir · '+money(d.remaining/100):d.returned===d.principal?'Principal liquidado':'Conferir débito superior ao principal'}</p>
+        {d.reserved>0&&<p>Reservado para o banco · {money(d.reserved/100)}</p>}
+      </div>))}
+      <p className="text-sm">Saldo de caixa antes da reserva · <strong>{money(k.caixaReal)}</strong></p>
+      <p className="text-xs text-slate-600">O crédito do banco não quita a nota. O pagamento do cliente entra no extrato e fica reservado até a devolução do principal. Para conciliar, classifique o débito em Movimentações Financeiras como “{REPAYMENT}” com o número da NF. Lance juros separadamente.</p>
+    </section>}
     {views.map(o=>o.review&&<div key={o.id} className="text-sm space-y-2">
       {!!o.review.reconciled.length&&<p className="text-teal-800">{o.code} · Baixa conciliada pelo documento e valor líquido no extrato: {o.review.reconciled.join(', ')}.</p>}
       {!!o.review.unlinked.length&&<details className="rounded-lg bg-blue-50 p-3 text-blue-950"><summary className="cursor-pointer">{o.code} · {o.review.unlinked.length} recebimentos incluídos no caixa sem medição vinculada · {money(o.review.unlinked.reduce((a,b)=>a+Math.round(b.amount*100),0)/100)}</summary>

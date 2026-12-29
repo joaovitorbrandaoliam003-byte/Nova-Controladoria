@@ -1,3 +1,4 @@
+import {advanceEntry,ADVANCE} from '../utils/advances';
 import React, { useMemo, useState } from 'react';
 import { Search, ArrowUpRight, BarChart2 } from 'lucide-react';
 import type { Lancamento, Obra } from '../types/construction';
@@ -8,7 +9,7 @@ import { usePortfolioFinancialData } from './usePortfolioFinancialData';
 import { useFinancialYear } from './FinancialYear';
 
 type Kind = 'paid' | 'received' | 'measured' | 'receivable' | 'payable' | 'planned';
-const labels: Record<Kind,string> = {paid:'Pagamentos',received:'Recebimentos',measured:'Medições / faturamento',receivable:'A receber',payable:'A pagar',planned:'Custos previstos'};
+const labels: Record<Kind,string> = {paid:'Pagamentos',received:'Entradas de caixa',measured:'Medições / faturamento',receivable:'A receber',payable:'A pagar',planned:'Custos previstos'};
 const colors:Record<Kind,string>={paid:'text-slate-900',received:'text-emerald-700',measured:'text-blue-700',receivable:'text-amber-700',payable:'text-amber-700',planned:'text-blue-700'};
 type LedgerRow={obra:Obra; entry:Lancamento; kind:Kind; date:string; value:number; category:string};
 interface GlobalLedgerViewProps { obras:Obra[]; customCategories?:string[]; onSelectObra:(id:string)=>void; onViewReports?:()=>void }
@@ -18,7 +19,7 @@ export function GlobalLedgerView({obras,onSelectObra,onViewReports}:GlobalLedger
   const [obraFilter,setObraFilter]=useState('todas'),[category,setCategory]=useState('todas'),[kind,setKind]=useState<Kind|'all'>('all'),[search,setSearch]=useState(''),[page,setPage]=useState(0);
   const all=useMemo(()=>obras.flatMap(obra=>{
     const view=portfolioFinancialView(obra,cashRows.filter(r=>r.obra_id===obra.id),fiscalRows,true,year);
-    const row=(entry:Lancamento,kind:Kind,date=entry.date,value=entry.amount):LedgerRow=>({obra,entry,kind,date,value,category:entry.type==='receita'?'Medição / Recebimento':entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral'});
+    const row=(entry:Lancamento,kind:Kind,date=entry.date,value=entry.amount):LedgerRow=>({obra,entry,kind,date,value,category:advanceEntry(entry)?ADVANCE:entry.type==='receita'?'Medição / Recebimento':entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral'});
     return [
       ...view.lancamentos.map(e=>row(e,e.type==='receita'?'received':e.type==='custo_realizado'?'paid':'planned')),
       ...(view.reportingMeasurements||[]).map(e=>row(e,'measured')),

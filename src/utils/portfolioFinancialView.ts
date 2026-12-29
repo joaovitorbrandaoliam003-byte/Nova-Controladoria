@@ -1,3 +1,4 @@
+import {advanceEntry,bankPosition,isAdvance} from './advances';
 import { annualBudget, inFinancialYear, competenceDate, dueDate } from './financialYear';
 import type { Lancamento, Obra } from '../types/construction';
 import { obraFromCash, isTaxPassThroughNature, resolveCashCostNature, measurementReceivedAmount, type CashRow } from './cashProjection';
@@ -19,9 +20,9 @@ const cents = (value: number) => Math.round(Number(value) * 100);
 export function reconcile(obra:Obra,rows:CashRow[],fiscal:FiscalMeasurement[]) {
   const matched=new Set<string>();
   const documents:string[]=[];
-  const credits=rows.filter(r=>Number(r.credito)>0);
+  const credits=rows.filter(r=>Number(r.credito)>0&&!isAdvance(r));
   const mapped=rows.map(r=>{
-    if(!(Number(r.credito)>0))return r;
+    if(isAdvance(r)||!(Number(r.credito)>0))return r;
     const key=nfKey(r.documento);
     if(!key || !key.match(/\d/) || credits.filter(c=>nfKey(c.documento)===key).length!==1)return r;
     const manual=obra.lancamentos.filter(e=>e.type==='receita' && nfKey(e.documentNumber)===key);
@@ -44,9 +45,10 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
   const {mapped,matched,documents}=reconcile(obra,rows,fiscal);
   rows=mapped;
   const cash = obraFromCash(obra, rows);
+  cash.bank=bankPosition(cash.lancamentos,year);
   cash.review={
     estimated:obra.lancamentos.filter(e=>e.status==='Pago'&&!e.settlementDate&&inFinancialYear(e.date,year)).length,
-    unlinked:rows.filter(r=>obra.id==='obra-659445b8' && Number(r.credito)>0 && !(Number(r.valor_medicao)>0) && inFinancialYear(r.data_baixa,year))
+    unlinked:rows.filter(r=>!isAdvance(r) && obra.id==='obra-659445b8' && Number(r.credito)>0 && !(Number(r.valor_medicao)>0) && inFinancialYear(r.data_baixa,year))
       .map(r=>({document:r.documento,date:r.data_baixa,amount:Number(r.credito)})),
     reconciled:documents.filter(doc=>rows.some(r=>r.documento===doc&&inFinancialYear(r.data_baixa,year)))
   };
@@ -55,7 +57,7 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
   const cashIds = new Set(cash.lancamentos.map(entry => entry.id));
   const measurements: Lancamento[] = [
     ...obra.lancamentos.filter(entry => entry.type === 'receita' && !matched.has(entry.id) && (cashIds.has(entry.id) || entry.status !== 'Pago' && !entry.receivedAmount)),
-    ...cash.lancamentos.filter(entry => entry.type === 'receita' && byId.has(entry.id) && (obra.id!=='obra-659445b8'||Number(byId.get(entry.id)?.valor_medicao)>0)).map(entry => {
+    ...cash.lancamentos.filter(entry => entry.type === 'receita' && !advanceEntry(entry) && byId.has(entry.id) && (obra.id!=='obra-659445b8'||Number(byId.get(entry.id)?.valor_medicao)>0)).map(entry => {
       const row = byId.get(entry.id)!;
       return { ...entry, competenceDate:(row as CashRow & {originalDate?:string}).originalDate, amount: Number(row.valor_medicao ?? entry.amount), receivedAmount: entry.amount };
     }),

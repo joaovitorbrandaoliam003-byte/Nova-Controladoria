@@ -1,3 +1,4 @@
+import {advanceEntry,ADVANCE} from '../utils/advances';
 import {OperationPanel} from './OperationPanel';
 import {modeName,report as financialReport} from '../utils/operation';
 import {useFinancialYear} from './FinancialYear';
@@ -905,7 +906,8 @@ export function ObraDashboard({
       {(obraTab==='summary'||obraTab==='forecast'||obraTab==='cash') && !importedLoading && !importedError && confirmedImportedObraId===obra.id && <OperationPanel views={[financialView]} editor={obraTab==='forecast'} />}
       {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='cost-intelligence'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={cashflowBreakdown.totalPago} cashBasis={obraTab==='dre'&&(dreCash||managerial)} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&!dreCash?portfolioFinancialView(sourceObra,allImportedRows,fiscalRows,false,year):financialView]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
-        const paid = paidMeasurements;
+        const paid = paidMeasurements.filter(e=>!advanceEntry(e));
+        const advances=paidMeasurements.filter(advanceEntry);
         const open = financialView.reportingPendingReceipts||[];
         const groups = [
           {id:'all' as const, label:'Faturadas (competência)', entries:financialView.reportingMeasurements||[]},
@@ -931,10 +933,14 @@ export function ObraDashboard({
           <div className="grid gap-3 p-5 sm:grid-cols-3" aria-label="Filtrar medições">
             {groups.map(group => <button type="button" key={group.id} aria-pressed={measurementFilter === group.id} onClick={() => setMeasurementFilter(group.id)} className={'rounded-lg border p-3 text-left ' + (measurementFilter === group.id ? 'border-blue-600 bg-blue-50' : 'border-slate-200')}>
               <span className="block text-sm text-slate-600">{group.label} · {group.entries.length}</span>
-              <strong>{formatCurrency(group.id==='open' ? cashflowBreakdown.receitaAReceber : group.id==='paid' ? displayedRevenue : totalMeasured)}</strong>
+              <strong>{formatCurrency(group.id==='open' ? cashflowBreakdown.receitaAReceber : group.id==='paid' ? displayedRevenue-measurementReceivedTotal(advances) : totalMeasured)}</strong>
               {isPool && group.id==='open' && cashflowBreakdown.receitaAReceberLiquida && <span className="block text-xs text-slate-500 mt-1">Bruto em aberto: {formatCurrency(measurementTotal(group.entries))}</span>}
             </button>)}
           </div>
+          {!!advances.length&&<aside className="mx-5 mb-4 rounded-lg bg-blue-50 p-4 text-sm">
+            <strong>{ADVANCE}</strong>
+            {advances.map(e=><p key={e.id}>{e.documentNumber} · {formatDateBR(e.date)} · {formatCurrency(e.amount)} · Entrada do banco</p>)}
+          </aside>}
           {editingReceipt && <form onSubmit={saveReceipt} className="mx-5 mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
             <p className="w-full text-sm font-semibold">{editingReceipt.documento || formatDateBR(editingReceipt.data_baixa)}</p>
             <label className="grid gap-1 text-sm font-semibold">
@@ -949,6 +955,7 @@ export function ObraDashboard({
             <button type="button" disabled={savingReceipt} onClick={() => setEditingReceipt(null)} className="px-3 py-2 text-sm font-semibold">Cancelar</button>
             {receiptError && <p role="alert" className="w-full text-sm text-rose-700">{receiptError}</p>}
           </form>}
+          {year!=='all'&&visible.some(e=>e.status==='Pendente'&&e.receivableDate&&!inFinancialYear(e.receivableDate,year))&&<p className="px-5 pb-3 text-sm text-slate-600">O líquido previsto mostra o saldo da nota antes das baixas. A coluna “A receber no exercício” considera apenas vencimentos de {year}. Selecione o ano do vencimento para consultar o saldo em aberto.</p>}
           {visible.length ? <div className="overflow-x-auto">
             <table className="w-full min-w-[1400px] text-sm">
               <thead><tr>{['Competência / emissão','Vencimento previsto','Data da baixa','Descrição','Nº da NF / documento','Situação','VALOR BRUTO','RETENÇÕES ESTIMADAS','LÍQUIDO PREVISTO','RECEBIDO NO EXERCÍCIO','A RECEBER NO EXERCÍCIO','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
@@ -1163,7 +1170,7 @@ export function ObraDashboard({
               }`}
             >
               {formatSignedCurrency(displayedResult)}{provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Provisões separadas do caixa: {formatCurrency(provisionCost)}</span>}
-              {usePaidMeasurements && <span className="block mt-1 text-xs font-medium tracking-normal text-slate-600">{paidMeasurements.length} recebimentos · {formatCurrency(displayedRevenue)} − {formatCurrency(displayedSpend)}</span>}
+              {usePaidMeasurements && <span className="block mt-1 text-xs font-medium tracking-normal text-slate-600">{paidMeasurements.length} entradas · {formatCurrency(displayedRevenue)} − {formatCurrency(displayedSpend)}</span>}
             </p>
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
@@ -1219,7 +1226,7 @@ export function ObraDashboard({
                   {formatSignedCurrency((displayedRevenue-(usePaidMeasurements?displayedSpend:cashflowBreakdown.totalPago)))}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
-                  {usePaidMeasurements ? paidMeasurements.length + ' recebimentos' : 'Medido: ' + formatSignedCurrency(totalMeasured - summary.totalRealizado)}
+                  {usePaidMeasurements ? paidMeasurements.length + ' entradas' : 'Medido: ' + formatSignedCurrency(totalMeasured - summary.totalRealizado)}
                 </span>
               </div>
             </div>
