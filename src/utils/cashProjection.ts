@@ -112,6 +112,13 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
   const nature=resolveCashCostNature(obra,entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral');
   result.push({id:'manual:'+entry.id,manualId:entry.id,status:entry.status==='Pago'?'Pago':'Pendente',pendingAmount:entry.status==='Pendente'?entry.amount:0,data_baixa:entry.status==='Pago'?(entry.settlementDate||entry.date):(entry.dueDate||entry.date),vencimento:entry.dueDate||null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
  }
+ for (const e of obraFromCash(obra,imported,true).lancamentos) {
+   if(e.type!=='receita'||e.id.startsWith('imported-cash:')||!e.amount)continue;
+   result.push({id:'manual:'+e.id,manualId:e.id,status:'Pago',data_baixa:e.date,vencimento:e.dueDate||null,
+    contraparte:e.supplierOrClient||'',titulo_parcela:'',documento:e.documentNumber||'',codigo_plano:'',
+    plano_financeiro:'Recebimento de NF',categoria_controladoria:'Recebimento',descricao_controladoria:e.description,
+    credito:e.amount,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
+ }
  return [...result,...paid.map(r=>({...r,status:'Pago' as const}))].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa));
 }
 

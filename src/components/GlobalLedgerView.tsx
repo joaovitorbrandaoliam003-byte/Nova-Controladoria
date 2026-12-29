@@ -18,7 +18,7 @@ export function GlobalLedgerView({obras,onSelectObra,onViewReports}:GlobalLedger
   const [obraFilter,setObraFilter]=useState('todas'),[category,setCategory]=useState('todas'),[kind,setKind]=useState<Kind|'all'>('all'),[search,setSearch]=useState(''),[page,setPage]=useState(0);
   const all=useMemo(()=>obras.flatMap(obra=>{
     const view=portfolioFinancialView(obra,cashRows.filter(r=>r.obra_id===obra.id),fiscalRows,true,year);
-    const row=(entry:Lancamento,kind:Kind,date=entry.date,value=entry.amount):LedgerRow=>({obra,entry,kind,date,value,category:entry.type==='receita'?'Receita / Medição':entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral'});
+    const row=(entry:Lancamento,kind:Kind,date=entry.date,value=entry.amount):LedgerRow=>({obra,entry,kind,date,value,category:entry.type==='receita'?'Medição / Recebimento':entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral'});
     return [
       ...view.lancamentos.map(e=>row(e,e.type==='receita'?'received':e.type==='custo_realizado'?'paid':'planned')),
       ...(view.reportingMeasurements||[]).map(e=>row(e,'measured')),

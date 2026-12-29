@@ -1,3 +1,5 @@
+import {OperationPanel} from './OperationPanel';
+import {modeName} from '../utils/operation';
 import {useFinancialYear} from './FinancialYear';
 import {usePortfolioFinancialData} from './usePortfolioFinancialData';
 import {portfolioFinancialView,grossMeasured} from '../utils/portfolioFinancialView';
@@ -175,10 +177,10 @@ export function PortfolioDashboard({
             ccCode: cc?.code ?? (entry.type === 'receita' ? 'REC' : 'CC-01'),
             ccName:
               cc?.name ??
-              (entry.type === 'receita' ? 'Receita / Medição' : 'Centro de Custo'),
+              (entry.type === 'receita' ? 'Medição / Recebimento' : 'Centro de Custo'),
             categoryLabel:
               entry.type === 'receita'
-                ? 'Receita / Medição'
+                ? 'Medição / Recebimento'
                 : entry.costCategory || cc?.category || 'Geral',
             entry,
           };
@@ -411,11 +413,11 @@ export function PortfolioDashboard({
                         {
                           element: costCurveChartRef.current,
                           title: 'Evolução mensal das obras com orçamento',
-                          subtitle: 'Curva S comparando Valor Previsto e Valor Gasto.',
+                          subtitle: 'Curva S comparando Valor Previsto e Desembolso.',
                         },
                         {
                           element: categoryChartRef.current,
-                          title: hasUnbudgeted ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Valor Gasto',
+                          title: hasUnbudgeted ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Desembolso',
                           subtitle: 'Distribuição dos custos por natureza no escopo.',
                         },
                         {
@@ -459,7 +461,7 @@ export function PortfolioDashboard({
                 className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Receita
+                Medição / NF
               </button>
               <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
               <button
@@ -477,11 +479,11 @@ export function PortfolioDashboard({
               <button
                 type="button"
                 onClick={() => (hasObras ? onNewEntry(targetObraForQuickAction) : onNewObra())}
-                title={hasObras ? 'Registrar custo efetivo no Valor Gasto' : 'Cadastre uma obra primeiro'}
+                title={hasObras ? 'Registrar custo efetivo no Desembolso' : 'Cadastre uma obra primeiro'}
                 className="inline-flex h-8 items-center gap-1 rounded-md bg-blue-50 px-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Valor Gasto
+                Desembolso
               </button>
             </div>
           </div>
@@ -579,14 +581,7 @@ export function PortfolioDashboard({
       {/* Primary 4-Column Executive KPI Matrix + Composição & Fluxo */}
       {cashError&&<p role="alert">Não foi possível carregar o caixa importado: {cashError}</p>}
       {hasObras&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Recebimentos e desembolsos entram no ano da baixa. Valores em aberto seguem o vencimento. O saldo de caixa corresponde aos recebimentos menos os desembolsos.</p>}{!cashMode&&<p className="text-sm text-slate-600">Medições por competência ou emissão fiscal quando disponível; custos importados mantêm a data de baixa.</p>}</section>}
-      <section aria-label="Resumo financeiro" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
-        ['Recebimentos', portfolioKpis.receitaRecebida],
-        ['Desembolsos', portfolioKpis.custoPago],
-        ['Saldo de caixa', portfolioKpis.caixaReal],
-        ['A receber por vencimento', portfolioKpis.receitaAReceber],
-        ['A desembolsar por vencimento', portfolioKpis.custoAPagar],
-        ['Medições por competência', portfolioKpis.receitaMedida],
-      ].map(([label,value])=><div key={String(label)} className="surface-card p-4"><p className="text-xs text-slate-600 font-semibold">{label}</p><p className="text-xl font-bold tabular-nums mt-2">{formatCurrency(Number(value))}</p></div>)}</section>
+      {cashMode && <OperationPanel views={effectiveScopeObras}/> }
       <PortfolioKpiSection
         metrics={portfolioKpis} cashMode={cashMode} annual={year!=='all'}
         onViewReports={onViewReports}
@@ -594,16 +589,16 @@ export function PortfolioDashboard({
       />
 
       <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-5 items-stretch">
-      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      {/* 1. Evolução Mensal: Valor Previsto vs. Desembolso */}
       <div ref={costCurveChartRef} className="min-w-0 [&>.surface-card]:h-full" data-pdf-chart="portfolio-cost-curve">
         {budgetedObras.length ? <CostEvolutionChart
           timelineOverride={portfolioTimeline}
-          title="Evolução Mensal: Valor Previsto vs. Valor Gasto"
+          title="Evolução Mensal: Valor Previsto vs. Desembolso"
           subtitle={hasUnbudgeted ? 'Comparação exclusiva das obras com orçamento cadastrado.' : 'Curva mensal e acumulada comparando valor previsto e valor gasto.'}
         /> : <section className="surface-card p-6"><h2 className="font-semibold">Controle orçamentário</h2><p className="mt-2 text-sm text-slate-600">Sem orçamento de custos cadastrado neste escopo. Acompanhe a evolução dos recebimentos e gastos no gráfico mensal abaixo.</p></section>}
       </div>
 
-      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      {/* 2. Custos por Natureza: Valor Previsto vs. Desembolso */}
       <div ref={categoryChartRef} className="min-w-0 [&>.surface-card]:h-full" data-pdf-chart="portfolio-category-breakdown">
         <CategoryBreakdownChart
           items={categoryBreakdown}
@@ -614,7 +609,7 @@ export function PortfolioDashboard({
             hasObras ? onNewEntry(targetObraForQuickAction) : onNewObra()
           }
           onOpenSettings={onOpenSettings}
-          actionLabel={hasObras ? '+ Valor Gasto' : '+ Nova Obra'}
+          actionLabel={hasObras ? '+ Desembolso' : '+ Nova Obra'}
         />
       </div>
 
@@ -865,7 +860,7 @@ export function PortfolioDashboard({
                       <th className="py-3 pl-4 pr-2">Obra e Centro de Custo Único</th>
                       <th className="w-[150px] py-3 px-3 text-right">Contrato / medição</th>
                       <th className="w-[150px] py-3 px-3 text-right">Previsto</th>
-                      <th className="w-[145px] py-3 px-3 text-right">Valor Gasto</th>
+                      <th className="w-[145px] py-3 px-3 text-right">Desembolso</th>
                       <th className="w-[160px] py-3 px-3 text-right">Saldo orçado</th>
                       <th className="w-[180px] py-3 px-3 text-right">{cashMode ? 'Saldo de caixa' : 'Apuração'}</th>
                       <th className="w-[155px] py-3 pl-2 pr-4 text-right">Ações</th>
@@ -920,7 +915,7 @@ export function PortfolioDashboard({
                           </td>
                           <td className="py-3 px-3 text-right whitespace-nowrap">
                             <div className="font-mono text-xs tabular-nums text-slate-900 font-medium">
-                              {obra.contractMode === 'variable' ? 'Por medição' : formatCurrency(summary.receitaContratada)}
+                              {obra.contractMode === 'variable' ? modeName(obra) : formatCurrency(summary.receitaContratada)}
                             </div>
                             <div className="font-mono text-[10px] tabular-nums text-emerald-700">
                               Medido: {formatCompactCurrency(grossMeasured(obra))}
@@ -1071,7 +1066,7 @@ export function PortfolioDashboard({
                         <div>
                           <span className="text-slate-500 block">Contrato / medição</span>
                           <span className="font-mono font-medium text-slate-900">
-                            {obra.contractMode === 'variable' ? 'Por medição' : formatCompactCurrency(summary.receitaContratada)}<span className="block text-[10px] text-emerald-700">Medido: {formatCompactCurrency(grossMeasured(obra))}{cashMode&&<> · Rec.: {formatCompactCurrency(summary.receitaMedida)}</>}</span>
+                            {obra.contractMode === 'variable' ? modeName(obra) : formatCompactCurrency(summary.receitaContratada)}<span className="block text-[10px] text-emerald-700">Medido: {formatCompactCurrency(grossMeasured(obra))}{cashMode&&<> · Rec.: {formatCompactCurrency(summary.receitaMedida)}</>}</span>
                           </span>
                         </div>
                         <div>
@@ -1187,7 +1182,7 @@ export function PortfolioDashboard({
                 {(
                   [
                     { id: 'todos', label: 'Todos' },
-                    { id: 'custo_realizado', label: 'Valor Gasto' },
+                    { id: 'custo_realizado', label: 'Desembolso' },
                     { id: 'custo_previsto', label: 'Valor Previsto' },
                     { id: 'receita', label: 'Recebimentos' },
                   ] as const
@@ -1224,7 +1219,7 @@ export function PortfolioDashboard({
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
                         <th className="py-3 pl-4 pr-2">Curva ABC / Fornecedor ou Credor</th>
                         <th className="w-[52px] py-3 px-2 text-right">Itens</th>
-                        <th className="w-[108px] py-3 px-2 text-right">Valor Gasto</th>
+                        <th className="w-[108px] py-3 px-2 text-right">Desembolso</th>
                         <th className="w-[104px] py-3 px-2 text-right">Pago</th>
                         <th className="w-[104px] py-3 px-2 text-right">Pendente</th>
                         <th className="w-[104px] py-3 px-2 text-right">Previsto</th>
@@ -1403,7 +1398,7 @@ export function PortfolioDashboard({
                                 }`}
                               >
                                 {entry.type === 'custo_realizado'
-                                  ? 'Valor Gasto'
+                                  ? 'Desembolso'
                                   : entry.type === 'custo_previsto'
                                   ? 'Valor Previsto'
                                   : 'Receita'}
@@ -1512,7 +1507,7 @@ export function PortfolioDashboard({
                               {filteredLedgerEntries.length === 1 ? 'registro' : 'registros'})
                             </span>
                             <span className="font-normal text-slate-600">
-                              Valor Gasto:{' '}
+                              Desembolso:{' '}
                               <strong className="font-mono text-slate-900">
                                 {formatCurrency(ledgerTotals.realizado)}
                               </strong>{' '}

@@ -454,7 +454,7 @@ export function PortfolioKpiSection({
 
           <div className="px-5 py-3.5 min-w-0">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500">Receita Recebida</span>
+              <span className="text-slate-500">Recebimentos</span>
               <span className="font-mono font-medium text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
                 {cashMode ? (variable ? '—' : formatPercent(recebidoShareInContract) + ' do contrato') : formatPercent(metrics.percentualRecebidoSobreMedido) + ' medido'}
               </span>

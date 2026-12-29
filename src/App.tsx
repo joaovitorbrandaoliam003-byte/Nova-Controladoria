@@ -1,3 +1,5 @@
+import {docKey} from './utils/operation';
+import {OperationContext,useOperations} from './components/OperationPanel';
 import { FinancialYearContext, currentFinancialYear } from './components/FinancialYear';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -123,13 +125,14 @@ export default function App() {
   const [schemaSetupMessage, setSchemaSetupMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
+  const operations=useOperations(obras);
   const data = usePortfolioFinancialData(obras, route.view);
   const annualWorks = useMemo(() => obras.flatMap(obra => {
     const view = portfolioFinancialView(obra, data.cashRows.filter(r => r.obra_id === obra.id), data.fiscalRows, true, financialYear);
-    return belongsToYear(view, financialYear) ? [{obra, balance: computePortfolioKpiMetrics([view]).caixaReal}] : [];
-  }), [obras, financialYear, data.cashRows, data.fiscalRows]);
+    return belongsToYear(view, financialYear) || operations.rows.some(r=>r.obra_id===obra.id&&r.mes.startsWith(financialYear)) ? [{obra, balance: computePortfolioKpiMetrics([view]).caixaReal}] : [];
+  }), [obras, financialYear, data.cashRows, data.fiscalRows,operations.rows]);
   const yearObras = useMemo(() => annualWorks.map(item=>item.obra), [annualWorks]);
-  const yearOptions = Array.from(new Set([2025,2026,2027,currentFinancialYear(),currentFinancialYear()+1,...data.cashRows.map(r=>Number(r.data_baixa?.slice(0,4))).filter(Boolean),...obras.flatMap(o=>[o.startDate,o.endDate,...o.lancamentos.flatMap(l=>[l.date,l.dueDate,l.settlementDate,l.competenceDate])].filter(Boolean).map(d=>Number(d!.slice(0,4))).filter(y=>y>=1990&&y<=2100))])).sort((a,b)=>b-a).map(y=><option key={y} value={String(y)}>{y}</option>);
+  const yearOptions = Array.from(new Set([2025,2026,2027,currentFinancialYear(),currentFinancialYear()+1,...operations.rows.map(r=>Number(r.mes.slice(0,4))),...data.cashRows.map(r=>Number(r.data_baixa?.slice(0,4))).filter(Boolean),...obras.flatMap(o=>[o.startDate,o.endDate,...o.lancamentos.flatMap(l=>[l.date,l.dueDate,l.settlementDate,l.competenceDate])].filter(Boolean).map(d=>Number(d!.slice(0,4))).filter(y=>y>=1990&&y<=2100))])).sort((a,b)=>b-a).map(y=><option key={y} value={String(y)}>{y}</option>);
   function changeYear(next: string) {
     setFinancialYear(next);
     setRoute({view:'portfolio'});
@@ -413,6 +416,13 @@ export default function App() {
     const obraId = targetObraId || entryDefaults.obraId || activeObra?.id;
     if (!obraId) return;
     setActionError('');
+    if(!editingEntryId && payload.type==='receita'){
+      const key=docKey(payload.documentNumber||'');
+      if(obras.find(o=>o.id===obraId)?.lancamentos.some(l=>l.type==='receita'&&docKey(l.documentNumber||'')===key) ||
+         data.cashRows.some(r=>r.obra_id===obraId && Number(r.credito)>0 && docKey(r.documento||'')===key)){
+        throw new Error('Esta NF já aparece na obra. Confira a medição ou a baixa existente antes de lançar.');
+      }
+    }
     if (editingEntryId) {
       const updated = await updateEntry(obraId, editingEntryId, payload);
       replaceObraInState(updated);
@@ -866,7 +876,7 @@ export default function App() {
   }
 
   return (
-    <FinancialYearContext.Provider value={financialYear}><div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
+    <OperationContext.Provider value={operations}><FinancialYearContext.Provider value={financialYear}><div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print hidden lg:block sticky top-0 self-start h-dvh shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
@@ -1078,7 +1088,7 @@ export default function App() {
                 />
               ) : route.view === 'reports' ? (
                 <ExpenseReportsView
-                  obras={obras}
+                  obras={yearObras}
                   customCategories={mergedCustomCategories}
                   initialObraId={route.obraId}
                   onOpenSettings={() => setRoute({ view: 'settings' })}
@@ -1095,7 +1105,7 @@ export default function App() {
                 />
               ) : route.view === 'ledger' ? (
                 <GlobalLedgerView
-                  obras={obras}
+                  obras={yearObras}
                   customCategories={mergedCustomCategories}
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onViewReports={() => setRoute({ view: 'reports' })}
@@ -1111,7 +1121,7 @@ export default function App() {
                   </div>
                   {(() => {
                     const selected = obras.find(o => o.id === route.obraId) ?? obras[0];
-                    return selected ? <FinancialMovements onRemoveManual={async id=>{replaceObraInState(await deleteEntry(selected.id,id));}} key={selected.id} obra={selected} natureFilter={route.nature} onClearNature={()=>setRoute({view:'movements',obraId:selected.id})} customCategories={mergedCustomCategories} onAddEntry={()=>openEntryModal("custo_realizado",selected.id)} onEditEntry={entry=>{setEditingEntry(entry);setEntryDefaults({obraId:selected.id,ccId:entry.costCenterId,type:entry.type});setEntryModalOpen(true);}}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
+                    return selected ? <FinancialMovements fiscal={data.fiscalRows} onRemoveManual={async id=>{replaceObraInState(await deleteEntry(selected.id,id));}} key={selected.id} obra={selected} natureFilter={route.nature} onClearNature={()=>setRoute({view:'movements',obraId:selected.id})} customCategories={mergedCustomCategories} onAddEntry={()=>openEntryModal("custo_realizado",selected.id)} onEditEntry={entry=>{setEditingEntry(entry);setEntryDefaults({obraId:selected.id,ccId:entry.costCenterId,type:entry.type});setEntryModalOpen(true);}}/> : <p className="text-slate-600">Nenhuma obra cadastrada.</p>;
                   })()}
                 </div>
               ) : route.view === 'settings' ? (
@@ -1312,7 +1322,7 @@ export default function App() {
           onConfirm={confirmState.onConfirm}
         />
       )}
-    </div></FinancialYearContext.Provider>
+    </div></FinancialYearContext.Provider></OperationContext.Provider>
   );
 }
 

@@ -122,7 +122,7 @@ export function ManagementView({obras, initialObraId, embedded = false, section 
    }catch(e){setError((e as {message?:string})?.message||String(e));}finally{setBusy(false)}
  }
  const rev=sum(periodEntries.filter(e=>e.type==='receita').map(e=>e.amount));
- const plannedRev=periodPlans.length?sum(periodPlans.map(p=>p.revenue)):(year==='all'&&!period&&!selected.some(o=>o.contractMode==='variable')?sum(selected.map(o=>o.contractValue)):null);
+ const plannedRev=periodPlans.length?sum(periodPlans.map(p=>p.revenue)):null;
  const withFpg=entries.some(e=>e.id.startsWith('provision-fpg:'));
  const costs=(withFpg?[...dreCostGroups,'Provisão de férias','Provisão de 13º']:dreCostGroups).map(g=>({name:g,actual:sum(periodEntries.filter(e=>e.type==='custo_realizado'&&(e.id.startsWith('provision-fpg:')?e.description:classifyDreCost(e.category,e.description))===g).map(e=>e.amount)),planned:period?sum(periodEntries.filter(e=>e.type==='custo_previsto'&&classifyDreCost(e.category)===g).map(e=>e.amount)):sum(computeCategoryBreakdown(selected).filter(c=>classifyDreCost(c.category)===g).map(c=>c.previsto))}));
  const totalCost=sum(costs.map(c=>c.actual)),totalPlanned=sum(costs.map(c=>c.planned));

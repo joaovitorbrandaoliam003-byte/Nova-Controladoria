@@ -54,7 +54,7 @@ function TimelineTooltip({ active, payload, mode }: CustomTooltipProps) {
           <span className="font-semibold text-blue-700">{formatCurrency(previstoVal)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 font-sans">Valor Gasto</span>
+          <span className="text-slate-600 font-sans">Desembolso</span>
           <span className={`font-semibold ${isOver ? 'text-rose-700' : 'text-emerald-700'}`}>
             {formatCurrency(realizadoVal)}
           </span>
@@ -120,12 +120,12 @@ export function ObraTimelineRechartsCard({ obra }: ObraTimelineRechartsCardProps
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Evolução Mensal: Valor Previsto vs. Valor Gasto
+            Evolução Mensal: Valor Previsto vs. Desembolso
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {mode === 'acumulado'
-              ? 'Curva S acumulada mês a mês comparando o Valor Previsto contra o Valor Gasto.'
-              : 'Comparativo mês a mês entre o Valor Previsto do período e o Valor Gasto.'}
+              ? 'Curva S acumulada mês a mês comparando o Valor Previsto contra o Desembolso.'
+              : 'Comparativo mês a mês entre o Valor Previsto do período e o Desembolso.'}
           </p>
         </div>
 
@@ -164,7 +164,7 @@ export function ObraTimelineRechartsCard({ obra }: ObraTimelineRechartsCardProps
           </p>
         </div>
         <div>
-          <span className="text-slate-500">Valor Gasto (Acum.)</span>
+          <span className="text-slate-500">Desembolso (Acum.)</span>
           <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">
             {formatCurrency(summaryStats.realizadoTotal)}
           </p>
@@ -218,7 +218,7 @@ export function ObraTimelineRechartsCard({ obra }: ObraTimelineRechartsCardProps
                 }`}
                 aria-hidden="true"
               />
-              Valor Gasto ({mode === 'acumulado' ? 'Acumulado' : 'Mensal'})
+              Desembolso ({mode === 'acumulado' ? 'Acumulado' : 'Mensal'})
             </span>
           </div>
           {mode === 'acumulado' && summaryStats.previstoTotal > 0 && (
@@ -280,7 +280,7 @@ export function ObraTimelineRechartsCard({ obra }: ObraTimelineRechartsCardProps
                 <Line
                   type="monotone"
                   dataKey={realizadoKey}
-                  name="Valor Gasto"
+                  name="Desembolso"
                   stroke={realizedColor}
                   strokeWidth={2.75}
                   dot={

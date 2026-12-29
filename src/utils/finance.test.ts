@@ -1395,3 +1395,81 @@ test('obra de 2026 com baixa em 2027 mantém os exercícios separados', () => {
   assert.equal(computeObraSummary(view('2026')).resultadoRealizado,0);
   assert.equal(computeObraSummary(view('2027')).resultadoRealizado,125);
 });
+
+import {report as operationReport,validatePlan,current,production,type Revision} from './operation';
+import type {CashRow} from './cashProjection';
+const demo:Obra={...sampleProfitObra,id:'obra-659445b8',modality:'hh',contractMode:'variable',contractValue:0,costCenters:[],lancamentos:[]};
+const pending={...sampleProfitObra.lancamentos[0],type:'receita' as const,status:'Pendente' as const,id:'demo',documentNumber:'NF.71',date:'2026-11-01',dueDate:'2027-01-01',amount:110,expectedNetAmount:100,receivedAmount:0};
+const credit={id:'cr',obra_id:demo.id,documento:'NF.71',data_baixa:'2026-12-01',credito:100,debito:0,plano_financeiro:'Medição',contraparte:'Teste'} as CashRow;
+const plan:Revision={obra_id:demo.id,mes:'2026-12-01',componente:'produção',revisao:1,dados:{kind:'hh',unit:'HH',base:150,low:120,high:180,cost:80,note:''}};
+test('conciliação de nota líquida preserva bruto e elimina pendência no exercício seguinte',()=>{
+ const o={...demo,lancamentos:[pending]};
+ const y=annualCash(o,[credit],[],true,'2026');
+ assert.equal(computeExpenseReport([y],{}).receitaRecebidaTotal,100);
+ assert.equal(computeExpenseReport([y],{}).receitaMedidaTotal,110);
+ assert.equal(y.reportingMeasurements?.[0].date,'2026-11-01');
+ assert.equal(annualCash(o,[credit],[],true,'2027').reportingPendingReceipts?.length,0);
+ assert.equal(pending.receivedAmount,0);
+ assert.equal(credit.valor_medicao,undefined);
+ assert.equal(annualCash(o,[credit,{...credit,id:'cr2'}],[],true).reportingPendingReceipts?.length,1);
+});
+test('HH sem teto, com referência e sem estimativa não gera recebimento',()=>{
+ for(const ref of [0,500000]){
+  const v=annualCash({...demo,contractValue:ref},[],[],true);
+  const a=operationReport([v],[]);
+  assert.equal(a.k.receitaRecebida,0);assert.equal(a.result,null);assert.equal(a.margin,null);
+ }
+});
+test('baixas parciais, retenção, desembolso parcelado, estorno e previsão sem duplicidade',()=>{
+ const o={...demo,lancamentos:[{...pending,dueDate:'2026-12-01',settlementDate:'2026-12-02',receivedAmount:45},
+  {...pending,id:'p1',type:'custo_realizado' as const,status:'Pago' as const,amount:20,date:'2026-12-01',receivedAmount:undefined},
+  {...pending,id:'p2',type:'custo_realizado' as const,amount:50,dueDate:'2026-12-10',receivedAmount:undefined}]};
+ const v=annualCash(o,[{...credit,id:'refund',credito:0,debito:-5}],[],true,'2026');
+ const a=operationReport([v],[plan]);
+ assert.equal(a.k.receitaRecebida,45);assert.equal(a.k.receitaAReceber,55);
+ assert.equal(a.k.custoPago,15);assert.equal(a.k.custoAPagar,50);assert.equal(a.k.caixaReal,30);
+ assert.equal(a.incoming,150);assert.equal(a.outgoing,80);assert.equal(a.result,70);
+ assert.equal(operationReport([v],[plan],'high').incoming,180);
+ assert.equal(operationReport([v],[plan],'low').incoming,120);
+});
+test('misto, unidades e revisões não somam o histórico nem reutilizam NF',()=>{
+ const a={...plan,dados:{...plan.dados,documents:'NF.71'}};
+ const b={...plan,componente:'locação',dados:{...plan.dados,kind:'unit' as const,unit:'diária',documents:'71'}};
+ const o={...demo,modality:'mixed' as const};
+ assert.ok(validatePlan(b,[a],o));assert.equal(validatePlan(b,[],o),'');
+ assert.equal(validatePlan(b,[],{...o,modality:'unit'}),'');
+ const revised={...a,revisao:2,dados:{...a.dados,base:170}};
+ assert.equal(current([revised,a]).length,1);
+ assert.equal(operationReport([o],[a,revised,b]).forecastIn,320);
+});
+test('custo gerencial por HH usa apropriação e não gera saída de caixa',()=>{
+ const r={...plan,mes:'2026-11-01',dados:{...plan.dados,documents:'71',allocated:60,executed:10,measured:10,unbillable:0}};
+ const o=annualCash({...demo,lancamentos:[pending]},[],[],true);
+ assert.equal(production(o,r).unitCost,6);assert.equal(production(o,r).margin,4);
+ assert.equal(operationReport([o],[r]).k.custoPago,0);
+ assert.equal(production(o,{...r,mes:'2026-12-01'}).avg,null);
+});
+test('consolidado misto e global respeita recebimentos sem orçamento',()=>{
+ const fixed=annualCash({...demo,id:'f',modality:'fixed',contractMode:'fixed',contractValue:5000,lancamentos:[{...pending,receivedAmount:100,status:'Pago'}]},[],[],true);
+ const hh=annualCash({...demo,lancamentos:[pending]},[],[],true);
+ const a=operationReport([fixed,hh],[plan]);
+ assert.equal(a.k.caixaReal,100);assert.equal(a.k.receitaAReceber,100);assert.equal(a.result,null);
+});
+
+test('cronograma transfere recebimento para 2027 e respeita revisão sem duplicar',async()=>{
+ const {scheduleTargets}=await import('./operation');
+ const s={obra_id:demo.id,planned_date:'2026-12-27',planned_revenue:350,planned_cost:100,receipt_days:15,payment_days:0};
+ const rows=scheduleTargets([s],[]);
+ assert.equal(rows.find(r=>r.mes==='2027-01-01')?.dados.base,350);
+ assert.equal(rows.find(r=>r.mes==='2026-12-01')?.dados.cost,100);
+ assert.equal(scheduleTargets([s],[plan]).length,1);
+});
+test('desembolso sem centro ou orçamento fecha no individual, consolidado e movimentações',async()=>{
+ const {financialMovementRows}=await import('./cashProjection');
+ const o={...demo,lancamentos:[{...pending,status:'Pago' as const,receivedAmount:100}]};
+ const rows=[{...credit,documento:'ref',credito:0,debito:55}];
+ const v=annualCash(o,rows,[],true);
+ assert.equal(computeObraSummary(v).resultadoRealizado,45);
+ assert.equal(operationReport([v],[]).k.caixaReal,45);
+ assert.equal(financialMovementRows(o,rows).reduce((s,r)=>s+r.credito-r.debito,0),45);
+});

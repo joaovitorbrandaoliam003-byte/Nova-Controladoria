@@ -199,7 +199,7 @@ export function FinancialAdvanceChart({
             Curva de Avanço Financeiro: Previsto Mensal vs. Gasto Real
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Comparativo mensal e avanço acumulado do Valor Previsto frente ao Valor Gasto real ao longo do cronograma da obra.
+            Comparativo mensal e avanço acumulado do Valor Previsto frente ao Desembolso real ao longo do cronograma da obra.
           </p>
         </div>
 
@@ -254,7 +254,7 @@ export function FinancialAdvanceChart({
           </p>
         </div>
         <div>
-          <span className="text-slate-500">Valor Gasto Real Acumulado</span>
+          <span className="text-slate-500">Desembolso Real Acumulado</span>
           <p
             className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
               stats.isOverBudget ? 'text-rose-700' : 'text-slate-900'
@@ -400,7 +400,7 @@ export function FinancialAdvanceChart({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 whitespace-nowrap"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Lançar Valor Gasto
+                    Lançar Desembolso
                   </button>
                 )}
               </div>

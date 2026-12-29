@@ -234,7 +234,8 @@ export function ObraModal({
   const [startDate, setStartDate] = useState(defaultYear+'-01-01');
   const [endDate, setEndDate] = useState(defaultYear+'-12-31');
   const [contractValue, setContractValue] = useState('');
-  const [contractMode, setContractMode] = useState<'fixed' | 'variable'>('fixed');
+  const [modality, setModality] = useState<CreateObraPayload['modality']>();
+  const contractMode = modality === 'fixed' ? 'fixed' : 'variable';
   const [ccName, setCcName] = useState('');
   const [ccNameTouched, setCcNameTouched] = useState(false);
   const [ccCategory, setCcCategory] = useState('Geral');
@@ -267,7 +268,7 @@ export function ObraModal({
       setStatus(initialObra.status);
       setStartDate(initialObra.startDate);
       setEndDate(initialObra.endDate);
-      setContractMode(initialObra.contractMode ?? 'fixed');
+      setModality(initialObra.modality ?? (initialObra.contractMode === 'variable' ? undefined : 'fixed'));
       setContractValue(String(initialObra.contractValue));
       const primaryCc = initialObra.costCenters[0];
       setCcName(primaryCc?.name ?? '');
@@ -292,7 +293,7 @@ export function ObraModal({
       setStatus('Em Andamento');
       setStartDate(defaultYear+'-01-01');
       setEndDate(defaultYear+'-12-31');
-      setContractMode('fixed');
+      setModality(undefined);
       setContractValue('');
       setCcName('');
       setCcNameTouched(false);
@@ -313,6 +314,7 @@ export function ObraModal({
       setError('Revise a natureza e o valor de todos os itens do orçamento.');
       return;
     }
+    if (!initialObra && !modality) {setError('Selecione a modalidade contratual.');return;}
     const parsedContract = contractMode === 'variable' ? 0 : Number(contractValue);
     if (!code.trim() || !name.trim() || !client.trim()) {
       setError('Informe código, nome da obra e cliente.');
@@ -358,7 +360,7 @@ export function ObraModal({
           startDate,
           endDate,
           contractValue: parsedContract,
-          ...(!initialObra ? { contractMode } : {}),
+          ...(!initialObra ? { contractMode, modality } : {}),
           costCenters: hasEditableSingleCc
             ? [
                 {
@@ -499,12 +501,12 @@ export function ObraModal({
               />
             </div>
             <div className="space-y-2">
-              {!initialObra && <><label htmlFor="obra-contract-mode" className="block text-xs font-medium text-slate-700">Modalidade do contrato</label>
-              <select id="obra-contract-mode" value={contractMode} onChange={e => setContractMode(e.target.value === 'variable' ? 'variable' : 'fixed')} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900">
-                <option value="fixed">Valor global fixo</option>
-                <option value="variable">Valor variável por medição</option>
+              {!initialObra && <><label htmlFor="obra-contract-mode" className="block text-xs font-medium text-slate-700">Modalidade contratual</label>
+              <select id="obra-contract-mode" required value={modality ?? ''} onChange={e=>setModality(e.target.value as CreateObraPayload['modality'])} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900">
+                <option value="">Selecione a modalidade</option><option value="fixed">Valor global</option>
+                <option value="hh">Fornecimento de HH</option><option value="unit">Preços unitários</option><option value="mixed">Misto ou híbrido</option>
               </select></>}
-              {contractMode === 'variable' ? <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">Sem valor global obrigatório. As medições formam o faturamento da obra; os recebimentos e custos continuam sendo controlados separadamente.</div> : <div>
+              {contractMode === 'variable' ? <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900">Sem valor global obrigatório. Informe o líquido da nota fiscal. O recebimento entra no caixa apenas na baixa.</div> : <div>
               <label htmlFor="obra-contract" className="block text-xs font-medium text-slate-700 mb-1.5">
                 Valor Global do Contrato (R$)
               </label>
@@ -611,7 +613,7 @@ export function ObraModal({
                   Centro de Custo da Obra ({code.trim() || 'Código da Obra'})
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  O Valor Previsto e o Valor Gasto serão somados diretamente pelos lançamentos feitos dentro desta obra, sem alterar o Valor Global do Contrato.
+                  O Valor Previsto e o Desembolso serão somados diretamente pelos lançamentos feitos dentro desta obra, sem alterar o Valor Global do Contrato.
                 </p>
               </div>
 
@@ -667,7 +669,7 @@ export function ObraModal({
                 <span className="text-slate-600">
                   Modalidade / valor:{' '}
                   <strong className="font-mono text-slate-900 tabular-nums">
-                    {contractMode === 'variable' ? 'Variável por medição' : formatCurrency(Number(contractValue) || 0)}
+                    {contractMode === 'variable' ? modality==='hh'?'HH':modality==='unit'?'Preços unitários':modality==='mixed'?'Misto':'A validar' : formatCurrency(Number(contractValue) || 0)}
                   </strong>
                 </span>
                 <span className="text-slate-500">
@@ -1161,6 +1163,12 @@ export function EntryModal({
     setError('');
     const parsedAmount = Number(amount);
     const parsedReceived = Number(received || 0);
+    if (type==='receita' && !initialEntry) {
+      if (!documentNumber.trim()) {setError('Informe a nota fiscal ou o documento de medição.');return;}
+      if (parsedReceived>parsedAmount || (status==='Pago' && parsedReceived!==parsedAmount)) {
+        setError('Para baixa parcial mantenha a nota pendente. O recebimento não pode superar o líquido.');return;
+      }
+    }
     const parsedQty = Number(quantity);
     if (type === 'receita' && (!Number.isFinite(parsedReceived) || parsedReceived < 0 || (status === 'Pago' && !received.trim()))) {
       setError('Informe o valor efetivamente recebido, inclusive zero quando aplicável.');
@@ -1223,7 +1231,7 @@ export function EntryModal({
           competenceDate:competence||date,
           dueDate:type==='custo_previsto'?null:due||null,
           settlementDate:type!=='custo_previsto'&&(status==='Pago'||type==='receita'&&parsedReceived>0)?settlement:null,
-          expectedNetAmount:type==='receita'&&expectedNet!==''?Number(expectedNet):null,
+          expectedNetAmount:type==='receita' ? (!initialEntry ? parsedAmount : expectedNet!==''?Number(expectedNet):null) : null,
           description: description.trim(),
           unit: type === 'receita' ? undefined : cleanedUnit,
           quantity: type === 'receita' ? undefined : roundedQty,
@@ -1232,7 +1240,7 @@ export function EntryModal({
           documentNumber: documentNumber.trim() || 'S/N',
           amount: Math.round(parsedAmount * 100) / 100,
           ...(type === 'receita' ? {receivedAmount: Math.round(parsedReceived * 100) / 100} : {}),
-          status,
+          status: type==='receita' && !initialEntry && parsedReceived===parsedAmount ? 'Pago' : status,
         },
         initialEntry?.id,
         selectedObra?.id
@@ -1399,10 +1407,10 @@ export function EntryModal({
                     type === 'custo_realizado' ? 'text-slate-950' : 'text-slate-900'
                   }`}
                 >
-                  Valor Gasto
+                  Desembolso
                 </span>
                 <span className="mt-1 text-[11px] leading-snug text-slate-600">
-                  Custo realizado efetivo (soma no Valor Gasto da obra)
+                  Desembolso realizado ou compromisso a pagar
                 </span>
               </button>
 
@@ -1444,10 +1452,10 @@ export function EntryModal({
                     type === 'receita' ? 'text-emerald-950' : 'text-slate-900'
                   }`}
                 >
-                  Receita / Medição
+                  Medição / Recebimento
                 </span>
                 <span className="mt-1 text-[11px] leading-snug text-slate-600">
-                  Faturamento medido do contrato (entrada financeira)
+                  Líquido da NF e baixa efetiva
                 </span>
               </button>
             </div>
@@ -1565,7 +1573,7 @@ export function EntryModal({
                     )}
                   </div>
                   <div>
-                    <span className="block text-slate-500">Valor Gasto</span>
+                    <span className="block text-slate-500">Desembolso</span>
                     <strong className="mt-0.5 block font-mono text-xs text-slate-950 tabular-nums">
                       {formatCurrency(obraPreview.projectedGasto)}
                     </strong>
@@ -1598,10 +1606,10 @@ export function EntryModal({
           <div>
             <label htmlFor="entry-desc" className="block text-xs font-medium text-slate-700 mb-1.5">
               {type === 'receita'
-                ? 'Descrição da Receita / Medição'
+                ? 'Descrição da Medição / Recebimento'
                 : type === 'custo_previsto'
                 ? 'Discriminação do Valor Previsto (Custo Planejado)'
-                : 'Discriminação do Valor Gasto (Custo Realizado)'}
+                : 'Discriminação do Desembolso (Custo Realizado)'}
             </label>
             <input
               id="entry-desc"
@@ -1720,7 +1728,7 @@ export function EntryModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="entry-amount" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  {type === 'receita' ? 'VALOR DA MEDIÇÃO' : 'Valor (R$)'}
+                  {type === 'receita' ? (initialEntry ? 'Valor original da medição' : 'Valor líquido da NF (R$)') : 'Valor (R$)'}
                 </label>
                 <input
                   id="entry-amount"
@@ -1736,7 +1744,7 @@ export function EntryModal({
               {type === 'receita' && <label className="block text-xs font-medium text-slate-700">
                 VALOR EFETIVAMENTE RECEBIDO
                 <input type="number" min="0" step="0.01" value={received} onChange={event => setReceived(event.target.value)} placeholder="0,00" required={status === 'Pago'} className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"/>
-                <span className="mt-1 block text-xs font-normal text-slate-500">Use o valor real da baixa, mesmo quando menor que a medição.</span>
+                <span className="mt-1 block text-xs font-normal text-slate-500">Para recebimento parcial, informe o valor recebido e mantenha a NF pendente.</span>
               </label>}
               <div>
                 <label htmlFor="entry-date" className="block text-xs font-medium text-slate-700 mb-1.5">
@@ -1757,7 +1765,7 @@ export function EntryModal({
             <label className="text-xs font-semibold">Competência / mês de referência<input type="date" value={competence} onChange={e=>setCompetence(e.target.value)} required className="mt-1 block w-full rounded border p-2"/></label>
             {type!=='custo_previsto'&&<label className="text-xs font-semibold">Vencimento<input type="date" value={due} onChange={e=>setDue(e.target.value)} required={status!=='Pago'} className="mt-1 block w-full rounded border p-2"/></label>}
             {type!=='custo_previsto'&&<label className="text-xs font-semibold">Data efetiva da baixa (recebido / pago)<input type="date" value={settlement} onChange={e=>setSettlement(e.target.value)} required={status==='Pago'||type==='receita'&&Number(received)>0} className="mt-1 block w-full rounded border p-2"/></label>}
-            {type==='receita'&&<label className="text-xs font-semibold">Valor líquido previsto (após retenções)<input type="number" min="0" step="0.01" value={expectedNet} onChange={e=>setExpectedNet(e.target.value)} placeholder="Se desconhecido, deixe em branco" className="mt-1 block w-full rounded border p-2"/></label>}
+            {type==='receita'&&initialEntry&&<label className="text-xs font-semibold">Valor líquido previsto (após retenções)<input type="number" min="0" step="0.01" value={expectedNet} onChange={e=>setExpectedNet(e.target.value)} placeholder="Se desconhecido, deixe em branco" className="mt-1 block w-full rounded border p-2"/></label>}
             <p className="sm:col-span-2 text-xs text-slate-500">Competência identifica a origem do documento. O exercício financeiro considera a baixa efetiva; valores em aberto seguem o vencimento.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1810,10 +1818,10 @@ export function EntryModal({
                   className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
                 >
                   <option value="Pago">
-                    {type === 'receita' ? 'Já paga (quitada)' : 'Pago (Quitado)'}
+                    {type === 'receita' ? 'Recebida (quitada)' : 'Pago (Quitado)'}
                   </option>
                   <option value="Pendente">
-                    {type === 'receita' ? 'Pendente (A Receber)' : 'Pendente (A Pagar)'}
+                    {type === 'receita' ? 'Pendente (A Receber)' : 'Pendente (a desembolsar)'}
                   </option>
                 </select>
               )}
@@ -1843,7 +1851,7 @@ export function EntryModal({
                 ? 'Registrar Receita'
                 : type === 'custo_previsto'
                 ? 'Registrar Valor Previsto'
-                : 'Registrar Valor Gasto'}
+                : 'Registrar Desembolso'}
             </button>
           </div>
         </form>

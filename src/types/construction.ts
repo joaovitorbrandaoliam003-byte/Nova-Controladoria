@@ -207,6 +207,7 @@ export interface Obra {
   reportingPendingReceipts?: Lancamento[];
   /** Read-only gross/receivable detail for the cash dashboard and reports. */
   reportingMeasurements?: Lancamento[];
+  review?: {estimated:number; excluded:{document:string;date:string;amount:number}[]; reconciled:string[]};
   reportingPendingCosts?: Lancamento[];
   id: string;
   code: string;
@@ -220,6 +221,7 @@ export interface Obra {
   endDate: string;
   contractValue: number;
   contractMode?: 'fixed' | 'variable';
+  modality?: 'fixed' | 'hh' | 'unit' | 'mixed';
   costCenters: CentroCusto[];
   lancamentos: Lancamento[];
   /** Read-only approved budget per cost category. */

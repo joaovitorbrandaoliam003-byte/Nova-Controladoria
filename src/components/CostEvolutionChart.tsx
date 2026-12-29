@@ -22,7 +22,7 @@ type ChartMode = 'acumulado' | 'mensal';
 export function CostEvolutionChart({
   obra,
   timelineOverride,
-  title = 'Evolução do Custo: Valor Previsto vs. Valor Gasto',
+  title = 'Evolução do Custo: Valor Previsto vs. Desembolso',
   subtitle,
   className = '',
 }: CostEvolutionChartProps) {
@@ -148,7 +148,7 @@ export function CostEvolutionChart({
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {subtitle ??
-              'Curva temporal comparando Valor Previsto versus Valor Gasto.'}
+              'Curva temporal comparando Valor Previsto versus Desembolso.'}
           </p>
         </div>
         <div className="flex-1 flex flex-col items-center justify-center px-6 py-12 text-center min-h-[260px]">
@@ -193,8 +193,8 @@ export function CostEvolutionChart({
           <p className="text-xs text-slate-500 mt-0.5">
             {subtitle ??
               (selectedCc
-                ? `Acompanhamento de Valor Previsto e Valor Gasto de ${selectedCc.code} — ${selectedCc.name}.`
-                : 'Curva temporal comparando Valor Previsto versus Valor Gasto.')}
+                ? `Acompanhamento de Valor Previsto e Desembolso de ${selectedCc.code} — ${selectedCc.name}.`
+                : 'Curva temporal comparando Valor Previsto versus Desembolso.')}
           </p>
         </div>
 
@@ -272,7 +272,7 @@ export function CostEvolutionChart({
                 }`}
                 aria-hidden="true"
               />
-              <span>{mode === 'mensal' ? 'Valor Gasto no Mês' : 'Valor Gasto Acumulado'}</span>
+              <span>{mode === 'mensal' ? 'Desembolso no Mês' : 'Desembolso Acumulado'}</span>
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
               {formatCurrency(activeReal)}
@@ -533,7 +533,7 @@ export function CostEvolutionChart({
                 }`}
                 aria-hidden="true"
               />
-              Valor Gasto ({latestIsOverrun ? 'Acima do Previsto' : 'Dentro do Previsto'})
+              Desembolso ({latestIsOverrun ? 'Acima do Previsto' : 'Dentro do Previsto'})
             </span>
           </div>
           <span className="text-slate-500">

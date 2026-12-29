@@ -1,3 +1,4 @@
+import {OperationPanel} from './OperationPanel';
 import {useFinancialYear} from './FinancialYear';
 import {usePortfolioFinancialData} from './usePortfolioFinancialData';
 import {portfolioFinancialView} from '../utils/portfolioFinancialView';
@@ -261,12 +262,12 @@ export function ExpenseReportsView({
         chartTargets: [
           {
             element: costCurveChartRef.current,
-            title: 'Evolução Mensal: Valor Previsto vs. Valor Gasto',
+            title: 'Evolução Mensal: Valor Previsto vs. Desembolso',
             subtitle: 'Evolução mensal e acumulada (Curva S) no escopo filtrado.',
           },
           {
             element: categoryChartRef.current,
-            title: 'Custos por Natureza: Valor Previsto vs. Valor Gasto',
+            title: 'Custos por Natureza: Valor Previsto vs. Desembolso',
             subtitle: 'Distribuição dos custos pelas naturezas de custo.',
           },
           {
@@ -277,7 +278,7 @@ export function ExpenseReportsView({
           {
             element: rechartsBudgetRef.current,
             title: 'Comparativo por Obra (Recharts)',
-            subtitle: 'Contrato, Valor Previsto, Valor Gasto e consumo percentual.',
+            subtitle: 'Contrato, Valor Previsto, Desembolso e consumo percentual.',
           },
         ],
       });
@@ -337,6 +338,7 @@ export function ExpenseReportsView({
         </div>
       </div>
 
+      {cashMode && !monthFrom && !monthTo && category==='todas' && entryType==='todos' && status==='todos' && <OperationPanel views={scopedObras}/>}
       {/* Screen Header */}
       <section className="no-print flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div>
@@ -381,7 +383,7 @@ export function ExpenseReportsView({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/90 px-3.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
-            Valor Gasto
+            Desembolso
           </button>
 
           <button
@@ -568,7 +570,7 @@ export function ExpenseReportsView({
                 className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-700 focus:outline-none"
               >
                 <option value="todos">Todos</option>
-                <option value="custo_realizado">Valor Gasto</option>
+                <option value="custo_realizado">Desembolso</option>
                 <option value="custo_previsto">Valor Previsto</option>
               </select>
             </div>
@@ -649,7 +651,7 @@ export function ExpenseReportsView({
           <div className="rounded-xl surface-card p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-slate-500">
-                Valor Gasto
+                Desembolso
               </p>
               <span
                 className={`text-xs font-semibold shrink-0 ${
@@ -794,7 +796,7 @@ export function ExpenseReportsView({
           </div>
 
           <div className="px-6 py-4">
-            <p className="text-xs text-slate-500">{cashMode?'Receita Recebida':'Receita Medida (Faturamento)'}</p>
+            <p className="text-xs text-slate-500">{cashMode?'Recebimentos':'Receita Medida (Faturamento)'}</p>
             <p className="mt-1 font-mono text-sm font-bold tabular-nums text-emerald-700">
               {formatCurrency(cashMode?report.receitaRecebidaTotal:report.receitaMedidaTotal)}
             </p>
@@ -820,16 +822,16 @@ export function ExpenseReportsView({
         </div>
       </section>
 
-      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      {/* 1. Evolução Mensal: Valor Previsto vs. Desembolso */}
       <div ref={costCurveChartRef} data-pdf-chart="reports-cost-curve">
         {budgetedObras.length ? <CostEvolutionChart
           timelineOverride={scopedTimeline}
-          title="Evolução Mensal: Valor Previsto vs. Valor Gasto"
+          title="Evolução Mensal: Valor Previsto vs. Desembolso"
           subtitle={hasUnbudgeted?'Somente obras com orçamento cadastrado.':'Evolução mensal e acumulada das obras filtradas.'}
         />:<section className="surface-card p-6"><h2 className="font-semibold">Controle orçamentário</h2><p className="mt-2 text-sm text-slate-600">Não aplicável: sem orçamento cadastrado. Consulte os recebimentos e custos no gráfico mensal.</p></section>}
       </div>
 
-      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      {/* 2. Custos por Natureza: Valor Previsto vs. Desembolso */}
       <div ref={categoryChartRef} data-pdf-chart="reports-category-breakdown">
         <CategoryBreakdownChart
           items={scopedCategoryBreakdown}
@@ -838,7 +840,7 @@ export function ExpenseReportsView({
           customCategories={customCategories}
           onOpenSettings={onOpenSettings}
           onQuickAction={() => onNewRealizedCost(targetObraIdForAction)}
-          actionLabel="+ Valor Gasto"
+          actionLabel="+ Desembolso"
         />
       </div>
 
@@ -914,7 +916,7 @@ export function ExpenseReportsView({
                     <th className="w-[150px] py-4 px-3 text-right">Contrato</th>
                     <th className="w-[150px] py-4 px-3 text-right">Medido</th>
                     <th className="w-[150px] py-4 px-3 text-right">Previsto</th>
-                    <th className="w-[160px] py-4 px-3 text-right">Valor Gasto</th>
+                    <th className="w-[160px] py-4 px-3 text-right">Desembolso</th>
                     <th className="w-[160px] py-4 px-3 text-right">Saldo</th>
                     <th className="w-[180px] py-4 px-3 text-right">Apuração</th>
                     <th className="w-[140px] py-4 px-3 text-center">Situação</th>
@@ -1070,7 +1072,7 @@ export function ExpenseReportsView({
                     <th className="py-3 pl-4 pr-2">Natureza / Categoria de Custo</th>
                     <th className="w-[48px] py-3 px-2 text-right">Itens</th>
                     <th className="w-[98px] py-3 px-2 text-right">Previsto</th>
-                    <th className="w-[100px] py-3 px-2 text-right">Valor Gasto</th>
+                    <th className="w-[100px] py-3 px-2 text-right">Desembolso</th>
                     <th className="w-[96px] py-3 px-2 text-right">Pago</th>
                     <th className="w-[96px] py-3 px-2 text-right">Pendente</th>
                     <th className="w-[98px] py-3 px-2 text-right">Saldo</th>
@@ -1158,7 +1160,7 @@ export function ExpenseReportsView({
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
                         <th className="py-3 pl-4 pr-2">Curva ABC / Fornecedor ou Credor</th>
                         <th className="w-[52px] py-3 px-2 text-right">Itens</th>
-                        <th className="w-[108px] py-3 px-2 text-right">Valor Gasto</th>
+                        <th className="w-[108px] py-3 px-2 text-right">Desembolso</th>
                         <th className="w-[104px] py-3 px-2 text-right">Pago</th>
                         <th className="w-[104px] py-3 px-2 text-right">Pendente</th>
                         <th className="w-[104px] py-3 px-2 text-right">Previsto</th>
@@ -1302,7 +1304,7 @@ export function ExpenseReportsView({
                     <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                       <th className="py-3 pl-6 pr-3">Mês</th>
                       <th className="py-3 px-3 text-right">Valor Previsto Mês</th>
-                      <th className="py-3 px-3 text-right">Valor Gasto Mês</th>
+                      <th className="py-3 px-3 text-right">Desembolso Mês</th>
                       <th className="py-3 px-3 text-right">Saldo Mês</th>
                       <th className="py-3 px-3 text-right">{cashMode?'Recebido mês':'Medido mês'}</th>
                       <th className="py-3 px-3 text-right">Caixa Mês</th>
@@ -1396,7 +1398,7 @@ export function ExpenseReportsView({
                                   isPlanned ? 'text-blue-700' : 'text-slate-900'
                                 }`}
                               >
-                                {isPlanned ? 'Valor Previsto' : 'Valor Gasto'}
+                                {isPlanned ? 'Valor Previsto' : 'Desembolso'}
                               </span>
                               <span className="mt-0.5 block text-[11px] text-slate-500 leading-tight">
                                 {item.status}

@@ -449,7 +449,7 @@ interface DbObraRow {
   start_date: string;
   end_date: string;
   contract_value: number | string;
-  contract_mode?: 'fixed' | 'variable';
+  contract_mode?: 'fixed' | 'variable' | 'hh' | 'unit' | 'mixed';
   created_at?: string;
 }
 
@@ -643,7 +643,8 @@ function assembleObra(
     startDate: String(row.start_date).slice(0, 10),
     endDate: String(row.end_date).slice(0, 10),
     contractValue: Number(row.contract_value) || 0,
-    contractMode: row.contract_mode === 'variable' ? 'variable' : 'fixed',
+    contractMode: row.contract_mode && row.contract_mode !== 'fixed' ? 'variable' : 'fixed',
+    modality: row.contract_mode === 'variable' ? (row.id === 'obra-659445b8' ? 'hh' : undefined) : row.contract_mode,
     costCenters,
     lancamentos,
   };
@@ -941,7 +942,12 @@ export function createApiApp(): express.Express {
         res.status(400).json({ error: 'Modalidade de contrato inválida.' });
         return;
       }
-      const contractMode = body.contractMode === 'variable' ? 'variable' : 'fixed';
+      const modality = body.modality;
+      if (!['fixed','hh','unit','mixed'].includes(modality)) {
+        res.status(400).json({error:'Informe a modalidade contratual.'});
+        return;
+      }
+      const contractMode = modality === 'fixed' ? 'fixed' : 'variable';
       const contractValue = contractMode === 'variable' ? 0 : parseNonNegativeNumber(body.contractValue);
 
       if (!code || !name || !client || contractValue === null) {
@@ -1002,7 +1008,7 @@ export function createApiApp(): express.Express {
           start_date: startDate,
           end_date: endDate,
           contract_value: contractValue,
-          contract_mode: contractMode,
+          contract_mode: modality,
         };
         let { error: obraErr } = await sb.from('obras').insert(
           scope ? { ...baseInsert, scope } : baseInsert
@@ -1050,7 +1056,7 @@ export function createApiApp(): express.Express {
         startDate,
         endDate,
         contractValue,
-        contractMode,
+        contractMode, modality,
         costCenters,
         lancamentos: [],
       };

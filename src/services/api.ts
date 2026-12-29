@@ -173,6 +173,7 @@ export interface CreateObraPayload {
   endDate: string;
   contractValue: number;
   contractMode?: 'fixed' | 'variable';
+  modality?: 'fixed' | 'hh' | 'unit' | 'mixed';
   costCenters?: Array<Omit<CentroCusto, 'id'>>;
 }
 

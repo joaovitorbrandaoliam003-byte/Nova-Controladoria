@@ -267,7 +267,7 @@ export function MonthlyBillingChart({
           <div>
             <span className="text-slate-500 inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-xs bg-blue-700 shrink-0" aria-hidden="true" />
-              <span>{view === 'acumulado' ? (managerialMode ? 'Custo Gerencial Acum.' : 'Valor Gasto Acum.') : managerialMode ? 'Custo Gerencial' : 'Valor Gasto'}</span>
+              <span>{view === 'acumulado' ? (managerialMode ? 'Custo Gerencial Acum.' : 'Desembolso Acum.') : managerialMode ? 'Custo Gerencial' : 'Desembolso'}</span>
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
               {formatCurrency(
@@ -309,7 +309,7 @@ export function MonthlyBillingChart({
                 <th className="py-2.5 pl-6 pr-3">Mês</th>
                 <th className="py-2.5 px-3 text-right">{cashMode ? 'Valor recebido' : 'Faturamento'}</th>
                 <th className="py-2.5 px-3 text-right">{cashMode ? 'A receber' : 'Pago / Pend.'}</th>
-                <th className="py-2.5 px-3 text-right">{managerialMode ? 'Custo gerencial' : 'Valor Gasto'}</th>
+                <th className="py-2.5 px-3 text-right">{managerialMode ? 'Custo gerencial' : 'Desembolso'}</th>
                 <th className="py-2.5 pl-3 pr-6 text-right">{cashMode ? 'Resultado do mês' : 'Saldo Mês'}</th>
               </tr>
             </thead>
@@ -546,7 +546,7 @@ export function MonthlyBillingChart({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-blue-600" aria-hidden="true" />
-                {managerialMode ? 'Custos gerenciais (pagamentos e provisões)' : 'Custos Realizados (Valor Gasto)'}
+                {managerialMode ? 'Custos gerenciais (pagamentos e provisões)' : 'Custos Realizados (Desembolso)'}
               </span>
             </div>
             <span className="font-mono text-[11px] text-slate-500 tabular-nums">
@@ -706,7 +706,7 @@ export function CategoryBreakdownChart({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              {actualOnly ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Valor Gasto'}
+              {actualOnly ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Desembolso'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {items.length} {items.length === 1 ? 'natureza ativa' : 'naturezas ativas'} · mão de obra, máquinas, materiais, etapas e personalizadas.
@@ -813,7 +813,7 @@ export function CategoryBreakdownChart({
             </p>
           </div>
           <div>
-            <span className="text-slate-500">Valor Gasto</span>
+            <span className="text-slate-500">Desembolso</span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-slate-900 whitespace-nowrap">
               {formatCurrency(selectedItem.realizado)}
             </p>
@@ -854,7 +854,7 @@ export function CategoryBreakdownChart({
                 {hasCategoryBudgets && (
                   <th className="py-2.5 px-3 text-right">Valor Previsto</th>
                 )}
-                <th className="py-2.5 px-3 text-right">Valor Gasto</th>
+                <th className="py-2.5 px-3 text-right">Desembolso</th>
                 {hasCategoryBudgets && <th className="py-2.5 px-3 text-right">Saldo (Prev. − Gasto)</th>}
                 <th className="py-2.5 pl-3 pr-6 text-right">
                   {hasCategoryBudgets ? 'Exec.' : 'Part.'}
@@ -955,7 +955,7 @@ export function CategoryBreakdownChart({
                   fontSize="9.5"
                   fontWeight="600"
                 >
-                  {totalRealizado > 0 ? 'Valor Gasto' : 'Valor Previsto'}
+                  {totalRealizado > 0 ? 'Desembolso' : 'Valor Previsto'}
                 </text>
                 <text
                   x="70"
@@ -1050,7 +1050,7 @@ export function CategoryBreakdownChart({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-xs bg-blue-700" aria-hidden="true" />
-                    Valor Gasto
+                    Desembolso
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-xs bg-rose-600" aria-hidden="true" />
@@ -1060,7 +1060,7 @@ export function CategoryBreakdownChart({
               ) : (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-xs bg-blue-700" aria-hidden="true" />
-                  Distribuição do Valor Gasto
+                  Distribuição do Desembolso
                   {typeof totalGlobalBudget === 'number' && totalGlobalBudget > 0 && (
                     <span className="font-mono text-slate-500 ml-1">
                       · Valor Previsto: {formatCompactCurrency(totalGlobalBudget)}

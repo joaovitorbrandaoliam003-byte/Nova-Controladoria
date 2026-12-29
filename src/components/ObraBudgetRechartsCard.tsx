@@ -86,7 +86,7 @@ function BudgetComparisonTooltip({ active, payload }: CustomTooltipProps) {
           <span className="font-semibold text-blue-700">{pt.hasBudget?formatCurrency(pt.orcamento):'—'}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 font-sans">Valor Gasto</span>
+          <span className="text-slate-600 font-sans">Desembolso</span>
           <span
             className={`font-semibold ${
               pt.isOverBudget ? 'text-rose-700' : 'text-slate-900'
@@ -319,7 +319,7 @@ export function ObraBudgetRechartsCard({
           </p>
         </div>
         <div>
-          <span className="text-slate-500">Valor Gasto</span>
+          <span className="text-slate-500">Desembolso</span>
           <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-900">
             {formatCurrency(totals.gastosTotal)}
           </p>
@@ -400,7 +400,7 @@ export function ObraBudgetRechartsCard({
               )}
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-slate-800" aria-hidden="true" />
-                Valor Gasto
+                Desembolso
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-rose-600" aria-hidden="true" />
@@ -460,7 +460,7 @@ export function ObraBudgetRechartsCard({
                 )}
                 <Bar
                   dataKey="gastos"
-                  name="Valor Gasto"
+                  name="Desembolso"
                   radius={[4, 4, 0, 0]}
                   maxBarSize={28}
                   onClick={handleBarClick}

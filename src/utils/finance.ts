@@ -180,7 +180,10 @@ export function computeObraSummary(obra: Obra): ObraSummary {
     0
   );
   const totalPrevisto = Math.round((orcamentoBase + totalLancamentosPrevistos) * 100) / 100;
-  const totalRealizado = centrosCusto.reduce((acc, cc) => acc + cc.realizado, 0);
+  // A settled expense remains cash even without an assigned budget or center.
+  const totalRealizado = obra.financialBasis==='cash'
+    ? obra.lancamentos.filter(l=>l.type==='custo_realizado').reduce((a,l)=>a+Math.round(l.amount*100),0)/100
+    : centrosCusto.reduce((acc, cc) => acc + cc.realizado, 0);
   const totalComprometido = totalRealizado;
   const variableContract = obra.contractMode === 'variable';
   const hasBudget = totalPrevisto > 0;

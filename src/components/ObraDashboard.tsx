@@ -1,6 +1,8 @@
+import {OperationPanel} from './OperationPanel';
+import {modeName,report as financialReport} from '../utils/operation';
 import {useFinancialYear} from './FinancialYear';
 import {annualBudget, inFinancialYear, competenceDate, cashDate, dueDate} from '../utils/financialYear';
-import {portfolioFinancialView, type FiscalMeasurement} from '../utils/portfolioFinancialView';
+import {reconcile,portfolioFinancialView, type FiscalMeasurement} from '../utils/portfolioFinancialView';
 import { computeBudgetOverruns, formatOverrunPercent, unbudgetedReportRows, type BudgetOverrunSummary } from '../utils/budgetOverruns';
 import {obraFromCash, measurementReceivedAmount, measurementReceivedTotal, type CashRow} from '../utils/cashProjection';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -57,7 +59,7 @@ import { CostIntelligence } from './CostIntelligence';
 import { financialViewReady, preserveUnchanged, backgroundRefreshDue } from '../utils/financialRefresh';
 import { StrategicModules } from './StrategicModules';
 import type { StrategicModule } from '../utils/strategicMetrics';
-import { FinalProjection } from './FinalProjection';
+
 import { ManagementView } from './ManagementView';
 import { FinancialMovements } from './FinancialMovements';
 import { ImportedFinancialSummary } from './ImportedFinancialSummary';
@@ -115,13 +117,14 @@ export function ObraDashboard({
   const [importedLoading,setImportedLoading]=useState(true);
   const [confirmedImportedObraId,setConfirmedImportedObraId]=useState<string|null>(null);
   const [lastImportedAt,setLastImportedAt]=useState('');
-  const [allImportedRows,setImportedRows] = useState<CashRow[]>([]);
+  const [rawImportedRows,setImportedRows] = useState<CashRow[]>([]);
   const [poolFiscalNet,setPoolFiscalNet] = useState<Record<string,number>|null>(null);
   const [fiscalRows,setFiscalRows]=useState<FiscalMeasurement[]>([]);
   const [poolFiscalRetention,setPoolFiscalRetention] = useState<Record<string,number>|null>(null);
   const [poolFiscalDates,setPoolFiscalDates] = useState<Record<string,{emissao:string;vencimento:string;baixa_planilha:string|null}>|null>(null);
+  const allImportedRows=useMemo(()=>reconcile(sourceObra,rawImportedRows,fiscalRows).mapped,[sourceObra,rawImportedRows,fiscalRows]);
   const importedRows=useMemo(()=>allImportedRows.filter(r=>inFinancialYear(r.data_baixa,year)),[allImportedRows,year]);
-  const financialView=useMemo(()=>portfolioFinancialView(sourceObra,allImportedRows,fiscalRows,true,year),[sourceObra,allImportedRows,fiscalRows,year]);
+  const financialView=useMemo(()=>portfolioFinancialView(sourceObra,rawImportedRows,fiscalRows,true,year),[sourceObra,rawImportedRows,fiscalRows,year]);
   const originalById=useMemo(()=>new Map(sourceObra.lancamentos.map(e=>[e.id,e])),[sourceObra]);
   const obra=useMemo(()=>annualBudget({...sourceObra,lancamentos:sourceObra.lancamentos.filter(e=>{
     if(e.type==='custo_previsto')return inFinancialYear(competenceDate(e),year);
@@ -470,13 +473,11 @@ export function ObraDashboard({
     return reversals ? { gross: gross / 100, reversals: reversals / 100 } : undefined;
   }, [obra.code, settledEntries]);
 
-  const cashflowBreakdown = useMemo(() => ({
-    receitaRecebida:financialView.lancamentos.filter(e=>e.type==='receita').reduce((s,e)=>s+Math.round(e.amount*100),0)/100,
-    receitaAReceber:(financialView.reportingPendingReceipts||[]).reduce((s,e)=>s+Math.round((e.receivableAmount||0)*100),0)/100,
-    receitaAReceberLiquida:true,
-    totalPago:financialView.lancamentos.filter(e=>e.type==='custo_realizado').reduce((s,e)=>s+Math.round(e.amount*100),0)/100,
-    totalPendente:(financialView.reportingPendingCosts||[]).reduce((s,e)=>s+Math.round(e.amount*100),0)/100,
-  }),[financialView]);
+  const actual = useMemo(()=>financialReport([financialView],[]),[financialView]);
+  const cashflowBreakdown = useMemo(()=>({
+    receitaRecebida:actual.k.receitaRecebida, receitaAReceber:actual.k.receitaAReceber,
+    receitaAReceberLiquida:true, totalPago:actual.k.custoPago, totalPendente:actual.k.custoAPagar,
+  }),[actual]);
 
   const customCategories = useMemo(() => {
     const merged = new Set([
@@ -664,7 +665,7 @@ export function ObraDashboard({
           }), ...unbudgetedRows.map(row => {
             const cc = row.centerId ? ccMap.get(row.centerId) : null;
             return [
-              '—', 'Valor Gasto',
+              '—', 'Desembolso',
               cc ? [cc.code, cc.name, row.nature].filter(Boolean).join('\n') : 'Sem centro de custo\n' + row.nature,
               row.description + '\n' + row.count + ' lançamento(s) · Sem item previsto',
               '—', '—', formatCurrency(row.spentCents / 100),
@@ -697,8 +698,8 @@ export function ObraDashboard({
   const usePaidMeasurements = true;
 
   const displayedRevenue = cashflowBreakdown.receitaRecebida;
-  const displayedResult = (Math.round(displayedRevenue*100)-Math.round(displayedSpend*100))/100;
-  const displayedMargin=displayedRevenue>0?displayedResult/displayedRevenue*100:null;
+  const displayedResult = actual.k.caixaReal;
+  const displayedMargin=actual.margin;
   const isProfit=displayedResult>0.005, isLoss=displayedResult< -0.005;
 
   const strategicEntries=financialView.lancamentos;
@@ -716,7 +717,7 @@ export function ObraDashboard({
   const renderCostIntelligence=()=>strategicReady?<div className="space-y-4">{refreshStatus}{refreshWarning}<CostIntelligence key={obra.id} obra={obra} entries={strategicEntries} imported={importedRows} onViewCategory={nature=>{if(costIntelligenceOnly&&onOpenCostMovement)onOpenCostMovement(nature);else{setFinancialNature(nature);setObraTab('ledger');}}}/></div>:initialAnalysisStatus;
   if(strategicModule){
     if(!strategicReady)return initialAnalysisStatus;
-    return <div className="space-y-4">{refreshStatus}{refreshWarning}<StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={financialView} entries={strategicEntries} cashEntries={strategicCashEntries} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/></div>;
+    return <div className="space-y-4">{refreshStatus}{refreshWarning}{strategicModule==='controllership'&&<OperationPanel views={[financialView]}/>}<StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={financialView} entries={strategicEntries} cashEntries={strategicCashEntries} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/></div>;
   }
   if(costIntelligenceOnly)return renderCostIntelligence();
 
@@ -750,7 +751,7 @@ export function ObraDashboard({
             </button>
             <span className="rounded-md bg-white/10 px-2.5 py-1 font-mono text-xs font-semibold text-blue-200">{obra.code}</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white break-words">{obra.name}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white break-words">{obra.name}</h1><p className="text-sm text-blue-200">{modeName(obra)}</p>
         </div>
 
         <div className="px-5 py-5 sm:px-7">
@@ -893,15 +894,14 @@ export function ObraDashboard({
         {([['summary','Visão geral'],['schedule','Cronograma'],['ledger','Movimentações Financeiras'],['measurements','Medições'],['dre','DRE Geral'],['cash','Fluxo de caixa'],['forecast','Projeção final'],['abc','Curva ABC'],['cost-intelligence','Inteligência de Custos'],['alerts','Alertas']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={obraTab===id} onClick={()=>{if(id==='ledger')setFinancialNature(undefined);setObraTab(id);}} className="project-tab">{label}</button>)}
         <button type="button" className="project-tab" onClick={()=>onViewReport(obra.id)}>Relatórios</button>
       </nav>
-      {obraTab==='ledger' && <FinancialMovements onRemoveManual={onRemoveManual} key={obra.id} obra={sourceObra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
+      {obraTab==='ledger' && <FinancialMovements fiscal={fiscalRows} onRemoveManual={onRemoveManual} key={obra.id} obra={sourceObra} onAddEntry={()=>onAddEntry(obra.costCenters[0]?.id??null,"custo_realizado")} onEditEntry={onEditEntry} customCategories={customCategories} selectedFile={financialFile} natureFilter={financialNature} onClearNature={()=>setFinancialNature(undefined)} onFileConsumed={()=>setFinancialFile(null)} onChanged={()=>setImportedVersion(v=>v+1)} />}
       {awaitingResults && ['summary','dre'].includes(obraTab) && <p className="surface-card p-3 text-amber-800" role="alert">{fpg?.failed||importedError?'Resultado indisponível. Confira a carga das 13 competências e dos pagamentos.':'Carregando pagamentos e provisões das 13 competências…'} <button className="underline" onClick={()=>setImportedVersion(v=>v+1)}>Recarregar dados</button></p>}
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {fpgRefreshError&&resultsReady&&<p role="status" className="text-amber-700">Não foi possível atualizar as provisões. Exibindo a última conciliação confirmada.</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} sourceObra={sourceObra} rows={allImportedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
       {obraTab==='dre'&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e desembolsos</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='cost-intelligence' && renderCostIntelligence()}
-      {obraTab==='forecast' && year!=='all' && <div className="surface-card p-5 text-sm">A projeção final é global por contrato. Selecione Todos os anos para editá-la; no exercício use o fluxo projetado e os valores em aberto por vencimento.</div>}
-      {obraTab==='forecast' && year==='all' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={displayedRevenue} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
+      {(obraTab==='summary'||obraTab==='forecast'||obraTab==='cash') && !importedLoading && !importedError && confirmedImportedObraId===obra.id && <OperationPanel views={[financialView]} editor={obraTab==='forecast'} />}
       {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='cost-intelligence'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={cashflowBreakdown.totalPago} cashBasis={obraTab==='dre'&&(dreCash||managerial)} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&!dreCash?portfolioFinancialView(sourceObra,allImportedRows,fiscalRows,false,year):financialView]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
         const paid = paidMeasurements;
@@ -963,7 +963,7 @@ export function ObraDashboard({
                 <td className="p-3">{entry.id.startsWith('imported-cash:') ? <div className="grid gap-1">
                   <span className="text-slate-500">Recebimento importado</span>
                   {entry.amount > 0 && <button type="button" disabled={savingReceipt} className="text-left font-semibold text-blue-700" onClick={() => {
-                    const row = allImportedRows.find(item => entry.id === 'imported-cash:' + item.id + ':credito');
+                    const row = rawImportedRows.find(item => entry.id === 'imported-cash:' + item.id + ':credito');
                     if (!row) return;
                     setEditingReceipt(row);
                     setMeasurementAmount(row.valor_medicao == null ? '' : Number(row.valor_medicao).toFixed(2).replace('.', ','));
@@ -1063,13 +1063,13 @@ export function ObraDashboard({
             </div>}
           </div>
 
-          {/* 3. Valor Gasto */}
+          {/* 3. Desembolso */}
           <div
             data-testid="obra-kpi-valor-gasto"
             className="min-w-0 rounded-xl surface-card-interactive p-5 h-full flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>{isAngloGold ? 'Gasto líquido' : provisionCost ? 'Valor Gasto · com provisões' : hasImportedCash ? 'Valor Gasto · pagamentos' : 'Valor Gasto'}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"><TrendingDown className="h-4 w-4" /></span><span>{isAngloGold ? 'Gasto líquido' : provisionCost ? 'Desembolso · com provisões' : hasImportedCash ? 'Desembolso · pagamentos' : 'Desembolso'}</span></span>
               {obra.costCenters[0] && (
                 <button
                   type="button"
@@ -1184,7 +1184,7 @@ export function ObraDashboard({
           <div className="px-5 py-3 border-b border-slate-200 bg-slate-50"><h3 className="text-sm font-semibold text-slate-800">Fluxo de caixa e economia</h3></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-px bg-slate-200">
             <div className="px-5 py-4 min-w-0 bg-white">
-              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Valor recebido e a receber' : 'Receita Recebida vs. A Receber'}</p>
+              <p className="text-xs text-slate-500">{usePaidMeasurements ? 'Valor recebido e a receber' : 'Recebimentos vs. A Receber'}</p>
               <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <p className="font-display text-lg font-bold tabular-nums text-emerald-700 whitespace-nowrap">
                   {formatCurrency(displayedRevenue)}
@@ -1501,10 +1501,10 @@ export function ObraDashboard({
                     const cc = entry.costCenterId ? ccMap.get(entry.costCenterId) : null;
                     const typeLabel =
                       entry.type === 'custo_realizado'
-                        ? 'Valor Gasto'
+                        ? 'Desembolso'
                         : entry.type === 'custo_previsto'
                         ? 'Valor Previsto'
-                        : 'Receita / Medição';
+                        : 'Medição / Recebimento';
                     const computedUnitPrice =
                       entry.unitPrice !== undefined
                         ? entry.unitPrice
@@ -1668,7 +1668,7 @@ export function ObraDashboard({
                     const overrun = budgetOverrunById.get(row.id);
                     return <tr key={row.id} className="align-top hover:bg-blue-50/35">
                       <td className="py-3 pl-3 pr-2 text-slate-400">—</td>
-                      <td className="py-3 px-3 font-medium text-slate-800">Valor Gasto</td>
+                      <td className="py-3 px-3 font-medium text-slate-800">Desembolso</td>
                       <td className="py-3 px-3 text-slate-700 break-words">
                         {cc ? <><span className="block font-semibold text-slate-600">{cc.code}</span>{cc.name}</> : 'Sem centro de custo'}
                         <p className="mt-1 text-[11px] text-slate-500">{row.nature}</p>
@@ -1721,7 +1721,7 @@ export function ObraDashboard({
                         </p>
                         <p className="text-[11px] text-slate-500">
                           {formatDateBR(entry.date)} ·{' '}
-                          {cc ? `${cc.code} (${entry.costCategory || cc.category})` : 'Receita / Medição'}
+                          {cc ? `${cc.code} (${entry.costCategory || cc.category})` : 'Medição / Recebimento'}
                         </p>
                       </div>
                       <span
@@ -1786,7 +1786,7 @@ export function ObraDashboard({
               {unbudgetedRows.map(row => <div key={row.id} className="px-4 py-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0"><p className="text-xs font-semibold text-slate-900 break-words">{row.description}</p>
-                    <p className="text-[11px] text-slate-500">{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'} · Valor Gasto</p>
+                    <p className="text-[11px] text-slate-500">{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'} · Desembolso</p>
                   </div>
                   <span className="font-mono text-xs font-bold tabular-nums whitespace-nowrap text-slate-950">{formatCurrency(row.spentCents / 100)}</span>
                 </div>
@@ -1803,13 +1803,13 @@ export function ObraDashboard({
       <BudgetOverrunTable summary={budgetOverruns} />
       </div>
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
-      {/* 1. Evolução Mensal: Valor Previsto vs. Valor Gasto */}
+      {/* 1. Evolução Mensal: Valor Previsto vs. Desembolso */}
       {!awaitingResults && <>
       <div data-pdf-chart="obra-timeline">
         <ObraTimelineRechartsCard obra={reconciledChartObra} />
       </div>
 
-      {/* 2. Custos por Natureza: Valor Previsto vs. Valor Gasto */}
+      {/* 2. Custos por Natureza: Valor Previsto vs. Desembolso */}
       <div data-pdf-chart="obra-category-breakdown">
         <CategoryBreakdownChart
           items={categoryBreakdown}
@@ -1846,7 +1846,7 @@ export function ObraDashboard({
       {/* Cost Center: 1 Obra = 1 Centro de Custo */}
       {!awaitingResults && <details open className="group rounded-xl surface-card overflow-hidden">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
-          <span>Centro de Custo Único da Obra: Valor Previsto vs. Valor Gasto</span>
+          <span>Centro de Custo Único da Obra: Valor Previsto vs. Desembolso</span>
           <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
           <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
         </summary>
@@ -1880,7 +1880,7 @@ export function ObraDashboard({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Valor Gasto
+                  Desembolso
                 </button>
               </div>
             )}
@@ -1892,7 +1892,7 @@ export function ObraDashboard({
                 Esta obra ainda não possui centro de custo vinculado
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Crie o centro de custo da obra para controlar o Valor Previsto e o Valor Gasto.
+                Crie o centro de custo da obra para controlar o Valor Previsto e o Desembolso.
               </p>
               <button
                 type="button"
@@ -1982,7 +1982,7 @@ export function ObraDashboard({
                     <th className="py-3 pl-6 pr-3">Código</th>
                     <th className="py-3 px-3">Centro de Custo</th>
                     <th className="py-3 px-3 text-right">Valor Previsto</th>
-                    <th className="py-3 px-3 text-right">Valor Gasto</th>
+                    <th className="py-3 px-3 text-right">Desembolso</th>
                     <th className="py-3 px-3 text-right">Saldo</th>
                     <th className="py-3 px-3 text-right">% Exec.</th>
                     <th className="py-3 px-3">Situação</th>
