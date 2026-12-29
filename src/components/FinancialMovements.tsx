@@ -255,9 +255,16 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  const categoryOptions=[...new Set([...categories,...options,editing?.category].filter((c):c is string=>!!c))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const matchesSearch=(r:ConsultaRow)=>normalizeSearch([r.contraparte,display(r).documento,r.documento,descricaoCurta(r),r.plano_financeiro,r.categoria_controladoria,r.descricao_controladoria,r.fpgTipo?'Folha de pagamento':'',natureOf(r),r.item_orcamento].join(' ')).includes(searchText);
  const searchResults=searchText?combined.filter(matchesSearch):combined;
- const filtered=searchResults.filter(r=>inFinancialYear(r.data_baixa,year)&&(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&(modo!=='provisaoImpostos'||isTaxProvision(r))&&(modo!=='fgtsFolha'||isFgtsFolha(r))&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descriptionFilterOf(r)===descricaoFiltro)&&(!plan||planFilterOf(r)===plan)&&(!selectedCategory||natureOf(r)===selectedCategory));
- const outsideYear=year!=='all'&&searchText?searchResults.filter(r=>!inFinancialYear(r.data_baixa,year)):[];
- const hiddenHere=searchText?searchResults.length-outsideYear.length-filtered.length:0;
+ const matchingRows=searchResults.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&(modo!=='provisaoImpostos'||isTaxProvision(r))&&(modo!=='fgtsFolha'||isFgtsFolha(r))&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descriptionFilterOf(r)===descricaoFiltro)&&(!plan||planFilterOf(r)===plan)&&(!selectedCategory||natureOf(r)===selectedCategory));
+ const filtered=matchingRows.filter(r=>inFinancialYear(r.data_baixa,year));
+ const outsideYear=year!=='all'&&searchText?matchingRows.filter(r=>!inFinancialYear(r.data_baixa,year)):[];
+ const otherYears=new Map<string,ConsultaRow[]>();
+ for(const row of outsideYear){
+   const key=row.data_baixa.slice(0,4);
+   if(!otherYears.has(key))otherYears.set(key,[]);
+   otherYears.get(key)!.push(row);
+ }
+ const hiddenHere=searchText?searchResults.length-matchingRows.length:0;
  const showFolha = !preview && modo==='folha';
  const showTaxProvision = !preview && modo==='provisaoImpostos';
  const showFgtsFolha = !preview && modo==='fgtsFolha';
@@ -408,11 +415,31 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
    </div>
    <details><summary className="cursor-pointer text-sm font-semibold text-blue-800">Mais filtros{(valueFilter||from||to||kind||descricaoFiltro||plan)?' · ativos':''}</summary><div className="mt-2 flex flex-wrap gap-2"><CampoValor value={valueFilter} onChange={setValueFilter}/><input className={button} aria-label="De" type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input className={button} aria-label="Até" type="date" value={to} onChange={e=>setTo(e.target.value)}/><select disabled={showFolha} className={button} value={kind} onChange={e=>setKind(e.target.value)}><option value="">Todos os tipos</option><option value="c">Crédito</option><option value="d">Débito</option>{mostrarFpg&&<option value="fpg">Competência FPG</option>}</select><select disabled={showFolha} aria-label="Descrição / plano financeiro" title="Descrição / plano financeiro" className={button+' max-w-full sm:max-w-xs'} value={descricaoFiltro} onChange={e=>setDescricaoFiltro(e.target.value)}><option value="">Descrição / plano financeiro</option>{descricoes.map(d=><option key={d} value={d}>{d}</option>)}</select><select disabled={showFolha} aria-label="Filtrar plano financeiro" className={button} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Todos os planos</option>{planos.map(p=><option key={p} value={p}>{p}</option>)}</select></div></details>
    {!showFolha&&hiddenHere>0&&<button type="button" className="text-sm text-blue-700 underline" onClick={()=>{setModo('auto');setFrom('');setTo('');setKind('');setPlan('');setDescricaoFiltro('');setValueFilter('');selectCategory('')}}>Mostrar mais {hiddenHere} resultado(s) da busca ocultos pelos filtros</button>}
-   {!showFolha&&outsideYear.length>0&&<details className="rounded-lg bg-blue-50 p-3 text-sm">
-    <summary className="cursor-pointer font-semibold text-blue-900">{outsideYear.length} resultado(s) da busca em outros exercícios · fora do total</summary>
-    <p className="my-2">Busca sem filtros adicionais. Selecione Todos os anos para consultar os lançamentos juntos.</p>
-    {outsideYear.map((r,i)=><p className="border-t border-blue-100 py-1" key={r.id??i}>{formatDateBR(r.data_baixa)} · {r.contraparte} · {r.descricao_controladoria||r.documento} · {natureOf(r)} · {formatCurrency(r.fpgValor??r.pendingAmount??(r.debito||r.credito))}</p>)}
-   </details>}
+   {!showFolha&&outsideYear.length>0&&<section aria-label="Resultados de outros exercícios" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
+    <h3 className="font-semibold text-blue-950">{matchingRows.length} resultados · {filtered.length} em {year} e {outsideYear.length} em outros exercícios</h3>
+    {[...otherYears].map(([period,items])=>{
+      const paid=items.filter(r=>!r.fpgTipo&&r.pendingAmount==null);
+      const total=(field:'credito'|'debito')=>paid.reduce((sum,r)=>sum+Math.round(Number(display(r)[field]||0)*100),0)/100;
+      return <div key={period}>
+       <p className="mb-2">{period} · {items.length} lançamentos
+        {paid.length>0&&<> · Recebimentos {formatCurrency(total('credito'))} · Desembolsos {formatCurrency(total('debito'))}</>} · Fora do total de {year}</p>
+       <div className="max-h-80 overflow-auto rounded-lg bg-white">
+        <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-blue-100"><tr>{['Data','Situação','Contraparte','Documento','Descrição','Natureza / Item do orçamento','Valor'].map(h=><th className="p-2" key={h}>{h}</th>)}</tr></thead>
+         <tbody>{items.map((r,i)=>{
+          const d=display(r);
+          return <tr key={r.id??i} className="border-t border-blue-100">
+           <td className="p-2">{formatDateBR(r.data_baixa)}</td>
+           <td className="p-2 font-semibold">{r.fpgTipo?'Folha':r.pendingAmount!=null?'Pendente':d.credito?'Recebido':'Pago'}</td>
+           <td className="p-2">{r.contraparte}</td><td className="p-2">{d.documento||'S/N'}</td>
+           <td className="p-2">{r.descricao_controladoria||r.plano_financeiro}</td><td className="p-2">{natureOf(r)}</td>
+           <td className="whitespace-nowrap p-2 font-semibold">{formatCurrency(r.fpgValor??r.pendingAmount??(d.debito||d.credito))}</td>
+          </tr>
+         })}</tbody>
+        </table>
+       </div>
+      </div>
+    })}
+   </section>}
  </div>}
  {showFolha ? <section className="rounded-xl border border-slate-200 overflow-hidden"><div className="p-4"><h3 className="font-bold">Folha líquida por competência — PDF/Excel</h3><p className="text-xs text-slate-600">Valores da coluna Salário líquido; não representam baixas financeiras e não são somados novamente ao caixa. O período filtra a competência mensal.</p></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{['Competência','Funcionário','Item do orçamento','Salário líquido','Ações'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{folhaVisivel.map(r=><tr key={r.competencia+'|'+r.funcionario} className="border-t border-slate-100"><td className="p-3">{r.competencia.slice(5,7)}/{r.competencia.slice(0,4)}</td><td className="p-3">{r.funcionario}</td><td className="p-3">{r.natureza}</td><td className="p-3 font-semibold">{formatCurrency(Number(r.valor))}</td><td className="p-3"><button type="button" className={button} onClick={()=>{setFolhaErro('');setFolhaEdit({...r,valor:Number(r.valor).toFixed(2)});}}>Editar</button></td></tr>)}</tbody></table>{!folhaVisivel.length&&<p className="p-4 text-slate-500">Nenhum registro de folha neste filtro.</p>}</div></section> : <details open className="group overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
@@ -462,7 +489,9 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
            const displayDebit=r.fpgValor ?? r.pendingAmount ?? debito;
            const manualEntry=manualId ? obra.lancamentos.find(l=>l.id===manualId) : undefined;
            return <tr key={id ?? index} className="bg-white even:bg-slate-50 hover:bg-blue-50 [&>td]:border-b [&>td]:border-slate-200/70 [&>td]:px-3 [&>td]:py-3.5 [&>td]:align-middle [&>td]:leading-5">
-             <td className="whitespace-nowrap tabular-nums text-slate-700 lg:sticky lg:left-0 lg:z-[2] lg:bg-inherit">{formatDateBR(r.data_baixa)}</td>
+             <td className="whitespace-nowrap tabular-nums text-slate-700 lg:sticky lg:left-0 lg:z-[2] lg:bg-inherit">{formatDateBR(r.data_baixa)}
+              {!preview&&!r.fpgTipo&&<span className="block text-xs font-semibold">{r.pendingAmount!=null?'Pendente':display(r).credito?'Recebido':'Pago'}</span>}
+             </td>
              <td className="[overflow-wrap:anywhere] font-semibold text-slate-900 lg:sticky lg:left-[104px] lg:z-[2] lg:border-r lg:border-slate-200 lg:bg-inherit">{r.contraparte || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{display(r).documento || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-slate-700">{isAdvance(r)?ADVANCE:descricaoCurta(r)}</td>
