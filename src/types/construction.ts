@@ -207,7 +207,8 @@ export interface Obra {
   reportingPendingReceipts?: Lancamento[];
   /** Read-only gross/receivable detail for the cash dashboard and reports. */
   reportingMeasurements?: Lancamento[];
-  review?: {estimated:number; excluded:{document:string;date:string;amount:number}[]; reconciled:string[]};
+  review?: {estimated:number; unlinked:{document:string;date:string;amount:number}[]; reconciled:string[]};
+  reportingCashReceipts?: Lancamento[];
   reportingPendingCosts?: Lancamento[];
   id: string;
   code: string;

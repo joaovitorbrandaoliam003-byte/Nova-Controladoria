@@ -1337,10 +1337,10 @@ test('dashboard POOL projects gross measurements, actual receipts and fiscal net
   const metrics=computePortfolioKpiMetrics([cash]);
   assert.equal(grossMeasured(cash),300);
   assert.equal(metrics.receitaMedida,300);
-  assert.equal(metrics.receitaRecebida,80);
+  assert.equal(metrics.receitaRecebida,980);
   assert.equal(metrics.receitaAReceber,175);
   assert.equal(computeMonthlyBillingSeries([cash]).reduce((sum,p)=>sum+p.faturamentoPendente,0),175);
-  assert.equal(metrics.caixaReal,10);
+  assert.equal(metrics.caixaReal,910);
   assert.equal(metrics.budgetedCount,0);
   assert.equal(metrics.estouradosCount,0);
   assert.equal(metrics.semOrcamentoCount,1);
@@ -1357,7 +1357,7 @@ test('dashboard POOL projects gross measurements, actual receipts and fiscal net
   assert.equal(mixed.saldoOrcamentario,70000);
   const competence=portfolioFinancialView(obra,rows,fiscal,false);
   assert.equal(computeObraSummary(competence).receitaMedida,300);
-  assert.equal(computeExpenseReport([competence],{}).receitaRecebidaTotal,80);
+  assert.equal(computeExpenseReport([competence],{}).receitaRecebidaTotal,980);
   assert.equal(computeExpenseReport([competence],{}).receitaAReceberTotal,175);
 });
 
@@ -1472,4 +1472,16 @@ test('desembolso sem centro ou orçamento fecha no individual, consolidado e mov
  assert.equal(computeObraSummary(v).resultadoRealizado,45);
  assert.equal(operationReport([v],[]).k.caixaReal,45);
  assert.equal(financialMovementRows(o,rows).reduce((s,r)=>s+r.credito-r.debito,0),45);
+});
+test('antecipação sem medição entra uma vez na baixa mesmo com registro manual coincidente',async()=>{
+ const {paidMeasurementRows,financialMovementRows}=await import('./cashProjection');
+ const advance={...credit,plano_financeiro:'Antecipação',documento:'NF.123',data_baixa:'2026-01-05'};
+ const o={...demo,lancamentos:[{...pending,documentNumber:'NF 123',status:'Pago' as const,receivedAmount:100,settlementDate:'2026-01-05',date:'2025-12-01'}]};
+ const view=annualCash(o,[advance],[],true,'2026');
+ assert.equal(view.lancamentos.filter(e=>e.type==='receita').length,1);
+ assert.equal(view.reportingMeasurements?.length,0);
+ assert.equal(operationReport([view],[]).k.receitaRecebida,100);
+ assert.equal(annualCash(o,[advance],[],true,'2025').lancamentos.length,0);
+ assert.equal(paidMeasurementRows(o,[advance]).length,1);
+ assert.equal(financialMovementRows(o,[advance]).length,1);
 });

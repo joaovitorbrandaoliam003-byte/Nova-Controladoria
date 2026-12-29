@@ -127,8 +127,8 @@ export function OperationPanel({views,editor=false}:{views:Obra[];editor?:boolea
     {views.map(o=>o.review&&<div key={o.id} className="text-sm space-y-2">
       {!!o.review.estimated&&<p className="text-amber-800">{o.code} · Conferir {o.review.estimated} baixas sem data explícita. Usamos a data do lançamento.</p>}
       {!!o.review.reconciled.length&&<p className="text-teal-800">{o.code} · Baixa conciliada pelo documento e valor líquido no extrato: {o.review.reconciled.join(', ')}.</p>}
-      {!!o.review.excluded.length&&<details className="rounded-lg bg-amber-50 p-3 text-amber-950"><summary className="cursor-pointer">{o.code} · {o.review.excluded.length} créditos fora do resultado, sem medição vinculada · {money(o.review.excluded.reduce((a,b)=>a+Math.round(b.amount*100),0)/100)}</summary>
-        {o.review.excluded.map((e,i)=><p key={i}>{e.date.split('-').reverse().join('/')} · {e.document} · {money(e.amount)}</p>)}
+      {!!o.review.unlinked.length&&<details className="rounded-lg bg-blue-50 p-3 text-blue-950"><summary className="cursor-pointer">{o.code} · {o.review.unlinked.length} recebimentos incluídos no caixa sem medição vinculada · {money(o.review.unlinked.reduce((a,b)=>a+Math.round(b.amount*100),0)/100)}</summary>
+        {o.review.unlinked.map((e,i)=><p key={i}>{e.date.split('-').reverse().join('/')} · {e.document} · {money(e.amount)}</p>)}
       </details>}
     </div>)}
     {state.error?<p role="alert">{state.error} <button onClick={state.refresh}>Tentar novamente</button></p>:!state.ready?<p>Carregando previsões…</p>:a.missing>0?<p className="text-sm text-amber-800">{a.missing} obra(s) sem previsão mensal no período. Preencha a aba de projeção para calcular os totais.</p>:<p className="text-xs text-slate-500">Projeção do período com baixas, vencimentos e parcela ainda não coberta das metas mensais. Cenários sem previsão própria usam a base.</p>}

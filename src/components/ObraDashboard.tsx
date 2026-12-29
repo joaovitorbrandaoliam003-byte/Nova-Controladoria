@@ -334,7 +334,8 @@ export function ObraDashboard({
   const measurementTotal = (entries: Lancamento[]) => entries.reduce((sum, entry) => sum + Math.round(measuredAmount(entry) * 100), 0) / 100;
   const totalMeasured = measurementTotal(financialView.reportingMeasurements||[]);
   const variableContract = obra.contractMode === 'variable';
-  const paidMeasurements = measurements.filter(entry => financialView.lancamentos.some(l=>l.type==='receita'&&l.id===entry.id));
+  const byMeasurementId=new Map(measurements.map(e=>[e.id,e]));
+  const paidMeasurements=financialView.lancamentos.filter(e=>e.type==='receita').map(e=>byMeasurementId.get(e.id)??e);
   const percentMeasured = obra.contractValue > 0 ? totalMeasured / obra.contractValue * 100 : 0;
 
   const paidByCategory = useMemo(() => {
@@ -952,11 +953,11 @@ export function ObraDashboard({
             <table className="w-full min-w-[1400px] text-sm">
               <thead><tr>{['Competência / emissão','Vencimento previsto','Data da baixa','Descrição','Nº da NF / documento','Situação','VALOR BRUTO','RETENÇÕES ESTIMADAS','LÍQUIDO PREVISTO','RECEBIDO NO EXERCÍCIO','A RECEBER NO EXERCÍCIO','Ações'].map(label => <th key={label} className="p-3 text-left">{label}</th>)}</tr></thead>
               <tbody>{visible.map(entry => <tr key={entry.id} className="border-t border-slate-100">
-                <td className="p-3 whitespace-nowrap">{formatDateBR(entry.date)}</td><td className="p-3 whitespace-nowrap font-medium">{fiscalDate(entry.receivableDate||entry.dueDate||fiscalDates(entry)?.vencimento)}</td><td className="p-3 whitespace-nowrap">{fiscalPaymentDate(entry)}</td>
+                <td className="p-3 whitespace-nowrap">{byMeasurementId.has(entry.id)?formatDateBR(entry.date):'—'}</td><td className="p-3 whitespace-nowrap font-medium">{fiscalDate(entry.receivableDate||entry.dueDate||fiscalDates(entry)?.vencimento)}</td><td className="p-3 whitespace-nowrap">{fiscalPaymentDate(entry)}</td>
                 <td className="p-3 font-medium">{entry.description}</td>
                 <td className="p-3">{entry.documentNumber || '—'}</td>
                 <td className="p-3">{entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? (entry.receivedAmount ? 'Parcialmente recebida' : 'Em aberto') : 'Prevista'}</td>
-                <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(entry.amount)}</td>
+                <td className="p-3 font-semibold whitespace-nowrap">{byMeasurementId.has(entry.id)?formatCurrency(entry.amount):'—'}</td>
                 <td className="p-3 whitespace-nowrap">{fiscalMoney(fiscalRetention(entry))}</td><td className="p-3 font-semibold whitespace-nowrap">{fiscalMoney(fiscalNet(entry))}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{formatCurrency(inFinancialYear(entry.settlementDate,year)?measurementReceivedAmount(entry):0)}</td>
                 <td className="p-3 font-semibold whitespace-nowrap">{fiscalMoney(pendingNet(entry))}</td>
@@ -976,7 +977,7 @@ export function ObraDashboard({
                   <button type="button" onClick={() => onDeleteEntry(entry.id,entry.description)} className="font-semibold text-rose-700">Excluir</button>
                 </div>}</td>
               </tr>)}</tbody>
-              {<tfoot><tr className="border-t bg-slate-50 font-bold"><td colSpan={6} className="p-3">TOTAL ({visible.length} NFs)</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementTotal(visible))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalRetention)}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalNet)}</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementReceivedTotal(visible.filter(e=>inFinancialYear(e.settlementDate,year))))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(pendingNet)}</td><td/></tr></tfoot>}
+              {<tfoot><tr className="border-t bg-slate-50 font-bold"><td colSpan={6} className="p-3">TOTAL ({visible.length} NFs)</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementTotal(visible.filter(e=>byMeasurementId.has(e.id))))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalRetention)}</td><td className="p-3 whitespace-nowrap">{fiscalSum(fiscalNet)}</td><td className="p-3 whitespace-nowrap">{formatCurrency(measurementReceivedTotal(visible.filter(e=>inFinancialYear(e.settlementDate,year))))}</td><td className="p-3 whitespace-nowrap">{fiscalSum(pendingNet)}</td><td/></tr></tfoot>}
             </table>
           </div> : <p className="p-8 text-center text-slate-500">{measurements.length ? 'Nenhuma medição nesta situação.' : 'Nenhuma medição cadastrada.'}</p>}
         </section>;
@@ -1162,7 +1163,7 @@ export function ObraDashboard({
               }`}
             >
               {formatSignedCurrency(displayedResult)}{provisionCost>0&&<span className="block text-xs font-medium tracking-normal text-slate-600">Provisões separadas do caixa: {formatCurrency(provisionCost)}</span>}
-              {usePaidMeasurements && <span className="block mt-1 text-xs font-medium tracking-normal text-slate-600">{paidMeasurements.length} medições · {formatCurrency(displayedRevenue)} − {formatCurrency(displayedSpend)}</span>}
+              {usePaidMeasurements && <span className="block mt-1 text-xs font-medium tracking-normal text-slate-600">{paidMeasurements.length} recebimentos · {formatCurrency(displayedRevenue)} − {formatCurrency(displayedSpend)}</span>}
             </p>
 
             <div className="mt-4 border-t border-slate-200/70 pt-3 flex items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
@@ -1218,7 +1219,7 @@ export function ObraDashboard({
                   {formatSignedCurrency((displayedRevenue-(usePaidMeasurements?displayedSpend:cashflowBreakdown.totalPago)))}
                 </p>
                 <span className="font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
-                  {usePaidMeasurements ? paidMeasurements.length + ' medições pagas' : 'Medido: ' + formatSignedCurrency(totalMeasured - summary.totalRealizado)}
+                  {usePaidMeasurements ? paidMeasurements.length + ' recebimentos' : 'Medido: ' + formatSignedCurrency(totalMeasured - summary.totalRealizado)}
                 </span>
               </div>
             </div>

@@ -46,7 +46,7 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
   const cash = obraFromCash(obra, rows);
   cash.review={
     estimated:obra.lancamentos.filter(e=>e.status==='Pago'&&!e.settlementDate&&inFinancialYear(e.date,year)).length,
-    excluded:rows.filter(r=>obra.id==='obra-659445b8' && Number(r.credito)>0 && !(Number(r.valor_medicao)>0) && inFinancialYear(r.data_baixa,year))
+    unlinked:rows.filter(r=>obra.id==='obra-659445b8' && Number(r.credito)>0 && !(Number(r.valor_medicao)>0) && inFinancialYear(r.data_baixa,year))
       .map(r=>({document:r.documento,date:r.data_baixa,amount:Number(r.credito)})),
     reconciled:documents.filter(doc=>rows.some(r=>r.documento===doc&&inFinancialYear(r.data_baixa,year)))
   };
@@ -55,7 +55,7 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
   const cashIds = new Set(cash.lancamentos.map(entry => entry.id));
   const measurements: Lancamento[] = [
     ...obra.lancamentos.filter(entry => entry.type === 'receita' && !matched.has(entry.id) && (cashIds.has(entry.id) || entry.status !== 'Pago' && !entry.receivedAmount)),
-    ...cash.lancamentos.filter(entry => entry.type === 'receita' && byId.has(entry.id)).map(entry => {
+    ...cash.lancamentos.filter(entry => entry.type === 'receita' && byId.has(entry.id) && (obra.id!=='obra-659445b8'||Number(byId.get(entry.id)?.valor_medicao)>0)).map(entry => {
       const row = byId.get(entry.id)!;
       return { ...entry, competenceDate:(row as CashRow & {originalDate?:string}).originalDate, amount: Number(row.valor_medicao ?? entry.amount), receivedAmount: entry.amount };
     }),
@@ -85,6 +85,7 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
   return annualBudget({
     ...obra,
     financialBasis: undefined,
+    reportingCashReceipts:scopedCash.filter(e=>e.type==='receita'),
     reportingPendingReceipts:scopedReceivable,
     lancamentos: [...scopedCash.filter(entry => entry.type !== 'receita'), ...pendingCosts.filter(entry=>inFinancialYear(competenceDate(entry),year)), ...scopedMeasurements],
   },year);

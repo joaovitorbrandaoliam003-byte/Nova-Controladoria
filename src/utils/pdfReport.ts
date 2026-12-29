@@ -1165,7 +1165,10 @@ export function prepareObraReport(
     const actuals=new Map(cashObra.lancamentos.filter(e=>e.type==='receita').map(e=>[e.id,e.amount]));
     const billed=new Set((cashObra.reportingMeasurements||[]).map(e=>e.id));
     const open=new Map((cashObra.reportingPendingReceipts||[]).map(e=>[e.id,e.receivableAmount||0]));
-    const measurements=(annual.reportingMeasurements||[]).filter(e=>actuals.has(e.id)||billed.has(e.id)||open.has(e.id)).map(e=>({
+    const originals=annual.reportingMeasurements||[];
+    const billedIds=new Set(originals.map(e=>e.id));
+    const receiptsOnly=cashObra.lancamentos.filter(e=>actuals.has(e.id)&&!billedIds.has(e.id));
+    const measurements=[...originals,...receiptsOnly].filter(e=>actuals.has(e.id)||billed.has(e.id)||open.has(e.id)).map(e=>({
       date:e.date,description:e.description,document:e.documentNumber,status:e.status==='Pago'?'Já paga':e.status==='Pendente'?'Em aberto':'Prevista',
       measured:billed.has(e.id)?e.amount:null,received:actuals.get(e.id)||0,due:e.receivableDate||e.dueDate||null,netPending:open.get(e.id)||0,
     }));

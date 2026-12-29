@@ -522,6 +522,7 @@ export function buildDateFilteredObra(
     endDate,
     approvedBudget: undefined,
     lancamentos: filteredLancamentos,
+    reportingCashReceipts:obra.reportingCashReceipts?.filter(e=>isIsoDateInRange(e.date,from,to)),
     ...(obra.reportingMeasurements?{reportingMeasurements:obra.reportingMeasurements.filter(e=>isIsoDateInRange(e.date,from,to))}:{}),
     ...(obra.reportingPendingReceipts?{reportingPendingReceipts:obra.reportingPendingReceipts.filter(e=>isIsoDateInRange(e.receivableDate||e.dueDate||e.date,from,to))}:{}),
     ...(obra.reportingPendingCosts?{reportingPendingCosts:obra.reportingPendingCosts.filter(e=>isIsoDateInRange(e.dueDate||e.date,from,to))}:{}),
@@ -1296,6 +1297,10 @@ export function computeExpenseReport(
       }
     }
 
+    if(obra.reportingCashReceipts) {
+      obraReceitaRecebida = obra.reportingCashReceipts.filter(e=>!hasMonthRange||inMonthRange(toMonthKey(e.date)))
+        .reduce((sum,e)=>sum+Math.round(e.amount*100),0)/100;
+    }
     if (obra.reportingMeasurements) {
       const measured = obra.reportingMeasurements.filter(l => l.type === 'receita' && (!hasMonthRange || inMonthRange(toMonthKey(l.date))));
       obraReceitaMedida = measured.reduce((sum, l) => sum + l.amount, 0);

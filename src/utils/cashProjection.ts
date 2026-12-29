@@ -55,15 +55,11 @@ export function isTaxPassThroughRow(obra: Obra, row: FinancialRow): boolean {
  return isTaxPassThroughNature(resolveImportedCostNature(obra, row));
 }
 
-// POOL reports only receipts tied to a fiscal measurement. Keep raw Sienge rows and costs intact.
-function isMeasurementReceiptInScope(obra: Obra, row: FinancialRow): boolean {
- return obra.id !== 'obra-659445b8' || Number(row.valor_medicao ?? 0) > 0;
-}
-
+// Créditos do extrato entram na data da baixa, com ou sem medição.
 export function obraFromCash(obra:Obra,rows:FinancialRow[],includeTaxPassThrough = false):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
  const natureOf = (row: FinancialRow) => resolveImportedCostNature(obra, row);
- const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0 && (k==='debito' || isMeasurementReceiptInScope(obra,r))).map((k):Lancamento=>({
+ const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0).map((k):Lancamento=>({
  id:'imported-cash:'+((r as Partial<CashRow>).id??i)+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===natureOf(r))?.id??obra.costCenters[0]?.id??null):null,
  costCategory:k==='debito'?natureOf(r):r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,settlementDate:r.data_baixa,dueDate:r.vencimento||undefined,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'
  })));
@@ -124,11 +120,7 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
 
 // Recebimentos da PR 2024 273: preservar o crédito efetivo; a medição bruta fica em valor_medicao.
 export function paidMeasurementRows(obra: Obra, imported: FinancialRow[]): FinancialRow[] {
-  const pool = obra.id === 'obra-659445b8';
-  const rows = pool ? imported.flatMap(r => {
-    if (isMeasurementReceiptInScope(obra,r) || Number(r.credito) === 0) return [r];
-    return Number(r.debito) !== 0 ? [{...r,credito:0}] : [];
-  }) : [...imported];
+  const rows = [...imported];
   const original = new Map(obra.lancamentos.map(l => [l.id,l]));
   for (const e of obraFromCash(obra, imported).lancamentos) {
     const m = original.get(e.id);
