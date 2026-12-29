@@ -1817,7 +1817,7 @@ export function ObraDashboard({
         <ObraTimelineRechartsCard obra={reconciledChartObra} />
       </div>
 
-      {/* 2. Custos por Natureza: Valor Previsto vs. Desembolso */}
+      {/* 2. Orçamento e desembolsos por natureza */}
       <div data-pdf-chart="obra-category-breakdown">
         <CategoryBreakdownChart
           items={categoryBreakdown}
@@ -1832,11 +1832,11 @@ export function ObraDashboard({
       </div>
 
       </>}
-      {/* 3. Gráfico de Receita vs. Custo Mensal */}
+      {/* 3. Medições e desembolsos mensais */}
       <div data-pdf-chart="obra-monthly-billing">
         {awaitingResults ? (
           <section className="rounded-xl surface-card px-6 py-5">
-            <h2 className="text-base font-semibold text-slate-900">Receita recebida vs. custo mensal</h2>
+            <h2 className="text-base font-semibold text-slate-900">Recebimentos e desembolsos mensais</h2>
             <p className="mt-2 text-sm text-slate-600" role="status">
               {importedError || fpg?.failed ? 'Não foi possível conciliar os dados mensais. Atualize a página para tentar novamente.' : 'Conciliando os recebimentos, custos e provisões da obra…'}
             </p>
@@ -2111,9 +2111,9 @@ function BudgetOverrunTable({ summary }: { summary: BudgetOverrunSummary }) {
 function getBudgetEntryStatus(amount: number, expenseCents: number) {
   const plannedCents = Math.round(amount * 100);
   return expenseCents <= 0
-    ? { label: 'Sem gasto', color: 'bg-slate-100 text-slate-600' }
+    ? { label: 'Sem desembolso', color: 'bg-slate-100 text-slate-600' }
     : plannedCents <= 0
-      ? { label: 'Gasto sem orçamento', color: 'bg-amber-50 text-amber-800' }
+      ? { label: 'Desembolso sem orçamento', color: 'bg-amber-50 text-amber-800' }
       : expenseCents > plannedCents
         ? { label: 'Acima do orçamento', color: 'bg-rose-50 text-rose-700' }
         : { label: 'Dentro do orçamento', color: 'bg-emerald-50 text-emerald-800' };

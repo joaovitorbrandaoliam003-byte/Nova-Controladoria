@@ -418,12 +418,12 @@ export function PortfolioDashboard({
                         },
                         {
                           element: categoryChartRef.current,
-                          title: hasUnbudgeted ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Desembolso',
+                          title: hasUnbudgeted ? 'Desembolsos por natureza' : 'Orçamento e desembolsos por natureza',
                           subtitle: 'Distribuição dos custos por natureza no escopo.',
                         },
                         {
                           element: billingChartRef.current,
-                          title: 'Gráfico de Receita vs. Custo Mensal',
+                          title: cashMode?'Recebimentos e desembolsos mensais':'Medições e desembolsos mensais',
                           subtitle: cashMode?'Recebimentos líquidos e desembolsos por baixa.':'Medições e custos registrados.',
                         },
                         {
@@ -599,7 +599,7 @@ export function PortfolioDashboard({
         /> : <section className="surface-card p-6"><h2 className="font-semibold">Controle orçamentário</h2><p className="mt-2 text-sm text-slate-600">Sem orçamento de custos cadastrado neste escopo. Acompanhe a evolução dos recebimentos e gastos no gráfico mensal abaixo.</p></section>}
       </div>
 
-      {/* 2. Custos por Natureza: Valor Previsto vs. Desembolso */}
+      {/* 2. Orçamento e desembolsos por natureza */}
       <div ref={categoryChartRef} className="min-w-0 [&>.surface-card]:h-full" data-pdf-chart="portfolio-category-breakdown">
         <CategoryBreakdownChart
           items={categoryBreakdown}
@@ -616,7 +616,7 @@ export function PortfolioDashboard({
 
       </div>
 
-      {/* 3. Gráfico de Receita vs. Custo Mensal */}
+      {/* 3. Medições e desembolsos mensais */}
       <div ref={billingChartRef} data-pdf-chart="portfolio-monthly-billing">
         <MonthlyBillingChart
           series={billingSeries} cashMode={cashMode}

@@ -77,10 +77,10 @@ function BudgetComparisonTooltip({ active, payload }: CustomTooltipProps) {
           <span className="text-slate-700">{pt.variable?'Por medição':formatCurrency(pt.contrato)}</span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 font-sans">Receita medida</span>
+          <span className="text-slate-600 font-sans">Medições</span>
           <span className="font-semibold text-emerald-700">{formatCurrency(pt.medido)}</span>
         </div>
-        {pt.cashMode&&<div className="flex items-center justify-between gap-4"><span className="text-slate-600 font-sans">Receita recebida</span><strong>{formatCurrency(pt.receitaBase)}</strong></div>}
+        {pt.cashMode&&<div className="flex items-center justify-between gap-4"><span className="text-slate-600 font-sans">Recebimentos</span><strong>{formatCurrency(pt.receitaBase)}</strong></div>}
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 font-sans">Valor Previsto</span>
           <span className="font-semibold text-blue-700">{pt.hasBudget?formatCurrency(pt.orcamento):'—'}</span>
@@ -96,7 +96,7 @@ function BudgetComparisonTooltip({ active, payload }: CustomTooltipProps) {
           </span>
         </div>
         <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-1 mt-1">
-          <span className="text-slate-600 font-sans">Saldo (Previsto − Gasto)</span>
+          <span className="text-slate-600 font-sans">Saldo (Orçamento − Desembolsos)</span>
           <span
             className={`font-semibold ${
               pt.desvio >= 0 ? 'text-emerald-700' : 'text-rose-700'
@@ -147,7 +147,7 @@ function ExecutionPercentTooltip({ active, payload }: CustomTooltipProps) {
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 font-sans">Gasto / Previsto</span>
+          <span className="text-slate-600 font-sans">Desembolsos / Orçamento</span>
           <span className="text-slate-800">
             {formatCompactCurrency(pt.gastos)} / {formatCompactCurrency(pt.orcamento)}
           </span>
@@ -255,10 +255,10 @@ export function ObraBudgetRechartsCard({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            Receita e custos por obra
+            Movimentação financeira por obra
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Compare receitas e gastos de todas as obras; a execução orçamentária inclui apenas obras com orçamento cadastrado.
+            Compare os recebimentos e desembolsos das obras. A execução considera apenas obras com orçamento cadastrado.
           </p>
         </div>
 
@@ -273,7 +273,7 @@ export function ObraBudgetRechartsCard({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Receita, Previsto & Gasto
+              Movimentação e orçamento
             </button>
             <button
               type="button"
@@ -284,7 +284,7 @@ export function ObraBudgetRechartsCard({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Previsto vs. Gasto
+              Orçamento e desembolsos
             </button>
             <button
               type="button"
@@ -295,7 +295,7 @@ export function ObraBudgetRechartsCard({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Receita vs. Gasto
+              Recebimentos e desembolsos
             </button>
           </div>
         </div>
@@ -304,12 +304,12 @@ export function ObraBudgetRechartsCard({
       {/* Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4 text-xs">
         <div>
-          <span className="text-slate-500">{variableCount===chartData.length&&variableCount>0?'Receita medida':'Contratos fixos'}</span>
+          <span className="text-slate-500">{variableCount===chartData.length&&variableCount>0?'Medições':'Contratos fixos'}</span>
           <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-emerald-700">
             {formatCurrency(variableCount===chartData.length&&variableCount>0?totals.receitaMedidaTotal:totals.contratoTotal)}
           </p>
           <span className="block font-mono text-[11px] text-slate-600">
-            {cashMode?'Recebido: '+formatCompactCurrency(chartData.reduce((sum,item)=>sum+item.receitaBase,0)):'Medido: '+formatCompactCurrency(totals.receitaMedidaTotal)}
+            {cashMode?'Recebimentos: '+formatCompactCurrency(chartData.reduce((sum,item)=>sum+item.receitaBase,0)):'Medido: '+formatCompactCurrency(totals.receitaMedidaTotal)}
           </span>
         </div>
         <div>
@@ -376,20 +376,20 @@ export function ObraBudgetRechartsCard({
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
                 {chartMode === 'receita_custos'
-                  ? 'Receita Contratada/Medida vs. Custo Realizado'
+                  ? 'Medições e desembolsos'
                   : 'Valores por Empreendimento (R$)'}
               </h3>
               <p className="text-xs text-slate-500">
                 {chartMode === 'receita_custos'
                   ? 'Comparação direta de faturamento e custos em cada obra.'
-                  : 'Comparação entre receita, orçamento previsto e gastos realizados.'}
+                  : 'Recebimentos, orçamento e desembolsos.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
               {(chartMode === 'completo' || chartMode === 'receita_custos') && (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" aria-hidden="true" />
-                  {cashMode?'Receita recebida':'Receita medida'}
+                  {cashMode?'Recebimentos':'Medições'}
                 </span>
               )}
               {(chartMode === 'completo' || chartMode === 'orcamento_gastos') && (
@@ -439,7 +439,7 @@ export function ObraBudgetRechartsCard({
                 {(chartMode === 'completo' || chartMode === 'receita_custos') && (
                   <Bar
                     dataKey="receitaBase"
-                    name={cashMode?'Receita recebida':'Receita medida'}
+                    name={cashMode?'Recebimentos':'Medições'}
                     fill="#059669"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={28}
@@ -486,7 +486,7 @@ export function ObraBudgetRechartsCard({
                 Consumo do Orçamento (%)
               </h3>
               <p className="text-xs text-slate-500">
-                Percentual gasto em relação ao previsto (limite de 100% do previsto).
+                Desembolsos em relação ao orçamento, limitados a 100% no gráfico.
               </p>
             </div>
             <div className="flex items-center gap-3 text-[11px] text-slate-600">

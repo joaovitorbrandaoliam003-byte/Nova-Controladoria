@@ -1,3 +1,4 @@
+import {ADVANCE,advanceEntry,isAdvance} from './advances';
 import {portfolioFinancialView,type FiscalMeasurement} from './portfolioFinancialView';
 import {inFinancialYear, dueDate, cashDate, competenceDate} from './financialYear';
 import { formatOverrunPercent, type BudgetOverrunSummary } from './budgetOverruns';
@@ -249,8 +250,8 @@ function getSituacaoLabel(situacao: CentroCustoSituacao): string {
 }
 
 function getResultadoLabel(status: ResultadoStatus): string {
-  if (status === 'lucro') return 'Lucro';
-  if (status === 'prejuizo') return 'Prejuízo';
+  if (status === 'lucro') return 'Positivo';
+  if (status === 'prejuizo') return 'Negativo';
   return 'Equilíbrio';
 }
 
@@ -316,13 +317,13 @@ export function buildObraPdfReportModel(
       tone: margemPrevistaPositiva ? 'blue' : 'rose',
     },
     {
-      label: 'Valor Gasto',
+      label: 'Desembolsos',
       value: formatCurrency(summary.totalRealizado),
       detail: `Saldo prev.: ${formatSignedCurrency(summary.desvioOrcamentario)} (${formatPercent(summary.percentualOrcamentoConsumido)} exec.)`,
       tone: gastoOverBudget ? 'rose' : 'neutral',
     },
     {
-      label: cashBasis ? 'Lucro' : `Apuração (${obra.contractMode === 'variable' ? 'Medido' : 'Contrato'} - Gasto) · ${getResultadoLabel(summary.statusResultado)}`,
+      label: cashBasis ? 'Resultado financeiro' : `Apuração (${obra.contractMode === 'variable' ? 'Medido' : 'Contrato'} - Desembolsos) · ${getResultadoLabel(summary.statusResultado)}`,
       value: formatSignedCurrency(cashBasis ? saldoCaixaReal : summary.resultadoRealizado),
       detail: cashBasis
         ? `Margem de caixa: ${receitaRecebida > 0 ? formatPercent(saldoCaixaReal / receitaRecebida * 100) : '—'}`
@@ -332,10 +333,10 @@ export function buildObraPdfReportModel(
   ];
 
   const cashflowStrip = [
-    { label: 'Receita Recebida', value: formatCurrency(receitaRecebida) },
-    { label: 'Receita a Receber', value: formatCurrency(receitaAReceber) },
-    { label: 'Gasto Quitado', value: formatCurrency(totalPago) },
-    { label: 'Gasto a Pagar', value: formatCurrency(totalPendente) },
+    { label: 'Recebimentos', value: formatCurrency(receitaRecebida) },
+    { label: 'A receber', value: formatCurrency(receitaAReceber) },
+    { label: 'Desembolsos realizados', value: formatCurrency(totalPago) },
+    { label: 'A desembolsar', value: formatCurrency(totalPendente) },
     { label: 'Caixa Real (Rec. - Pago)', value: formatSignedCurrency(saldoCaixaReal) },
   ];
 
@@ -391,11 +392,11 @@ export function buildObraPdfReportModel(
       entry.type === 'custo_previsto'
         ? 'Valor Previsto'
         : entry.type === 'custo_realizado'
-        ? 'Valor Gasto'
-        : 'Receita / Med.';
+        ? 'Desembolsos'
+        : 'Recebimento';
     const ccAndCategory = cc
       ? `${cc.code} · ${entry.costCategory || cc.category}`
-      : 'Receita da Obra';
+      : 'Recebimentos da obra';
 
     const quantityLabel =
       entry.type !== 'receita' && entry.quantity !== undefined
@@ -499,9 +500,9 @@ export function buildConsolidatedPdfReportModel(
   const variableMeasured=report.byObra.filter(row=>row.variableContract).reduce((sum,row)=>sum+row.receitaMedida,0);
   const kpis: ObraPdfKpiBlock[] = [
     {
-      label: onlyVariable?'Receita medida acumulada':report.hasVariableContracts?'Contratos fixos (valor global)':'Valor Global do Contrato',
+      label: onlyVariable?'Medições acumuladas':report.hasVariableContracts?'Contratos fixos (valor global)':'Valor Global do Contrato',
       value: formatCurrency(onlyVariable?report.receitaMedidaTotal:report.receitaContratadaTotal),
-      detail: report.hasVariableContracts&&!onlyVariable?`Medições variáveis: ${formatCurrency(variableMeasured)}`:cashBasis?`Recebido: ${formatCurrency(report.receitaRecebidaTotal)}`:`Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
+      detail: report.hasVariableContracts&&!onlyVariable?`Medições variáveis: ${formatCurrency(variableMeasured)}`:cashBasis?`Recebimentos: ${formatCurrency(report.receitaRecebidaTotal)}`:`Medido: ${formatCurrency(report.receitaMedidaTotal)}`,
       tone: 'neutral',
     },
     {
@@ -511,13 +512,13 @@ export function buildConsolidatedPdfReportModel(
       tone: report.resultadoPrevistoTotal >= -0.005 ? 'blue' : 'rose',
     },
     {
-      label: 'Valor Gasto',
+      label: 'Desembolsos',
       value: formatCurrency(report.realizadoTotal),
       detail: hasBudget?`Saldo das obras orçadas: ${formatSignedCurrency(report.desvioTotal)} (${formatPercent(report.percentualExecutado)})`:'Sem comparação orçamentária',
       tone: report.desvioTotal < -0.005 ? 'rose' : 'neutral',
     },
     {
-      label: cashBasis ? 'Resultado (Recebido - Gasto)' : `Apuração (${report.hasVariableContracts ? 'Receita-base' : 'Contrato'} - Gasto) · ${getResultadoLabel(report.statusResultadoTotal)}`,
+      label: cashBasis ? 'Resultado financeiro' : `Apuração (${report.hasVariableContracts ? 'Receita-base' : 'Contrato'} - Desembolsos) · ${getResultadoLabel(report.statusResultadoTotal)}`,
       value: formatSignedCurrency(report.resultadoRealizadoTotal),
       detail: `${cashBasis ? 'Margem sobre recebimentos' : 'Margem real'}: ${formatPercent(report.margemRealizadaPercent)}`,
       tone:
@@ -530,11 +531,11 @@ export function buildConsolidatedPdfReportModel(
   ];
 
   const cashflowStrip = [
-    { label: 'Receita Recebida', value: formatCurrency(report.receitaRecebidaTotal) },
-    { label: 'Receita a Receber', value: formatCurrency(report.receitaAReceberTotal) },
-    { label: 'Gasto Quitado', value: formatCurrency(report.pagoTotal) },
-    { label: 'Gasto a Pagar', value: formatCurrency(report.pendenteTotal) },
-    { label: 'Caixa Real', value: formatSignedCurrency(report.saldoCaixaReal) },
+    { label: 'Recebimentos', value: formatCurrency(report.receitaRecebidaTotal) },
+    { label: 'A receber', value: formatCurrency(report.receitaAReceberTotal) },
+    { label: 'Desembolsos realizados', value: formatCurrency(report.pagoTotal) },
+    { label: 'A desembolsar', value: formatCurrency(report.pendenteTotal) },
+    { label: 'Saldo de caixa', value: formatSignedCurrency(report.saldoCaixaReal) },
   ];
 
   return {
@@ -543,7 +544,7 @@ export function buildConsolidatedPdfReportModel(
     title: singleObra
       ? `Relatório Gerencial: ${singleObra.code} - ${singleObra.name}`
       : 'Relatório Executivo Consolidado de Obras',
-    subtitle: 'Custos Previstos vs. Realizados, Receitas e Apuração Financeira',
+    subtitle: 'Recebimentos, desembolsos e resultado financeiro',
     scopeLabel: resolvedScopeLabel,
     report,
     kpis,
@@ -556,7 +557,7 @@ export function buildConsolidatedPdfReportModel(
       previsto: row.previstoTotal>0?formatCurrency(row.previstoTotal):'—',
       realizado: formatCurrency(row.realizadoTotal),
       desvio: row.previstoTotal>0?formatSignedCurrency(row.desvio):'—',
-      resultado: `${getResultadoLabel(row.statusResultado)} ${formatSignedCurrency(row.resultadoRealizado)}`,
+      resultado: formatSignedCurrency(row.resultadoRealizado),
       situacao: row.previstoTotal>0?getSituacaoLabel(row.situacao):'Sem orçamento',
       statusResultado: row.statusResultado,
     })),
@@ -584,7 +585,7 @@ export function buildConsolidatedPdfReportModel(
     itemRows: report.items.map((item) => ({
       dateBR: formatDateBR(item.date),
       obraCode: item.obraCode,
-      tipo: item.type === 'custo_previsto' ? 'Previsto' : 'Gasto',
+      tipo: item.type === 'custo_previsto' ? 'Previsto' : 'Desembolsos',
       category: item.category,
       description: item.description,
       supplierAndDoc:
@@ -1169,7 +1170,7 @@ export function prepareObraReport(
     const billedIds=new Set(originals.map(e=>e.id));
     const receiptsOnly=cashObra.lancamentos.filter(e=>actuals.has(e.id)&&!billedIds.has(e.id));
     const measurements=[...originals,...receiptsOnly].filter(e=>actuals.has(e.id)||billed.has(e.id)||open.has(e.id)).map(e=>({
-      date:e.date,description:e.description,document:e.documentNumber,status:e.status==='Pago'?'Já paga':e.status==='Pendente'?'Em aberto':'Prevista',
+      date:e.date,description:e.description,document:e.documentNumber,status:advanceEntry(e)?ADVANCE:e.status==='Pago'?'Já paga':e.status==='Pendente'?'Em aberto':'Prevista',
       measured:billed.has(e.id)?e.amount:null,received:actuals.get(e.id)||0,due:e.receivableDate||e.dueDate||null,netPending:open.get(e.id)||0,
     }));
     const totals=computeObraSummary(cashObra);
@@ -1208,7 +1209,7 @@ export function prepareObraReport(
     date: entry.date,
     description: entry.description,
     document: entry.documentNumber,
-    status: entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista',
+    status: advanceEntry(entry) ? ADVANCE : entry.status === 'Pago' ? 'Já paga' : entry.status === 'Pendente' ? 'Em aberto' : 'Prevista',
     measured: entry.amount as number | null,
     received: entry.receivedAmount ?? (entry.status === 'Pago' ? entry.amount : 0),
     due: null as string | null,
@@ -1222,7 +1223,7 @@ export function prepareObraReport(
       date: row.data_baixa,
       description: row.plano_financeiro,
       document: row.documento,
-      status: received ? 'Já paga' : 'Em aberto',
+      status: isAdvance(row) ? ADVANCE : received ? 'Já paga' : 'Em aberto',
       measured,
       received,
       due: row.vencimento,
@@ -1285,7 +1286,7 @@ function budgetRows(report: ObraReport, revisions: BudgetRevision[], accruals: B
   function cells(name: string, values: number[], approval: string, total = false) {
     const [, , current, , spent, balance] = values;
     const pct = current > 0 ? spent * 100 / current : null;
-    const status = !current && spent > 0 ? 'Gasto sem orçamento' : balance < 0 ? 'Acima do orçamento'
+    const status = !current && spent > 0 ? 'Desembolso sem orçamento' : balance < 0 ? 'Acima do orçamento'
       : pct === null ? 'Sem orçamento' : pct >= 100 ? 'Limite atingido' : pct >= 80 ? 'Atenção' : 'Dentro do orçamento';
     return [name, ...values.map(v => (v / 100).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2})),
       pct === null ? '—' : pct.toFixed(1).replace('.', ',') + '%', total ? '' : status, approval].map(normalizePdfText);
@@ -1323,7 +1324,7 @@ function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, 
   doc.setTextColor(...PALETTE.rose).setFont('helvetica','bold').setFontSize(10);
   doc.text(normalizePdfText('Total excedido: '+formatCurrency(summary.excessCents/100)),MARGIN_X,y+11);
   doc.setFont('helvetica','normal').setFontSize(7.7).setTextColor(...PALETTE.slate700);
-  const note = doc.splitTextToSize('Excesso = gasto menos previsto. % = excesso / previsto. Itens sem verba não têm percentual individual. Mesmos filtros da tabela de orçamento.',contentWidth);
+  const note = doc.splitTextToSize('Excesso = desembolsos menos orçamento. % = excesso / previsto. Itens sem verba não têm percentual individual. Mesmos filtros da tabela de orçamento.',contentWidth);
   doc.text(note,MARGIN_X,y+16);
   const startY=y+17+note.length*3;
   if(!summary.rows.length) {
@@ -1335,7 +1336,7 @@ function drawVisibleBudgetOverruns(doc: JsPdfWithAutoTable, report: ObraReport, 
   const percent = (value: number | null) => value === null ? 'Sem orçamento' : formatOverrunPercent(value);
   autoTable(doc,{
     startY,margin:{top:20,left:MARGIN_X,right:MARGIN_X,bottom:18},
-    head:[['Item do orçamento','Previsto','Gasto','Valor excedido','% acima']],
+    head:[['Item do orçamento','Previsto','Desembolsos','Valor excedido','% acima']],
     body:summary.rows.map(row=>[normalizePdfText([row.description,row.nature!==row.description?row.nature:''].filter(Boolean).join('\n')),
       currency(row.plannedCents),currency(row.spentCents),currency(row.excessCents),normalizePdfText(percent(row.excessPercent))]),
     foot:[['Total dos itens acima',currency(summary.plannedCents),currency(summary.spentCents),currency(summary.excessCents),summary.excessPercent===null?'—':normalizePdfText(formatOverrunPercent(summary.excessPercent))]],
@@ -1362,8 +1363,8 @@ function drawDetailedBudget(doc: JsPdfWithAutoTable, report: ObraReport, visible
       : [subtotal];
     autoTable(doc, {
       startY:27, margin:{top:27,bottom:18,left:MARGIN_X,right:MARGIN_X},
-      head:dashboard ? [['Data','Tipo','Centro de Custo','Discriminação e Documento','Qtd. / Un.','Previsto','Gasto','Valor ultrapassado','%\nultrapassada','Status']]
-        : [['Discriminação e Documento','Previsto','Gasto']],
+      head:dashboard ? [['Data','Tipo','Centro de Custo','Discriminação e Documento','Qtd. / Un.','Previsto','Desembolsos','Valor ultrapassado','%\nultrapassada','Status']]
+        : [['Discriminação e Documento','Previsto','Desembolsos']],
       body,
       foot:footer,
       showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',
@@ -1387,7 +1388,7 @@ function drawDetailedBudget(doc: JsPdfWithAutoTable, report: ObraReport, visible
               const status=body[row.index]?.[9];
               cell.styles.halign='center';cell.styles.fontStyle='bold';
               if(status==='Acima do orçamento'){cell.styles.textColor=PALETTE.rose;cell.styles.fillColor=PALETTE.roseBg}
-              else if(status==='Gasto sem orçamento'){cell.styles.textColor=[161,98,7];cell.styles.fillColor=[255,251,235]}
+              else if(status==='Desembolso sem orçamento'){cell.styles.textColor=[161,98,7];cell.styles.fillColor=[255,251,235]}
               else if(status==='Dentro do orçamento'){cell.styles.textColor=PALETTE.emerald;cell.styles.fillColor=PALETTE.emeraldBg}
               else {cell.styles.textColor=PALETTE.slate500;cell.styles.fillColor=PALETTE.slate50}
             }
@@ -1400,7 +1401,7 @@ function drawDetailedBudget(doc: JsPdfWithAutoTable, report: ObraReport, visible
       },
       willDrawPage: () => {
         doc.setTextColor(...PALETTE.navy).setFont('helvetica','bold').setFontSize(15);
-        doc.text('Orçamento da Obra: Previsto e Gasto', MARGIN_X, 14);
+        doc.text('Orçamento da obra e desembolsos', MARGIN_X, 14);
         doc.setFont('helvetica','normal').setFontSize(9).setTextColor(...PALETTE.slate700);
         doc.text(normalizePdfText(report.obra.code + '  |  ' + report.period), MARGIN_X, 21);
       }
@@ -1508,7 +1509,7 @@ function drawPayrollCostSummary(
     .map(cents=>normalizePdfText(formatCurrency(cents/100)));
   const total=sumLaborMonths(groups.map(group=>group.total));
   doc.setFont('helvetica','bold').setFontSize(15).setTextColor(...PALETTE.navy);
-  doc.text('Custos da folha de pagamento',MARGIN_X,y);
+  doc.text('Desembolsos da folha de pagamento',MARGIN_X,y);
   doc.setFont('helvetica','normal').setFontSize(9).setTextColor(...PALETTE.slate700);
   doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Valores já contabilizados, por baixa.'),MARGIN_X,y+6);
   autoTable(doc,{
@@ -1529,7 +1530,7 @@ function drawPayrollCostSummary(
   const end=getFinalY(doc,y+43);
   doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
   doc.text('Folha: valores líquidos baixados, inclusive rescisões conciliadas. FGTS: somente mensal, sem rescisões e multas.',MARGIN_X,end+5);
-  doc.text('INSS: baixas registradas. Provisão de imposto: encargos sobre férias e 13º lançados. Não somar novamente ao gasto da obra.',MARGIN_X,end+10);
+  doc.text('INSS: baixas registradas. Provisão de imposto: encargos sobre férias e 13º lançados. Não somar novamente aos desembolsos da obra.',MARGIN_X,end+10);
 }
 
 function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport, accruals: BudgetAccrual[], expected: {name:string;spentCents:number}[]) {
@@ -1544,7 +1545,7 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
     doc.addPage('a4','landscape');
     autoTable(doc,{
       startY:40,margin:{top:40,bottom:20,left:MARGIN_X,right:MARGIN_X},
-      head:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG não quitada','Valor gasto']],
+      head:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG não quitada','Desembolsos']],
       body:rows.map(row=>[formatMonthLabel(row.month),...monetary(row)]),
       foot:[['Total',...monetary(total)]],
       showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
@@ -1561,8 +1562,8 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
         doc.text(normalizePdfText(formatCurrency(total.spentCents/100)),pageW-MARGIN_X,20,{align:'right'});
         doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
         doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Pagamentos por baixa; FPG por competência.'),MARGIN_X,25.5);
-        doc.text('Férias, 13º e provisão de impostos são informativos: não somar novamente ao gasto.',MARGIN_X,30.5);
-        doc.text('Valor gasto = folha líquida baixada + outros pagamentos + FPG não quitada.',MARGIN_X,35.5);
+        doc.text('Férias, 13º e provisão de impostos são informativos: não somar novamente aos desembolsos.',MARGIN_X,30.5);
+        doc.text('Desembolsos = folha líquida baixada + outros pagamentos + FPG não quitada.',MARGIN_X,35.5);
       },
       didParseCell:({section,column,cell})=>{
         if(column.index===0)cell.styles.halign='left';
@@ -1576,7 +1577,7 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
     let y=previousEndY+7;
     if(y>doc.internal.pageSize.getHeight()-17){doc.addPage('a4','landscape');y=20}
     doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.navy);
-    doc.text(normalizePdfText('FGTS global, sem multa de 40%: '+formatCurrency(fgtsCents/100)+' - já contabilizado no gasto da obra.'),MARGIN_X,y);
+    doc.text(normalizePdfText('FGTS global, sem multa de 40%: '+formatCurrency(fgtsCents/100)+' - já contabilizado nos desembolsos da obra.'),MARGIN_X,y);
     previousEndY=y;
   }
   drawPayrollCostSummary(doc,report,groups,previousEndY);
@@ -1615,7 +1616,7 @@ function drawExecutiveUtilization(doc: jsPDF, y: number, label: string, base: nu
   segment(balance, [163, 205, 187]);
   segment(over, PALETTE.rose);
   doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
-  doc.text(normalizePdfText('Gasto: ' + formatCurrency(spent)), MARGIN_X, y+12.5);
+  doc.text(normalizePdfText('Desembolsos: ' + formatCurrency(spent)), MARGIN_X, y+12.5);
   doc.setTextColor(...(base-spent < 0 ? PALETTE.rose : PALETTE.slate700));
   doc.text(normalizePdfText(balanceLabel + ': ' + formatSignedCurrency(base-spent)), PAGE_W-MARGIN_X, y+12.5, {align:'right'});
   return y+21;
@@ -1624,31 +1625,34 @@ function drawExecutiveUtilization(doc: jsPDF, y: number, label: string, base: nu
 function drawExecutiveCostChart(doc: jsPDF, y: number, rows: { name:string; budgetCents:number; spentCents:number }[]) {
   const top = rows.filter(row => row.spentCents > 0).sort((a,b) => b.spentCents-a.spentCents).slice(0,5);
   doc.setFont('helvetica','bold').setFontSize(11).setTextColor(...PALETTE.navy);
-  doc.text('Maiores componentes do custo',MARGIN_X,y);
+  doc.text('Maiores desembolsos',MARGIN_X,y);
   doc.setFont('helvetica','normal').setFontSize(7.2).setTextColor(...PALETTE.slate500);
-  doc.text('Até cinco maiores gastos · valores: gasto / orçamento vigente. Escala comum.',MARGIN_X,y+5);
+  doc.text('Até cinco naturezas por volume de desembolsos.',MARGIN_X,y+5);
   if (!top.length) {
-    doc.text('Nenhum gasto registrado no período.',MARGIN_X,y+13);
+    doc.text('Nenhum desembolso registrado no período.',MARGIN_X,y+13);
     return;
   }
   const lx = MARGIN_X + 2, legendY = y+9;
+  const hasBudget = rows.some(row=>row.budgetCents>0);
+  if(hasBudget){
   doc.setFillColor(203,213,225); doc.rect(lx,legendY,4,2.3,'F');
   doc.text('Orçamento vigente',lx+6,legendY+2);
   doc.setFillColor(...PALETTE.blue); doc.rect(lx+40,legendY,4,2.3,'F');
-  doc.text('Gasto',lx+46,legendY+2);
-  doc.setFillColor(...PALETTE.rose); doc.rect(lx+61,legendY,4,2.3,'F');
-  doc.text('Acima do orçamento / sem verba',lx+67,legendY+2);
+  doc.text('Desembolsos',lx+46,legendY+2);
+  doc.setFillColor(...PALETTE.rose); doc.rect(lx+75,legendY,4,2.3,'F');
+  doc.text('Acima do orçamento / sem verba',lx+81,legendY+2);
+  }
   const scale = Math.max(1,...top.flatMap(r => [r.budgetCents,r.spentCents]));
   const barW = CONTENT_W;
   top.forEach((row,i) => {
     const yy = y+17+i*12.2;
-    const over = row.spentCents>row.budgetCents;
+    const over = hasBudget && row.spentCents>row.budgetCents;
     doc.setFont('helvetica','bold').setFontSize(8).setTextColor(...PALETTE.navy);
     const label = normalizePdfText(row.name === 'Mão de Obra Direta e Indireta' ? 'Mão de obra sem divisão' : row.name);
     const shortLabel = doc.splitTextToSize(label, 90)[0] || '';
     doc.text(shortLabel,lx,yy);
     doc.setFont('helvetica','normal').setFontSize(7.3).setTextColor(...(over?PALETTE.rose:PALETTE.slate700));
-    doc.text(normalizePdfText(formatCurrency(row.spentCents/100)+' / '+formatCurrency(row.budgetCents/100)),PAGE_W-MARGIN_X,yy,{align:'right'});
+    doc.text(normalizePdfText(formatCurrency(row.spentCents/100)+(hasBudget?' / '+formatCurrency(row.budgetCents/100):'')),PAGE_W-MARGIN_X,yy,{align:'right'});
     doc.setFillColor(241,245,249); doc.rect(MARGIN_X,yy+2,barW,5,'F');
     if (row.budgetCents>0) { doc.setFillColor(203,213,225);doc.rect(MARGIN_X,yy+2,barW*row.budgetCents/scale,2.1,'F'); }
     doc.setFillColor(...(over?PALETTE.rose:PALETTE.blue));
@@ -1706,17 +1710,17 @@ function drawMonthlyPerformance(
   for (let page = 0; page < pages; page++) {
     const group = rows.slice(page * 18, (page + 1) * 18);
     doc.addPage('a4', 'portrait');
-    const y = header('Receita recebida vs. custo mensal');
+    const y = header('Recebimentos e desembolsos mensais');
     doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(...PALETTE.navy);
-    doc.text('Receita recebida vs. custo mensal', MARGIN_X, y + 4);
+    doc.text('Recebimentos e desembolsos mensais', MARGIN_X, y + 4);
     doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...PALETTE.slate500);
-    const note = doc.splitTextToSize('Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.', CONTENT_W);
+    const note = doc.splitTextToSize(report.cashReport?'Recebimentos e desembolsos pela data de baixa. Valores em aberto não entram no resultado financeiro.':'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.', CONTENT_W);
     doc.text(note, MARGIN_X, y + 10);
     const legendY = y + 10 + note.length * 3.3 + 2;
     doc.setFillColor(...PALETTE.emerald); doc.rect(MARGIN_X, legendY, 3.5, 3, 'F');
-    doc.setTextColor(...PALETTE.slate700); doc.text('Valor recebido', MARGIN_X + 5, legendY + 2.7);
+    doc.setTextColor(...PALETTE.slate700); doc.text('Recebimentos', MARGIN_X + 5, legendY + 2.7);
     doc.setFillColor(...PALETTE.blue); doc.rect(MARGIN_X + 42, legendY, 3.5, 3, 'F');
-    doc.text('Custo gerencial', MARGIN_X + 47, legendY + 2.7);
+    doc.text('Desembolsos', MARGIN_X + 47, legendY + 2.7);
     const plotX = MARGIN_X + 23, plotY = legendY + 9, plotW = CONTENT_W - 23, plotH = 39;
     const values = group.flatMap(row => [row.faturamentoPago, row.custoRealizado]);
     const min = Math.min(0, ...values), max = Math.max(1, ...values);
@@ -1754,7 +1758,7 @@ function drawMonthlyPerformance(
     autoTable(doc, {
       startY: plotY+plotH+9,
       margin: {top:20,left:MARGIN_X,right:MARGIN_X,bottom:18},
-      head: [['Mês','Valor recebido','A receber','Custo gerencial','Resultado do mês']],
+      head: [['Mês','Recebimentos','A receber','Desembolsos','Resultado financeiro']],
       body,
       foot: last ? [['Total', money(totals.received/100), money(totals.pending/100), money(totals.cost/100), normalizePdfText(formatSignedCurrency(totals.result/100))]] : undefined,
       showHead:'everyPage', showFoot:'lastPage', rowPageBreak:'avoid', theme:'striped',
@@ -1810,13 +1814,13 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   doc.setFillColor(...PALETTE.navy);
   doc.roundedRect(MARGIN_X,heroY,CONTENT_W,heroH,2.2,2.2,'F');
   doc.setFont('helvetica','bold').setFontSize(8.2).setTextColor(203,213,225);
-  doc.text(profit<0?'PREJUÍZO GERENCIAL':'LUCRO GERENCIAL',MARGIN_X+5,heroY+7);
+  doc.text('RESULTADO FINANCEIRO',MARGIN_X+5,heroY+7);
   doc.setFontSize(22).setTextColor(...(profit < 0 ? [253,164,175] as [number,number,number] : [110,231,183] as [number,number,number]));
   const value = normalizePdfText(formatSignedCurrency(profit));
   while (doc.getTextWidth(value)>CONTENT_W-57 && doc.getFontSize()>12) doc.setFontSize(doc.getFontSize()-1);
   doc.text(value,MARGIN_X+5,heroY+19);
   doc.setFont('helvetica','normal').setFontSize(8).setTextColor(203,213,225);
-  doc.text('Valor recebido menos gasto com provisões',MARGIN_X+5,heroY+29);
+  doc.text(provisionCents?'Recebimentos menos desembolsos e provisões':'Recebimentos menos desembolsos',MARGIN_X+5,heroY+29);
   doc.setDrawColor(71,85,105);doc.setLineWidth(0.3);
   doc.line(PAGE_W-MARGIN_X-46,heroY+6,PAGE_W-MARGIN_X-46,heroY+29);
   doc.setFont('helvetica','bold').setFontSize(8.2).setTextColor(203,213,225);
@@ -1828,23 +1832,23 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   doc.text('sobre os recebimentos',PAGE_W-MARGIN_X-5,heroY+28,{align:'right'});
 
   const cardsEnd = drawKpiGrid(doc, 82, [
-    {label:'Valor recebido',value:formatCurrency(received),detail:'Recebimentos efetivos no período',tone:'blue'},
-    {label:'Valor gasto com provisões',value:formatCurrency(spent),detail:'Pago: '+formatCurrency(paid)+' · Prov.: '+formatCurrency(provisionCents/100),tone:'neutral'},
-    {label:obra.contractMode==='variable'?'Contrato por medição':'Valor global do contrato',value:obra.contractMode==='variable'?'Sem valor global':formatCurrency(obra.contractValue),detail:obra.contractMode==='variable'?'Receita variável':'Valor contratado',tone:'neutral'},
-    {label:'Orçamento total',value:formatCurrency(budget),detail:'Saldo: '+formatSignedCurrency(budget-spent),tone:'blue'}
+    {label:'Recebimentos',value:formatCurrency(received),detail:'Recebimentos efetivos no período',tone:'blue'},
+    {label:provisionCents?'Desembolsos e provisões':'Desembolsos',value:formatCurrency(spent),detail:provisionCents?'Pago '+formatCurrency(paid)+' · Provisões '+formatCurrency(provisionCents/100):'Desembolsos efetivos no período',tone:'neutral'},
+    {label:obra.contractMode==='variable'?'Contrato por medição':'Valor global do contrato',value:obra.contractMode==='variable'?'Sem valor global':formatCurrency(obra.contractValue),detail:obra.contractMode==='variable'?'Por medição':'Valor contratado',tone:'neutral'},
+    {label:'Orçamento total',value:budget>0?formatCurrency(budget):'Sem orçamento',detail:budget>0?'Saldo '+formatSignedCurrency(budget-spent):'Sem comparação orçamentária',tone:'blue'}
   ]);
   const barsY = cardsEnd+10;
-  let nextY = drawExecutiveUtilization(doc,barsY,'Uso da receita recebida',received,spent,'Resultado');
-  nextY = drawExecutiveUtilization(doc,nextY,'Execução do orçamento',budget,spent,'Saldo do orçamento');
+  let nextY = drawExecutiveUtilization(doc,barsY,'Uso dos recebimentos',received,spent,'Resultado financeiro');
+  if(budget>0) nextY = drawExecutiveUtilization(doc,nextY,'Execução do orçamento',budget,spent,'Saldo do orçamento');
   drawExecutiveCostChart(doc,nextY+2,numericRows);
   const overruns = numericRows.filter(row=>row.budgetCents>0 && row.spentCents>row.budgetCents);
   const withoutBudget = numericRows.filter(row=>row.budgetCents<=0 && row.spentCents>0);
   const alerts = [
     {label:'Excesso sobre o orçamento',amount:overruns.reduce((sum,row)=>sum+row.spentCents-row.budgetCents,0),count:overruns.length},
-    {label:'Gasto sem orçamento',amount:withoutBudget.reduce((sum,row)=>sum+row.spentCents,0),count:withoutBudget.length},
+    {label:'Desembolso sem orçamento',amount:withoutBudget.reduce((sum,row)=>sum+row.spentCents,0),count:withoutBudget.length},
   ];
   // Visible monetary deviations from every nature, not only the five in the chart.
-  alerts.forEach((alert,i)=>{
+  if(budget>0) alerts.forEach((alert,i)=>{
     const x = MARGIN_X+i*(CONTENT_W/2+2), w = CONTENT_W/2-2, yy=264;
     doc.setFillColor(...(alert.amount>0?PALETTE.roseBg:PALETTE.slate50));
     doc.roundedRect(x,yy,w,13,1.5,1.5,'F');
@@ -1865,53 +1869,54 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
     rows.reduce((sum,row)=>sum+Math.round((row[field]??0)*100),0)/100;
   const settled = orderedMeasurements.filter(row=>row.status==='Já paga');
   const comparable = settled.filter(row=>row.measured!==null);
-  const pending = orderedMeasurements.filter(row=>row.status!=='Já paga');
+  const advances = orderedMeasurements.filter(row=>row.status===ADVANCE);
+  const pending = orderedMeasurements.filter(row=>row.status!=='Já paga' && row.status!==ADVANCE);
   const measuredTotal=moneySum(orderedMeasurements,'measured');
   const paidDifference=moneySum(comparable,'measured')-moneySum(comparable,'received');
-  const paidReceived=moneySum(settled,'received');
+
   const partialReceived=moneySum(pending,'received');
   y = drawKpiGrid(doc,y,[
-    {label:'Medições pagas',value:formatCurrency(paidReceived),detail:settled.length+' '+(settled.length===1?'medição paga':'medições pagas')+' · valor efetivamente recebido',tone:'blue'},
-    {label:report.cashReport?'A receber no exercício':'Medições em aberto / previstas',value:report.cashReport?formatCurrency(pending.reduce((sum,row)=>sum+Number(measurementBalance(row)||0),0)):pending.some(row=>row.measured!==null)?formatCurrency(moneySum(pending,'measured')):'—',detail:pending.length+' '+(pending.length===1?'medição não quitada':'medições não quitadas')+' · bruto por competência',tone:'neutral'},
+    {label:'Recebimentos',value:formatCurrency(received),detail:advances.length?'Inclui '+formatCurrency(moneySum(advances,'received'))+' em adiantamentos':settled.length+' recebimentos integrais',tone:'blue'},
+    {label:report.cashReport?'A receber':'Medições em aberto / previstas',value:report.cashReport?formatCurrency(pending.reduce((sum,row)=>sum+Number(measurementBalance(row)||0),0)):pending.some(row=>row.measured!==null)?formatCurrency(moneySum(pending,'measured')):'—',detail:pending.length+' '+(pending.length===1?'medição não quitada':'medições não quitadas')+(report.cashReport?' · valor líquido':' · bruto por competência'),tone:'neutral'},
     ...(partialReceived!==0 ? [
       {label:'Recebimentos parciais',value:formatCurrency(partialReceived),detail:'Medições ainda não quitadas',tone:'neutral' as const},
-      {label:'Total recebido no período',value:formatCurrency(received),detail:'Medições pagas + recebimentos parciais',tone:'blue' as const},
+      {label:'Total recebido no período',value:formatCurrency(received),detail:'Inclui recebimentos parciais e adiantamentos',tone:'blue' as const},
     ] : []),
   ]);
   doc.setFont('helvetica','normal').setFontSize(8.1).setTextColor(...PALETTE.slate700);
   const differenceText = !report.cashReport && comparable.length ? 'Diferença bruto menos recebido nas medições pagas comparáveis: '+formatCurrency(paidDifference)+'. ' : '';
-  const noteLines = doc.splitTextToSize(normalizePdfText(differenceText+'A diferença pode incluir retenções ou outros descontos; não representa, por si só, novo custo nem valor a receber.'),CONTENT_W);
+  const noteLines = doc.splitTextToSize(normalizePdfText(differenceText+(advances.length?advances.map(a=>a.document+' — '+ADVANCE).join(' · ')+'. O adiantamento entra no caixa sem quitar a medição. ':'')+'A diferença entre os valores medido e recebido pode incluir retenções e descontos.'),CONTENT_W);
   doc.text(noteLines,MARGIN_X,y+4);
   y=drawSectionHeading(doc,y+8+noteLines.length*3.5,'Detalhamento das medições','Valores em R$ · Data da baixa ou referência registrada.');
   const body = orderedMeasurements.length ? orderedMeasurements.map(row=>[
       row.document || row.description,formatDateBR(row.date),
       row.measured===null?'—':formatCurrency(row.measured),formatCurrency(row.received),
       row.measured===null?'—':formatSignedCurrency((Math.round(row.measured*100)-Math.round(row.received*100))/100),
-      row.status==='Prevista'?'Prevista':row.status,
+      row.status==='Já paga'?'Recebido':row.status,
     ]) : [['Sem medições no período','—','—','—','—','—']];
   const known = orderedMeasurements.some(row=>row.measured!==null);
   autoTable(doc,{
     startY:y, margin:{top:18,left:MARGIN_X,right:MARGIN_X,bottom:18},
-    head:[['NF / medição','Data','Valor medido','Valor recebido','Diferença','Status']],
+    head:[['NF / medição','Data','Valor medido','Recebimentos','Diferença','Status']],
     body:body.map(row=>row.map(normalizePdfText)),
     foot:orderedMeasurements.length?[['Total das linhas','',known?formatCurrency(measuredTotal):'—',formatCurrency(moneySum(orderedMeasurements,'received')),'','']]:undefined,
     showFoot:'lastPage',showHead:'everyPage',rowPageBreak:'avoid',theme:'striped',
     styles:{font:'helvetica',fontSize:7.6,cellPadding:2.1,overflow:'linebreak',valign:'middle'},
     headStyles:{fillColor:PALETTE.navy,fontSize:7.5,textColor:255},
     footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
-    columnStyles:{0:{cellWidth:33},1:{cellWidth:23},2:{halign:'right'},3:{halign:'right',fontStyle:'bold'},4:{halign:'right'},5:{cellWidth:20}},
+    columnStyles:{0:{cellWidth:33},1:{cellWidth:23},2:{halign:'right'},3:{halign:'right',fontStyle:'bold'},4:{halign:'right'},5:{cellWidth:advances.length?34:20}},
     didParseCell:({section,column,cell,row})=>{
       if([2,3,4].includes(column.index)) cell.styles.halign='right';
       if(section!=='body')return;
       if(column.index===3) cell.styles.textColor=PALETTE.blue;
       if(column.index===5){
         cell.styles.fontStyle='bold';
-        cell.styles.textColor=body[row.index]?.[5]==='Já paga'?PALETTE.emerald:PALETTE.slate700;
+        cell.styles.textColor=body[row.index]?.[5]==='Recebido'?PALETTE.emerald:PALETTE.slate700;
       }
     },
   });
   drawMonthlyPerformance(doc, report, monthlySeries, header);
-  drawDetailedBudget(doc, report, visibleBudget);
+  if (budget > 0 || numericRows.some(row=>row.budgetCents>0)) drawDetailedBudget(doc, report, visibleBudget);
   drawMonthlyLaborComposition(doc, report, accruals, numericRows);
   applyPageFooters(doc, 'Controladoria Projetele · '+obra.code);
   return doc;
@@ -2048,7 +2053,7 @@ export async function exportConsolidatedReportToPdf(params: {
     doc,
     y,
     'Indicadores Consolidados',
-    'Visão executiva de contratos, custos previstos, custos realizados, receitas e margem.'
+    'Recebimentos, desembolsos e resultado financeiro das obras selecionadas.'
   );
   y = drawKpiGrid(doc, y, model.kpis);
   y = drawCashflowStrip(doc, y, model.cashflowStrip);
@@ -2076,9 +2081,9 @@ export async function exportConsolidatedReportToPdf(params: {
           'Obra / CC Único',
           'Contrato',
           'Valor Previsto',
-          'Valor Gasto',
+          'Desembolsos',
           'Saldo Prev.',
-          'Apuração',
+          'Resultado financeiro',
           'Situação',
         ],
       ],
@@ -2122,7 +2127,7 @@ export async function exportConsolidatedReportToPdf(params: {
     y = drawSectionHeading(
       doc,
       y,
-      'Custos por Natureza / Categoria',
+      'Desembolsos por natureza',
       'Totais previstos, realizados, pagos, pendentes e participação.'
     );
     autoTable(doc, {
@@ -2133,7 +2138,7 @@ export async function exportConsolidatedReportToPdf(params: {
           'Natureza',
           'Itens',
           'Previsto',
-          'Valor Gasto',
+          'Desembolsos',
           'Pago',
           'Pendente',
           'Part.',
@@ -2181,12 +2186,12 @@ export async function exportConsolidatedReportToPdf(params: {
       doc,
       y,
       'Curva ABC de Fornecedores / Credores',
-      'Principais fornecedores ordenados por volume de custos realizados.'
+      'Principais fornecedores ordenados por volume de desembolsos.'
     );
     autoTable(doc, {
       startY: y,
       margin: { left: MARGIN_X, right: MARGIN_X, bottom: 18 },
-      head: [['Fornecedor / Credor', 'Itens', 'Valor Gasto', 'Pago', 'Pendente', 'Part.']],
+      head: [['Fornecedor / Credor', 'Itens', 'Desembolsos', 'Pago', 'Pendente', 'Part.']],
       body: model.supplierRows.map((s) => [
         normalizePdfText(s.supplier),
         String(s.itens),

@@ -267,13 +267,13 @@ export function ExpenseReportsView({
           },
           {
             element: categoryChartRef.current,
-            title: 'Custos por Natureza: Valor Previsto vs. Desembolso',
-            subtitle: 'Distribuição dos custos pelas naturezas de custo.',
+            title: 'Desembolsos por natureza',
+            subtitle: 'Distribuição dos desembolsos por natureza.',
           },
           {
             element: billingChartRef.current,
-            title: 'Gráfico de Receita vs. Custo Mensal',
-            subtitle: 'Medições faturadas comparadas aos custos realizados.',
+            title: 'Recebimentos e desembolsos mensais',
+            subtitle: cashMode?'Fluxo financeiro mensal.':'Medições e custos por competência.',
           },
           {
             element: rechartsBudgetRef.current,

@@ -127,10 +127,10 @@ export function MonthlyBillingChart({
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              {cashMode ? 'Receita recebida vs. custo mensal' : 'Gráfico de Receita vs. Custo Mensal'}
+              {cashMode ? 'Recebimentos e desembolsos mensais' : 'Medições e desembolsos mensais'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {managerialMode ? 'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.' : cashMode ? 'Recebimentos e custos por data de baixa. Valores a receber não entram no resultado.' : 'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
+              {managerialMode ? 'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.' : cashMode ? 'Recebimentos e desembolsos por data de baixa. Valores a receber não entram no resultado.' : 'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
             </p>
           </div>
           {onAddMeasurement && (
@@ -184,10 +184,10 @@ export function MonthlyBillingChart({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 px-6 py-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
-            {cashMode ? 'Receita recebida vs. custo mensal' : 'Gráfico de Receita vs. Custo Mensal'}
+            {cashMode ? 'Recebimentos e desembolsos mensais' : 'Medições e desembolsos mensais'}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {managerialMode ? 'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.' : cashMode ? 'Recebimentos e custos por data de baixa. Valores a receber não entram no resultado.' : 'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
+            {managerialMode ? 'Recebimentos líquidos e custos pagos por baixa, mais provisões não quitadas por competência. Valores a receber não entram no resultado.' : cashMode ? 'Recebimentos e desembolsos por data de baixa. Valores a receber não entram no resultado.' : 'Receita medida (paga e a receber) comparada aos custos realizados por mês.'}
           </p>
         </div>
 
@@ -307,7 +307,7 @@ export function MonthlyBillingChart({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <th className="py-2.5 pl-6 pr-3">Mês</th>
-                <th className="py-2.5 px-3 text-right">{cashMode ? 'Valor recebido' : 'Faturamento'}</th>
+                <th className="py-2.5 px-3 text-right">{cashMode ? 'Recebimentos' : 'Faturamento'}</th>
                 <th className="py-2.5 px-3 text-right">{cashMode ? 'A receber' : 'Pago / Pend.'}</th>
                 <th className="py-2.5 px-3 text-right">{managerialMode ? 'Custo gerencial' : 'Desembolso'}</th>
                 <th className="py-2.5 pl-3 pr-6 text-right">{cashMode ? 'Resultado do mês' : 'Saldo Mês'}</th>
@@ -546,11 +546,11 @@ export function MonthlyBillingChart({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-xs bg-blue-600" aria-hidden="true" />
-                {managerialMode ? 'Custos gerenciais (pagamentos e provisões)' : 'Custos Realizados (Desembolso)'}
+                {managerialMode ? 'Custos gerenciais (pagamentos e provisões)' : 'Desembolsos'}
               </span>
             </div>
             <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-              Recebido: <strong className="text-emerald-700">{formatCompactCurrency(totals.faturamentoPago)}</strong>
+              Recebimentos: <strong className="text-emerald-700">{formatCompactCurrency(totals.faturamentoPago)}</strong>
               {totals.faturamentoPendente > 0 && (
                 <> · A receber: <strong className="text-amber-700">{formatCompactCurrency(totals.faturamentoPendente)}</strong></>
               )}
@@ -706,7 +706,7 @@ export function CategoryBreakdownChart({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              {actualOnly ? 'Custos realizados por natureza' : 'Custos por Natureza: Valor Previsto vs. Desembolso'}
+              {actualOnly ? 'Desembolsos por natureza' : 'Orçamento e desembolsos por natureza'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {items.length} {items.length === 1 ? 'natureza ativa' : 'naturezas ativas'} · mão de obra, máquinas, materiais, etapas e personalizadas.
@@ -809,7 +809,7 @@ export function CategoryBreakdownChart({
               {actualOnly ? 'Base' : selectedItem.previsto > 0 ? 'Valor Previsto na Natureza' : 'Valor Previsto Total'}
             </span>
             <p className="mt-0.5 font-mono font-semibold tabular-nums text-blue-700 whitespace-nowrap">
-              {actualOnly ? 'Gasto realizado' : selectedItem.previsto > 0 ? formatCurrency(selectedItem.previsto) : totalGlobalBudget ? formatCurrency(totalGlobalBudget) : '—'}
+              {actualOnly ? 'Desembolsos' : selectedItem.previsto > 0 ? formatCurrency(selectedItem.previsto) : totalGlobalBudget ? formatCurrency(totalGlobalBudget) : '—'}
             </p>
           </div>
           <div>
@@ -855,7 +855,7 @@ export function CategoryBreakdownChart({
                   <th className="py-2.5 px-3 text-right">Valor Previsto</th>
                 )}
                 <th className="py-2.5 px-3 text-right">Desembolso</th>
-                {hasCategoryBudgets && <th className="py-2.5 px-3 text-right">Saldo (Prev. − Gasto)</th>}
+                {hasCategoryBudgets && <th className="py-2.5 px-3 text-right">Saldo do orçamento</th>}
                 <th className="py-2.5 pl-3 pr-6 text-right">
                   {hasCategoryBudgets ? 'Exec.' : 'Part.'}
                 </th>
