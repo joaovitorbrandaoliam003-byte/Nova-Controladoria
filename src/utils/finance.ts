@@ -184,7 +184,7 @@ export function computeObraSummary(obra: Obra): ObraSummary {
   const totalComprometido = totalRealizado;
   const variableContract = obra.contractMode === 'variable';
   const hasBudget = totalPrevisto > 0;
-  if (variableContract && !hasBudget) {
+  if (!hasBudget && (variableContract || obra.reportingYear)) {
     centrosCusto = centrosCusto.map(cc => ({ ...cc, desvio: 0, desvioProjetado: 0, percentualExecutado: 0, situacao: 'no_orcamento' }));
   }
   const desvioOrcamentario = hasBudget ? Math.round((totalPrevisto - totalRealizado) * 100) / 100 : 0;
@@ -200,7 +200,7 @@ export function computeObraSummary(obra: Obra): ObraSummary {
     receitaContratada > 0 ? (receitaMedida / receitaContratada) * 100 : 0;
 
   const resultadoPrevisto = variableContract ? 0 : receitaContratada - totalPrevisto;
-  const resultadoBase = obra.financialBasis === 'cash' || variableContract ? receitaMedida : receitaContratada;
+  const resultadoBase = obra.financialBasis === 'cash' || variableContract || obra.reportingYear ? receitaMedida : receitaContratada;
   const resultadoRealizado = Math.round((resultadoBase - totalRealizado) * 100) / 100;
   const saldoCaixa = receitaMedida - totalRealizado;
 
@@ -519,6 +519,9 @@ export function buildDateFilteredObra(
     endDate,
     approvedBudget: undefined,
     lancamentos: filteredLancamentos,
+    ...(obra.reportingMeasurements?{reportingMeasurements:obra.reportingMeasurements.filter(e=>isIsoDateInRange(e.date,from,to))}:{}),
+    ...(obra.reportingPendingReceipts?{reportingPendingReceipts:obra.reportingPendingReceipts.filter(e=>isIsoDateInRange(e.receivableDate||e.dueDate||e.date,from,to))}:{}),
+    ...(obra.reportingPendingCosts?{reportingPendingCosts:obra.reportingPendingCosts.filter(e=>isIsoDateInRange(e.dueDate||e.date,from,to))}:{}),
   };
 }
 
@@ -563,6 +566,7 @@ function getPlannedMonthRange(obra: Obra): {
   plannedEnd: string;
   plannedMonths: string[];
 } {
+  if(obra.reportingYear) {const y=obra.reportingYear;return {plannedStart:y+'-01',plannedEnd:y+'-12',plannedMonths:enumerateMonthKeys(y+'-01',y+'-12')};}
   const fallbackMonth = new Date().toISOString().slice(0, 7);
   const rawStart = toMonthKey(obra.startDate) ?? fallbackMonth;
   const rawEnd = toMonthKey(obra.endDate) ?? rawStart;
@@ -1099,12 +1103,12 @@ export function computeMonthlyBillingSeries(obras: Obra[]): MonthlyBillingPoint[
       bucket.total += l.amount;
       const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
       bucket.pago += recebido;
-      if (l.status !== 'Pago') bucket.pendente += l.receivableAmount ?? Math.max(0, l.amount - recebido);
+      if (!obra.reportingPendingReceipts && l.status !== 'Pago') bucket.pendente += l.receivableAmount ?? Math.max(0, l.amount - recebido);
       bucket.count += 1;
       revenueByMonth.set(mk, bucket);
     }
     // Open invoices are shown by due date, but never included as cash received.
-    for (const entry of obra.reportingMeasurements ?? []) {
+    for (const entry of obra.reportingPendingReceipts ?? obra.reportingMeasurements ?? []) {
       if (entry.status === 'Pago') continue;
       const pending = entry.receivableAmount ?? Math.max(0, entry.amount - (entry.receivedAmount ?? 0));
       const mk = toMonthKey(entry.receivableDate || entry.date);
@@ -1283,7 +1287,7 @@ export function computeExpenseReport(
       obraReceitaMedida += l.amount;
       const recebido = l.receivedAmount ?? (l.status === 'Pago' ? l.amount : 0);
       obraReceitaRecebida += recebido;
-      if (!obra.reportingMeasurements && l.status !== 'Pago') receitaAReceberTotal += l.receivableAmount ?? Math.max(0, l.amount - recebido);
+      if (!obra.reportingMeasurements && !obra.reportingPendingReceipts && l.status !== 'Pago') receitaAReceberTotal += l.receivableAmount ?? Math.max(0, l.amount - recebido);
       if (mk) {
         receitaByMonth.set(mk, (receitaByMonth.get(mk) ?? 0) + l.amount);
       }
@@ -1292,11 +1296,12 @@ export function computeExpenseReport(
     if (obra.reportingMeasurements) {
       const measured = obra.reportingMeasurements.filter(l => l.type === 'receita' && (!hasMonthRange || inMonthRange(toMonthKey(l.date))));
       obraReceitaMedida = measured.reduce((sum, l) => sum + l.amount, 0);
-      receitaAReceberTotal += measured.filter(l => l.status !== 'Pago').reduce((sum, l) => sum + (l.receivableAmount ?? Math.max(0, l.amount - (l.receivedAmount ?? 0))), 0);
+      receitaAReceberTotal += (obra.reportingPendingReceipts ?? measured).filter(l => l.status !== 'Pago' && (!hasMonthRange || inMonthRange(toMonthKey(l.receivableDate || l.date)))).reduce((sum, l) => sum + (l.receivableAmount ?? Math.max(0, l.amount - (l.receivedAmount ?? 0))), 0);
     }
+    if(!obra.reportingMeasurements&&obra.reportingPendingReceipts) receitaAReceberTotal+=obra.reportingPendingReceipts.filter(l=>!hasMonthRange||inMonthRange(toMonthKey(l.receivableDate||l.date))).reduce((sum,l)=>sum+(l.receivableAmount||0),0);
     const variableContract = obra.contractMode === 'variable';
     const obraReceitaContratada = variableContract ? 0 : Math.max(0, obra.contractValue);
-    const obraResultadoBase = obra.financialBasis === 'cash' ? obraReceitaRecebida : variableContract ? obraReceitaMedida : obraReceitaContratada;
+    const obraResultadoBase = obra.financialBasis === 'cash' ? obraReceitaRecebida : variableContract || obra.reportingYear ? obraReceitaMedida : obraReceitaContratada;
     resultadoBaseTotal += obraResultadoBase;
     receitaContratadaTotal += obraReceitaContratada;
     receitaMedidaTotal += obraReceitaMedida;
@@ -1996,7 +2001,7 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
   let pendenciasAReceberCount = 0;
   for (const obra of obras) {
     pendenciasAPagarCount += (obra.reportingPendingCosts ?? obra.lancamentos).filter(l => l.type === 'custo_realizado' && l.status !== 'Pago').length;
-    pendenciasAReceberCount += (obra.reportingMeasurements ?? obra.lancamentos).filter(l => l.type === 'receita' && l.status !== 'Pago').length;
+    pendenciasAReceberCount += (obra.reportingPendingReceipts ?? obra.reportingMeasurements ?? obra.lancamentos).filter(l => l.type === 'receita' && l.status !== 'Pago').length;
   }
   const pendenciasFinanceirasTotal = Math.round((custoAPagar + receitaAReceber) * 100) / 100;
   const pendenciasCount = pendenciasAPagarCount + pendenciasAReceberCount;

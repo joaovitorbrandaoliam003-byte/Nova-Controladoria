@@ -30,7 +30,7 @@ export function StrategicModules(p:Props) {
   const [center,setCenter]=useState(ALL_CENTERS);
   const entries=useMemo(()=>scopeEntries(p.obra,p.entries,center),[p.obra,p.entries,center]);
   const cash=useMemo(()=>scopeEntries(p.obra,p.cashEntries,center),[p.obra,p.cashEntries,center]);
-  const manual=useMemo(()=>scopeEntries(p.obra,p.obra.lancamentos,center),[p.obra,center]);
+  const manual=useMemo(()=>scopeEntries(p.obra,p.obra.reportingPendingReceipts&&p.obra.reportingPendingCosts?[...p.obra.reportingPendingReceipts,...p.obra.reportingPendingCosts]:p.obra.lancamentos,center),[p.obra,center]);
   const imported=useMemo(()=>scopeImported(p.obra,p.imported,center),[p.obra,p.imported,center]);
   const report=useMemo(()=>scopedReport(p.obra,p.entries,center,budgetForCenter(p.obra,center)),[p.obra,p.entries,center]);
   const Icon=icons[p.module], all=center===ALL_CENTERS;
@@ -87,13 +87,13 @@ function Treasury({cash,manual,all}:{cash:Lancamento[];manual:Lancamento[];all:b
     <Panel title="Fluxo mensal realizado" sub="Identifique os meses de maior pressão sobre o caixa da obra, conforme os registros por data de baixa.">
       <TreasuryMonthlyFlow flows={t.flows}/>
     </Panel>
-      <Panel title="Compromissos em aberto" sub="Apenas lançamentos cadastrados como pendentes. Não inclui registros de orçamento.">
+      <Panel title="Compromissos em aberto" sub="Pendências no exercício selecionado, por vencimento e valor líquido disponível. Não inclui registros de orçamento.">
         <div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">A pagar</p><p className="mt-1 font-bold text-rose-700">{brl(t.payable)}</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">A receber</p><p className="mt-1 font-bold text-emerald-700">{brl(t.receivable)}</p></div></div>
         <label className="mt-4 block text-xs font-semibold text-slate-700">Data de referência<input type="date" className={inputClass+' mt-1'} value={ref} onChange={e=>setRef(e.target.value||today())}/></label>
         <div className="mt-4"><Table tableClassName="treasury-monthly-table" headers={['Faixa de datas','A pagar','A receber']}>{t.intervals.map(m=><tr key={m.label}><td className={cell+' font-medium'}>{m.label}</td><td className={num+' !text-rose-700'}>{brl(m.out)}</td><td className={num+' !text-emerald-700'}>{brl(m.in)}</td></tr>)}</Table></div>
         <p className="mt-3 text-xs text-slate-500">Agenda por data registrada do lançamento, não por vencimento confirmado.</p>
       </Panel>
-    <Panel title="Detalhamento dos compromissos" sub="Revise os documentos e as datas antes de programar pagamentos."><Table headers={['Data registrada','Contraparte','Descrição','Tipo','Valor em aberto']}>{t.pending.sort((a,b)=>a.date.localeCompare(b.date)).map(e=><tr key={e.id}><td className={cell}>{date(e.date)}</td><td className={cell}>{e.supplierOrClient||'—'}</td><td className={cell}>{e.description}</td><td className={cell}>{e.type==='receita'?'A receber':'A pagar'}</td><td className={num}>{brl(e.open)}</td></tr>)}{!t.pending.length&&<Empty n={5} text="Nenhum compromisso pendente cadastrado neste escopo."/>}</Table></Panel>
+    <Panel title="Detalhamento dos compromissos" sub="Revise os documentos e as datas antes de programar pagamentos."><Table headers={['Vencimento previsto','Contraparte','Descrição','Tipo','Valor em aberto']}>{t.pending.sort((a,b)=>a.date.localeCompare(b.date)).map(e=><tr key={e.id}><td className={cell}>{date(e.date)}</td><td className={cell}>{e.supplierOrClient||'—'}</td><td className={cell}>{e.description}</td><td className={cell}>{e.type==='receita'?'A receber':'A pagar'}</td><td className={num}>{brl(e.open)}</td></tr>)}{!t.pending.length&&<Empty n={5} text="Nenhum compromisso pendente cadastrado neste escopo."/>}</Table></Panel>
     <Note>Esta visão usa movimentações e registros disponíveis; não consulta extratos bancários nem confirma o saldo da conta.{!all?' Receitas não vinculadas ao centro não são rateadas.':''}</Note>
   </>;
 }

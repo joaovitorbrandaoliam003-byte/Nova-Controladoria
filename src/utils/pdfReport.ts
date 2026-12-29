@@ -1,3 +1,5 @@
+import {portfolioFinancialView,type FiscalMeasurement} from './portfolioFinancialView';
+import {inFinancialYear, dueDate, cashDate, competenceDate} from './financialYear';
 import { formatOverrunPercent, type BudgetOverrunSummary } from './budgetOverruns';
 import { compareBudgetNatures, LABOR_COST_CATEGORIES } from '../types/construction';
 import { obraFromCash, resolveImportedCostNature, type CashRow } from './cashProjection';
@@ -1103,6 +1105,7 @@ interface ObraReportOptions {
   visibleMonthly?: MonthlyBillingPoint[];
   obra: Obra;
   expectedImportedCount?: number;
+  financialYear?: string;
   customCategories?: string[];
   dateFrom?: string;
   dateTo?: string;
@@ -1132,6 +1135,15 @@ async function loadObraReport({ obra: full, ...params }: ObraReportOptions) {
       throw new Error('Esta sessão não conseguiu confirmar acesso aos movimentos financeiros da obra. Use a conta proprietária para exportar o relatório completo.');
     }
   }
+  if(params.financialYear!==undefined){
+    const fiscal: FiscalMeasurement[]=[];
+    for(let offset=0;;offset+=500){
+      const result=await db.from('obra_medicoes_fiscais').select('obra_id,nf,valor_liquido,competencia,emissao,vencimento').eq('obra_id',full.id).order('nf').range(offset,offset+499);
+      if(result.error)throw new Error('Não foi possível carregar as medições fiscais: '+result.error.message);
+      fiscal.push(...result.data);if(result.data.length<500)break;
+    }
+    return prepareObraReport(full, imported, params.customCategories, params.dateFrom, params.dateTo, params.financialYear, fiscal);
+  }
   return prepareObraReport(full, imported, params.customCategories, params.dateFrom, params.dateTo);
 }
 
@@ -1140,10 +1152,40 @@ export function prepareObraReport(
   imported: CashRow[],
   customCategories: string[] = [],
   dateFrom = '',
-  dateTo = ''
+  dateTo = '',
+  financialYear?: string,
+  fiscal: FiscalMeasurement[] = []
 ) {
   const range = normalizeDateRange(dateFrom, dateTo);
   const inPeriod = (date: string) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
+  if(financialYear!==undefined){
+    const projected=portfolioFinancialView(obra,imported,fiscal,true,financialYear);
+    const cashObra=buildDateFilteredObra(projected,dateFrom,dateTo);
+    const annual=portfolioFinancialView(obra,imported,fiscal,true);
+    const actuals=new Map(cashObra.lancamentos.filter(e=>e.type==='receita').map(e=>[e.id,e.amount]));
+    const billed=new Set((cashObra.reportingMeasurements||[]).map(e=>e.id));
+    const open=new Map((cashObra.reportingPendingReceipts||[]).map(e=>[e.id,e.receivableAmount||0]));
+    const measurements=(annual.reportingMeasurements||[]).filter(e=>actuals.has(e.id)||billed.has(e.id)||open.has(e.id)).map(e=>({
+      date:e.date,description:e.description,document:e.documentNumber,status:e.status==='Pago'?'Já paga':e.status==='Pendente'?'Em aberto':'Prevista',
+      measured:billed.has(e.id)?e.amount:null,received:actuals.get(e.id)||0,due:e.receivableDate||e.dueDate||null,netPending:open.get(e.id)||0,
+    }));
+    const totals=computeObraSummary(cashObra);
+    const periodRows=imported.filter(row=>inFinancialYear(row.data_baixa,financialYear)&&inPeriod(row.data_baixa));
+    const settledIds=new Set(cashObra.lancamentos.map(e=>e.id));
+    const pendingIds=new Set([...(cashObra.reportingPendingReceipts||[]),...(cashObra.reportingPendingCosts||[])].map(e=>e.id));
+    return {
+      obra:cashObra, categories:computeCategoryBreakdown([cashObra],customCategories).filter(r=>r.previsto||r.realizado),
+      measurements,settledIds,range,reconciledEntries:cashObra.lancamentos,
+      baseBudget:computeCategoryBreakdown([{...cashObra,approvedBudget:undefined}],customCategories).filter(r=>r.previsto||r.realizado),
+      periodCosts:cashObra.lancamentos.filter(e=>e.type==='custo_realizado'),
+      received:cashObra.lancamentos.filter(e=>e.type==='receita').reduce((n,e)=>n+Math.round(e.amount*100),0)/100,
+      budget:totals.totalPrevisto,paid:totals.totalRealizado,
+      period:(financialYear==='all'?'Todos os anos':'Exercício '+financialYear)+(range.isActive?' · '+(range.from||'Início')+' a '+(range.to||'Fim'):''),
+      imported:periodRows.sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa)||a.linha_origem-b.linha_origem),
+      manual:obra.lancamentos.filter(e=>settledIds.has(e.id)||billed.has(e.id)||pendingIds.has(e.id)),
+      cashReport:true as const,annualYear:financialYear
+    };
+  }
   const projected = obraFromCash(obra, imported);
   const filtered = buildDateFilteredObra(projected, dateFrom, dateTo);
   const cashObra = {
@@ -1198,12 +1240,14 @@ export function prepareObraReport(
       : 'Todo o período da obra',
     imported: periodRows.sort((a, b) => a.data_baixa.localeCompare(b.data_baixa) || a.linha_origem - b.linha_origem),
     manual: obra.lancamentos.filter(entry => inPeriod(entry.date) || entry.type === 'custo_previsto'),
+    cashReport:false as const,annualYear:undefined,
   };
 }
 
 type ObraReport = ReturnType<typeof prepareObraReport>;
 
 function measurementBalance(row: ObraReport['measurements'][number]): number | null {
+  if('netPending' in row)return Number(row.netPending)||0;
   return row.measured === null ? null : Math.max(0, Math.round((row.measured - row.received) * 100) / 100);
 }
 
@@ -1611,6 +1655,7 @@ function drawExecutiveCostChart(doc: jsPDF, y: number, rows: { name:string; budg
 
 /** Monthly report uses the same reconciled projection and columns as Visão geral. */
 function reportMonthlySeries(report: ObraReport, accruals: BudgetAccrual[]): MonthlyBillingPoint[] {
+  if(report.cashReport)return computeReceivedMonthlyBillingSeries(report.obra);
   const entries: Lancamento[] = accruals.flatMap((row, index) =>
     (['ferias', 'decimo'] as const).filter(kind => Math.round(Number(row[kind] || 0) * 100) !== 0)
       .map(kind => ({
@@ -1824,14 +1869,14 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   const partialReceived=moneySum(pending,'received');
   y = drawKpiGrid(doc,y,[
     {label:'Medições pagas',value:formatCurrency(paidReceived),detail:settled.length+' '+(settled.length===1?'medição paga':'medições pagas')+' · valor efetivamente recebido',tone:'blue'},
-    {label:'Medições em aberto / previstas',value:pending.some(row=>row.measured!==null)?formatCurrency(moneySum(pending,'measured')):'—',detail:pending.length+' '+(pending.length===1?'medição não quitada':'medições não quitadas')+' · valor bruto',tone:'neutral'},
+    {label:report.cashReport?'A receber no exercício':'Medições em aberto / previstas',value:report.cashReport?formatCurrency(pending.reduce((sum,row)=>sum+Number(measurementBalance(row)||0),0)):pending.some(row=>row.measured!==null)?formatCurrency(moneySum(pending,'measured')):'—',detail:pending.length+' '+(pending.length===1?'medição não quitada':'medições não quitadas')+' · bruto por competência',tone:'neutral'},
     ...(partialReceived!==0 ? [
       {label:'Recebimentos parciais',value:formatCurrency(partialReceived),detail:'Medições ainda não quitadas',tone:'neutral' as const},
       {label:'Total recebido no período',value:formatCurrency(received),detail:'Medições pagas + recebimentos parciais',tone:'blue' as const},
     ] : []),
   ]);
   doc.setFont('helvetica','normal').setFontSize(8.1).setTextColor(...PALETTE.slate700);
-  const differenceText = comparable.length ? 'Diferença bruto menos recebido nas medições pagas comparáveis: '+formatCurrency(paidDifference)+'. ' : '';
+  const differenceText = !report.cashReport && comparable.length ? 'Diferença bruto menos recebido nas medições pagas comparáveis: '+formatCurrency(paidDifference)+'. ' : '';
   const noteLines = doc.splitTextToSize(normalizePdfText(differenceText+'A diferença pode incluir retenções ou outros descontos; não representa, por si só, novo custo nem valor a receber.'),CONTENT_W);
   doc.text(noteLines,MARGIN_X,y+4);
   y=drawSectionHeading(doc,y+8+noteLines.length*3.5,'Detalhamento das medições','Valores em R$ · Data da baixa ou referência registrada.');
@@ -1876,7 +1921,7 @@ export async function createObraReportPdf(params: ObraReportOptions) {
   const revisions = await db.from('obra_controle_orcamentario').select('*').eq('obra_id', report.obra.id);
   if (revisions.error) throw new Error('Não foi possível consultar as revisões do orçamento. ' + revisions.error.message);
   let accruals: BudgetAccrual[] = [];
-  if (report.obra.id === 'obra-17b2805f') {
+  if (!report.cashReport && report.obra.id === 'obra-17b2805f') {
     const result = await db.from('obra_provisoes_conciliadas')
       .select('data_ferias,data_decimo,pago_ferias,pago_decimo,baixa,vinc_ferias,vinc_decimo,documento,origem,liquido,mes,competencia,natureza,ferias,decimo,item_ferias,item_decimo')
       .eq('obra_id', report.obra.id).gte('competencia','2025-09-01').lte('competencia','2026-09-30');
@@ -1889,7 +1934,7 @@ export async function createObraReportPdf(params: ObraReportOptions) {
         decimo:Math.max(0,Math.round(Number(r.decimo)*100)-pagoAte(r.baixa,r.vinc_decimo)-pagoAte(r.data_decimo,r.pago_decimo))/100};
     });
   }
-  return { filename, blob: buildExecutiveObraPdf(report, revisions.data ?? [], accruals, params.visibleBudget, params.visibleMonthly).output('blob') };
+  return { filename, blob: buildExecutiveObraPdf(report, report.cashReport&&report.annualYear!=='all'?[]:revisions.data ?? [], accruals, params.visibleBudget, params.visibleMonthly).output('blob') };
 }
 
 export async function buildObraReportWorkbook(report: ObraReport) {
@@ -1923,11 +1968,11 @@ export async function buildObraReportWorkbook(report: ObraReport) {
     ...manual.map(row => {
       const cash = settledIds.has(row.id) && row.type !== 'custo_previsto';
       return [
-        '', row.type === 'receita' ? '' : row.supplierOrClient,
+        cash?formatDateBR(cashDate(row)):'', row.type === 'receita' ? '' : row.supplierOrClient,
         row.type === 'receita' ? row.supplierOrClient : '', row.description,
         row.type === 'receita' && cash ? row.receivedAmount ?? row.amount : null,
         row.type === 'custo_realizado' && cash ? row.amount : null,
-        row.documentNumber, '', row.costCategory ?? '', 'Cadastro manual', row.status, formatDateBR(row.date), row.amount,
+        row.documentNumber, row.dueDate?formatDateBR(row.dueDate):'', row.costCategory ?? '', 'Cadastro manual', row.status, formatDateBR(row.date), row.amount,
       ];
     }),
   ], [5, 6, 13]);

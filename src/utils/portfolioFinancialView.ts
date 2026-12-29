@@ -1,3 +1,4 @@
+import { annualBudget, inFinancialYear, competenceDate, dueDate } from './financialYear';
 import type { Lancamento, Obra } from '../types/construction';
 import { obraFromCash, isTaxPassThroughNature, resolveCashCostNature, measurementReceivedAmount, type CashRow } from './cashProjection';
 
@@ -15,7 +16,7 @@ const cents = (value: number) => Math.round(Number(value) * 100);
 
 /** Read-only report projections. Cash uses actual credits and dates of baixa;
  * measured revenue uses the gross measurement and fiscal competence/emission when known. */
-export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: FiscalMeasurement[], cashBasis: boolean): Obra {
+export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: FiscalMeasurement[], cashBasis: boolean, year = 'all'): Obra {
   const cash = obraFromCash(obra, rows);
   const byId = new Map(rows.map(row => ['imported-cash:' + row.id + ':credito', row]));
   const fiscalByNf = new Map(fiscal.filter(row => row.obra_id === obra.id).map(row => [nfKey(row.nf), row]));
@@ -29,12 +30,14 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
   ].map(entry => {
     const invoice = fiscalByNf.get(nfKey(entry.documentNumber));
     const received = measurementReceivedAmount(entry);
-    const net = invoice?.valor_liquido == null ? entry.amount : Number(invoice.valor_liquido);
+    const net = invoice?.valor_liquido == null ? entry.expectedNetAmount ?? entry.amount : Number(invoice.valor_liquido);
     return {
       ...entry,
-      date: invoice?.competencia || invoice?.emissao || entry.date,
+      date: invoice?.competencia || entry.competenceDate || invoice?.emissao || entry.date,
       receivedAmount: received,
-      receivableDate: invoice?.vencimento || entry.date,
+      receivableDate: invoice?.vencimento || entry.dueDate || entry.date,
+      expectedNetAmount: net,
+      settlementDate: entry.status === 'Pago' || received > 0 ? entry.settlementDate || entry.date : undefined,
       receivableAmount: entry.status === 'Pago' ? 0 : Math.max(0, cents(net) - cents(received)) / 100,
     };
   });
@@ -42,12 +45,17 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
     ...entry,
     costCategory: resolveCashCostNature(obra, entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral'),
   })).filter(entry => !isTaxPassThroughNature(entry.costCategory));
-  if (cashBasis) return { ...cash, reportingMeasurements: measurements, reportingPendingCosts: pendingCosts };
-  return {
+  const scopedCash = cash.lancamentos.filter(entry => inFinancialYear(entry.type==='custo_previsto' ? competenceDate(entry) : entry.date, year));
+  const scopedMeasurements = measurements.filter(entry => inFinancialYear(entry.date,year));
+  const scopedPending = pendingCosts.filter(entry=>inFinancialYear(dueDate(entry),year));
+  const scopedReceivable = measurements.filter(entry=>entry.status!=='Pago' && (entry.receivableAmount??0)>0 && inFinancialYear(dueDate(entry),year));
+  if (cashBasis) return annualBudget({ ...cash, lancamentos:scopedCash, reportingMeasurements: scopedMeasurements, reportingPendingReceipts:scopedReceivable, reportingPendingCosts: scopedPending },year);
+  return annualBudget({
     ...obra,
     financialBasis: undefined,
-    lancamentos: [...cash.lancamentos.filter(entry => entry.type !== 'receita'), ...pendingCosts, ...measurements],
-  };
+    reportingPendingReceipts:scopedReceivable,
+    lancamentos: [...scopedCash.filter(entry => entry.type !== 'receita'), ...pendingCosts.filter(entry=>inFinancialYear(competenceDate(entry),year)), ...scopedMeasurements],
+  },year);
 }
 
 export function grossMeasured(obra: Obra): number {

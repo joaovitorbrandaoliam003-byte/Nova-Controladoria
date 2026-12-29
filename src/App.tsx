@@ -1,3 +1,4 @@
+import { FinancialYearContext, currentFinancialYear } from './components/FinancialYear';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart2,
@@ -84,6 +85,7 @@ type ActiveRoute =
   | { view: 'obra'; obraId: string };
 
 export default function App() {
+  const [financialYear,setFinancialYear]=useState(String(currentFinancialYear()));
   const { user, supabaseHost, initializing, signOut } = useAuth();
   const userId = user?.id;
   const [rawObras, setRawObras] = useState<Obra[]>([]);
@@ -411,7 +413,15 @@ export default function App() {
     setActionError('');
     try {
       const nextStatus = entry.status === 'Pago' ? 'Pendente' : 'Pago';
-      const updated = await updateEntry(obraId, entry.id, { status: nextStatus });
+      const original=obras.find(o=>o.id===obraId)?.lancamentos.find(l=>l.id===entry.id);
+      if(!original) return;
+      if(nextStatus==='Pago'){
+        setEditingEntry(original);
+        setEntryDefaults({obraId,ccId:original.costCenterId,type:original.type});
+        setEntryModalOpen(true);
+        return;
+      }
+      const updated = await updateEntry(obraId, entry.id, { status: nextStatus,settlementDate:null });
       replaceObraInState(updated);
     } catch (err) {
       if (
@@ -850,7 +860,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
+    <FinancialYearContext.Provider value={financialYear}><div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print hidden lg:block sticky top-0 self-start h-dvh shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
@@ -942,6 +952,12 @@ export default function App() {
             </nav>
           </div>
 
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 shrink-0">Exercício
+            <select aria-label="Exercício financeiro" value={financialYear} onChange={e=>setFinancialYear(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold">
+              {Array.from(new Set([2025,2026,2027,currentFinancialYear(),currentFinancialYear()+1,...obras.flatMap(o=>[o.startDate,o.endDate,...o.lancamentos.flatMap(l=>[l.date,l.dueDate,l.settlementDate,l.competenceDate])].filter(Boolean).map(d=>Number(d!.slice(0,4))).filter(y=>y>=1990&&y<=2100))])).sort((a,b)=>b-a).map(y=><option key={y} value={String(y)}>{y}</option>)}
+              <option value="all">Todos os anos</option>
+            </select>
+          </label>
           {!schemaSetupMessage && route.view !== 'cost-intelligence' && route.view !== 'strategic' && (
             <div className="flex items-center gap-3 shrink-0">
               {route.view === 'obra' && activeObra ? (
@@ -1031,7 +1047,7 @@ export default function App() {
             </div>
           ) : (
             <div
-              key={route.view === 'obra' ? `obra-${route.obraId}` : route.view === 'cost-intelligence' ? `cost-intelligence-${activeObra?.id ?? 'empty'}` : route.view === 'strategic' ? `strategic-${route.module}-${activeObra?.id ?? 'empty'}` : route.view}
+              key={financialYear+'-'+(route.view === 'obra' ? `obra-${route.obraId}` : route.view === 'cost-intelligence' ? `cost-intelligence-${activeObra?.id ?? 'empty'}` : route.view === 'strategic' ? `strategic-${route.module}-${activeObra?.id ?? 'empty'}` : route.view)}
               className="view-transition-enter"
             >
               {route.view === 'portfolio' ? (
@@ -1288,7 +1304,7 @@ export default function App() {
           onConfirm={confirmState.onConfirm}
         />
       )}
-    </div>
+    </div></FinancialYearContext.Provider>
   );
 }
 

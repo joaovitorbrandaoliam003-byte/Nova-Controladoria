@@ -1,3 +1,4 @@
+import {useFinancialYear} from './FinancialYear';
 import {usePortfolioFinancialData} from './usePortfolioFinancialData';
 import {portfolioFinancialView} from '../utils/portfolioFinancialView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -70,10 +71,11 @@ export function ExpenseReportsView({
   onNewMeasurement,
   onOpenSettings,
 }: ExpenseReportsViewProps) {
+  const year=useFinancialYear();
   const {cashRows,fiscalRows,cashError,financialReady}=usePortfolioFinancialData(baseObras);
   const [cashBasis,setCashBasis]=useState(true);
   const cashMode=cashBasis;
-  const obras=useMemo(()=>baseObras.map(o=>portfolioFinancialView(o,cashRows.filter(r=>r.obra_id===o.id),fiscalRows,cashMode)),[baseObras,cashRows,fiscalRows,cashMode]);
+  const obras=useMemo(()=>baseObras.map(o=>portfolioFinancialView(o,cashRows.filter(r=>r.obra_id===o.id),fiscalRows,cashMode,year)),[baseObras,cashRows,fiscalRows,cashMode,year]);
   const [obraId, setObraId] = useState<string>(initialObraId || 'todas');
   const [monthFrom, setMonthFrom] = useState<string>('');
   const [monthTo, setMonthTo] = useState<string>('');

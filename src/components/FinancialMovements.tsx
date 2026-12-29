@@ -1,3 +1,5 @@
+import {useFinancialYear} from './FinancialYear';
+import {inFinancialYear} from '../utils/financialYear';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {paidMeasurementRows,resolveCashCostNature,resolveImportedCostNature,isTaxPassThroughRow,financialMovementRows,type MovementRow} from '../utils/cashProjection';
 import {planningClient} from './ManagementView';
@@ -71,6 +73,7 @@ function asMovement(row: FinancialRow, obraId: string) {
 }
 
 export function FinancialMovements({onRemoveManual,obra,customCategories=[],selectedFile,onFileConsumed,onChanged,natureFilter,onClearNature,onEditEntry,onAddEntry}:{onRemoveManual?:(id:string)=>Promise<void>;obra:Obra;onEditEntry:(entry:Lancamento)=>void;onAddEntry?:()=>void;customCategories?:string[];selectedFile?:File|null;onFileConsumed?:()=>void;onChanged?:()=>void;natureFilter?:string;onClearNature?:()=>void}){
+ const year=useFinancialYear();
  const obraId=obra.id;
  const [folha,setFolha]=useState<{competencia:string;funcionario:string;natureza:string;valor:number}[]>([]);
  const [folhaErro,setFolhaErro]=useState('');
@@ -249,12 +252,12 @@ export function FinancialMovements({onRemoveManual,obra,customCategories=[],sele
       ||normalizeSearch(r.documento).startsWith('provimpostos')
       ||normalizeSearch(r.descricao_controladoria).startsWith('provisaodeimpostos'));
  const isFgtsFolha=(r:ConsultaRow)=>!r.fpgTipo && r.plano_financeiro==='Encargos Sociais FGTS' && descricaoCurta(r)==='FGTS FOLHA' && Number(r.debito)!==0;
- const filtered=combined.filter(r=>(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&(modo!=='provisaoImpostos'||isTaxProvision(r))&&(modo!=='fgtsFolha'||isFgtsFolha(r))&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descriptionFilterOf(r)===descricaoFiltro)&&(!plan||planFilterOf(r)===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, descricaoCurta(r), r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
+ const filtered=combined.filter(r=>inFinancialYear(r.data_baixa,year)&&(modo!=='fgts'||r.plano_financeiro==='Encargos Sociais FGTS')&&(modo!=='provisaoImpostos'||isTaxProvision(r))&&(modo!=='fgtsFolha'||isFgtsFolha(r))&&matchesRemainingSalary(r)&&matchesValue(r.fpgValor ?? r.pendingAmount ?? (Number(display(r).debito)!==0 ? display(r).debito : undefined), Number(display(r).credito)!==0 ? display(r).credito : undefined)&&(!natureFilter || natureOf(r)===natureFilter)&&(!from||r.data_baixa>=from)&&(!to||r.data_baixa<=to)&&(!kind|| (kind==='fpg'?!!r.fpgTipo:kind==='c'?display(r).credito!==0:(r.fpgValor!=null||display(r).debito!==0||r.pendingAmount!==undefined)))&&(!descricaoFiltro||descriptionFilterOf(r)===descricaoFiltro)&&(!plan||planFilterOf(r)===plan)&&(!budgetFilter||budgetItemOf(r)===budgetFilter)&&normalizeSearch([r.contraparte, display(r).documento, descricaoCurta(r), r.plano_financeiro, r.categoria_controladoria, r.descricao_controladoria, r.fpgTipo ? "Folha de pagamento" : "", natureOf(r)].join(' ')).includes(searchText));
  const showFolha = !preview && modo==='folha';
  const showTaxProvision = !preview && modo==='provisaoImpostos';
  const showFgtsFolha = !preview && modo==='fgtsFolha';
  const showAdvances=!preview && modo==='adiantamento' && obraId==='obra-17b2805f';
- const folhaVisivel = folha.filter(r=>matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
+ const folhaVisivel = folha.filter(r=>inFinancialYear(r.competencia,year)&&matchesValue(Number(r.valor))&&(!from||r.competencia.slice(0,7)>=from.slice(0,7))&&(!to||r.competencia.slice(0,7)<=to.slice(0,7))&&(!budgetFilter||r.natureza===budgetFilter)&&(!natureFilter||r.natureza===natureFilter)&&normalizeSearch(r.funcionario).includes(searchText));
  const folhaTotal = folhaVisivel.reduce((sum,r)=>sum+Math.round(Number(r.valor)*100),0)/100;
  const active:ConsultaRow[]=preview?.rows??filtered;
  const competencias=active.filter(r=>r.fpgTipo);

@@ -259,6 +259,10 @@ export interface CreateEntryPayload {
   documentNumber: string;
   amount: number;
   receivedAmount?: number;
+  competenceDate?: string | null;
+  dueDate?: string | null;
+  settlementDate?: string | null;
+  expectedNetAmount?: number | null;
   status: LancamentoPaymentStatus;
 }
 

@@ -65,19 +65,19 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[],includeTaxPassThrough
  const natureOf = (row: FinancialRow) => resolveImportedCostNature(obra, row);
  const entries:Lancamento[]=rows.flatMap((r,i)=>(['credito','debito'] as const).filter(k=>cents(r[k])!==0 && (k==='debito' || isMeasurementReceiptInScope(obra,r))).map((k):Lancamento=>({
  id:'imported-cash:'+((r as Partial<CashRow>).id??i)+':'+k,costCenterId:k==='debito'?(obra.costCenters.find(c=>c.category===natureOf(r))?.id??obra.costCenters[0]?.id??null):null,
- costCategory:k==='debito'?natureOf(r):r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'
+ costCategory:k==='debito'?natureOf(r):r.categoria_controladoria||r.plano_financeiro||'Geral',type:k==='credito'?'receita':'custo_realizado',date:r.data_baixa,settlementDate:r.data_baixa,dueDate:r.vencimento||undefined,description:r.plano_financeiro,supplierOrClient:r.contraparte||'',documentNumber:r.documento||'',amount:cents(r[k])/100,status:'Pago'
  })));
  // The imported ledger is the source of settled cash for an obra with an import.
  // Never write this reporting projection to the manual ledger.
  const normalize=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const references=new Set<string>(); const settlements=new Set<string>();
  for(const e of [...entries,...rows.filter(r=>r.credito_original!=null).map(r=>({type:'receita',amount:Number(r.credito_original),documentNumber:r.documento,date:r.data_baixa,supplierOrClient:r.contraparte}))]){const base=e.type+'|'+cents(e.amount)+'|';const doc=normalize(e.documentNumber), name=normalize(e.supplierOrClient);if(doc)references.add(base+doc);if(name)settlements.add(base+e.date+'|'+name);}
- const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;const received=l.type==='receita'?l.receivedAmount:undefined;if(l.status!=='Pago'&&!(received&&received>0))return false;const base=l.type+'|'+cents(received??l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+l.date+'|'+name));});
+ const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;const received=l.type==='receita'?l.receivedAmount:undefined;if(l.status!=='Pago'&&!(received&&received>0))return false;const base=l.type+'|'+cents(received??l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+(l.settlementDate||l.date)+'|'+name));});
  const projectedManual = manual.map(l => {
-  if (l.type === 'receita' && l.receivedAmount !== undefined) return {...l, amount:l.receivedAmount, status:'Pago' as const};
-  if (l.type !== 'custo_realizado') return l;
+  if (l.type === 'receita' && l.receivedAmount !== undefined) return {...l, date:l.settlementDate||l.date, amount:l.receivedAmount, status:'Pago' as const};
+  if (l.type !== 'custo_realizado') return l.type==='receita'?{...l,date:l.settlementDate||l.date}:l;
   const nature = l.costCategory?.trim() || obra.costCenters.find(c => c.id === l.costCenterId)?.category?.trim() || 'Geral';
-  return {...l, costCategory:resolveCashCostNature(obra, nature)};
+  return {...l, date:l.settlementDate||l.date, costCategory:resolveCashCostNature(obra, nature)};
  });
  // Preserve all entries for duplicate reconciliation; remove only cost projection after reconciliation.
  const reconciled = [...projectedManual,...entries];
@@ -91,7 +91,7 @@ export function manualCashRows(obra: Obra, imported: FinancialRow[]): (Financial
  const originals = new Map(obra.lancamentos.map(l => [l.id,l]));
  return obraFromCash(obra, imported, true).lancamentos.filter(l => originals.has(l.id) && l.type === 'custo_realizado' && l.status === 'Pago' && l.amount !== 0).map(l => {
   const nature = resolveCashCostNature(obra,l.costCategory || obra.costCenters.find(c => c.id === l.costCenterId)?.category || 'Geral');
-  return {id:'manual:'+l.id,manualId:l.id,data_baixa:l.date,vencimento:null,contraparte:l.supplierOrClient||l.description,titulo_parcela:'',documento:l.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:l.description,item_orcamento:nature,credito:0,debito:l.amount,saldo_origem:null,pagina_pdf:null,linha_origem:0};
+  return {id:'manual:'+l.id,manualId:l.id,data_baixa:l.settlementDate||l.date,vencimento:l.dueDate||null,contraparte:l.supplierOrClient||l.description,titulo_parcela:'',documento:l.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:l.description,item_orcamento:nature,credito:0,debito:l.amount,saldo_origem:null,pagina_pdf:null,linha_origem:0};
  });
 }
 
@@ -105,12 +105,12 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
  for(const entry of obra.lancamentos.filter(l=>l.type==='custo_realizado' && ['Pago','Pendente'].includes(l.status))){
   if(visible.has(entry.id)) continue;
   if(entry.status==='Pago'){
-   const match=result.find(r=>!r.manualId && Math.round(r.debito*100)===Math.round(entry.amount*100) && ((norm(entry.documentNumber)&&norm(entry.documentNumber)===norm(r.documento))||(norm(entry.supplierOrClient)&&norm(entry.supplierOrClient)===norm(r.contraparte)&&entry.date===r.data_baixa)));
+   const match=result.find(r=>!r.manualId && Math.round(r.debito*100)===Math.round(entry.amount*100) && ((norm(entry.documentNumber)&&norm(entry.documentNumber)===norm(r.documento))||(norm(entry.supplierOrClient)&&norm(entry.supplierOrClient)===norm(r.contraparte)&&(entry.settlementDate||entry.date)===r.data_baixa)));
    if(match){match.manualId=entry.id;continue;}
    if(entry.amount!==0) continue;
   }
   const nature=resolveCashCostNature(obra,entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral');
-  result.push({id:'manual:'+entry.id,manualId:entry.id,status:entry.status==='Pago'?'Pago':'Pendente',pendingAmount:entry.status==='Pendente'?entry.amount:0,data_baixa:entry.date,vencimento:null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
+  result.push({id:'manual:'+entry.id,manualId:entry.id,status:entry.status==='Pago'?'Pago':'Pendente',pendingAmount:entry.status==='Pendente'?entry.amount:0,data_baixa:entry.status==='Pago'?(entry.settlementDate||entry.date):(entry.dueDate||entry.date),vencimento:entry.dueDate||null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
  }
  return [...result,...paid.map(r=>({...r,status:'Pago' as const}))].sort((a,b)=>a.data_baixa.localeCompare(b.data_baixa));
 }
@@ -118,7 +118,6 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
 // Recebimentos da PR 2024 273: preservar o crédito efetivo; a medição bruta fica em valor_medicao.
 export function paidMeasurementRows(obra: Obra, imported: FinancialRow[]): FinancialRow[] {
   const pool = obra.id === 'obra-659445b8';
-  if (obra.id !== 'obra-17b2805f' && !pool) return imported;
   const rows = pool ? imported.flatMap(r => {
     if (isMeasurementReceiptInScope(obra,r) || Number(r.credito) === 0) return [r];
     return Number(r.debito) !== 0 ? [{...r,credito:0}] : [];
@@ -127,7 +126,7 @@ export function paidMeasurementRows(obra: Obra, imported: FinancialRow[]): Finan
   for (const e of obraFromCash(obra, imported).lancamentos) {
     const m = original.get(e.id);
     if (!m || m.type !== 'receita' || e.amount === 0) continue;
-    rows.push({data_baixa:m.date, vencimento:null, contraparte:m.supplierOrClient || m.description,
+    rows.push({data_baixa:m.settlementDate||m.date, vencimento:m.dueDate||null, contraparte:m.supplierOrClient || m.description,
       titulo_parcela:'', documento:m.documentNumber || '', codigo_plano:'', plano_financeiro:'Medição paga',
       credito:e.amount, valor_medicao:m.amount, debito:0, saldo_origem:null, pagina_pdf:null, linha_origem:0});
   }

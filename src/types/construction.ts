@@ -181,7 +181,11 @@ export interface Lancamento {
   costCenterId: string | null; // null when type === 'receita'
   costCategory?: string; // e.g., Equipamentos, Ferramentas, Estruturas Metálicas, Salários, Encargos
   type: LancamentoType;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (data de origem)
+  competenceDate?: string;
+  dueDate?: string;
+  settlementDate?: string;
+  expectedNetAmount?: number;
   description: string;
   unit?: string;
   quantity?: number;
@@ -199,6 +203,8 @@ export interface Lancamento {
 export interface Obra {
   /** Read-only reporting projection; never persisted. */
   financialBasis?: 'cash';
+  reportingYear?: string;
+  reportingPendingReceipts?: Lancamento[];
   /** Read-only gross/receivable detail for the cash dashboard and reports. */
   reportingMeasurements?: Lancamento[];
   reportingPendingCosts?: Lancamento[];

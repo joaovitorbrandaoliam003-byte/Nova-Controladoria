@@ -481,6 +481,10 @@ interface DbLancamentoRow {
   unit_price?: number | string | null;
   amount: number | string;
   received_amount?: number | string | null;
+  competence_date?: string | null;
+  due_date?: string | null;
+  settlement_date?: string | null;
+  expected_net_amount?: number | string | null;
   status: LancamentoPaymentStatus;
   created_at?: string;
 }
@@ -613,6 +617,10 @@ function mapDbLancamento(row: DbLancamentoRow): Lancamento {
     documentNumber: row.document_number,
     amount: Number(row.amount) || 0,
     ...(row.received_amount == null ? {} : {receivedAmount: Number(row.received_amount)}),
+    ...(row.competence_date ? {competenceDate:row.competence_date} : {}),
+    ...(row.due_date ? {dueDate:row.due_date} : {}),
+    ...(row.settlement_date ? {settlementDate:row.settlement_date} : {}),
+    ...(row.expected_net_amount == null ? {} : {expectedNetAmount:Number(row.expected_net_amount)}),
     status: row.status,
   };
 }
@@ -668,7 +676,7 @@ async function fetchAllObrasFromSupabase(sb: SupabaseClient): Promise<Obra[]> {
     sb
       .from('lancamentos')
       .select(
-        'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, received_amount, status, created_at'
+        'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, received_amount, competence_date, due_date, settlement_date, expected_net_amount, status, created_at'
       )
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false }),
@@ -1602,6 +1610,16 @@ export function createApiApp(): express.Express {
     requireAuth,
     asyncHandler(async (req, res) => {
       const body = req.body ?? {};
+      const dateFields = ['competenceDate','dueDate','settlementDate'] as const;
+      for(const field of dateFields) {
+        if(body[field] != null && body[field] !== '' && (typeof body[field] !== 'string' || !isValidIsoDate(body[field]))) {
+          res.status(400).json({error:'Data financeira inválida.'}); return;
+        }
+      }
+      if(body.expectedNetAmount != null && parseNonNegativeNumber(body.expectedNetAmount) === null) {
+        res.status(400).json({error:'Valor líquido previsto inválido.'}); return;
+      }
+
       const type: LancamentoType | null = VALID_ENTRY_TYPES.includes(body.type)
         ? body.type
         : null;
@@ -1729,6 +1747,10 @@ export function createApiApp(): express.Express {
           documentNumber,
           amount,
           ...(receivedAmount === undefined ? {} : {receivedAmount}),
+          ...(body.competenceDate ? {competenceDate:body.competenceDate} : {}),
+          ...(body.dueDate ? {dueDate:body.dueDate} : {}),
+          ...(body.settlementDate ? {settlementDate:body.settlementDate} : {}),
+          ...(body.expectedNetAmount != null && type==='receita' ? {expectedNetAmount:Number(body.expectedNetAmount)} : {}),
           status,
         };
 
@@ -1745,6 +1767,10 @@ export function createApiApp(): express.Express {
           document_number: entry.documentNumber,
           amount: entry.amount,
           ...(receivedAmount === undefined ? {} : {received_amount: receivedAmount}),
+          competence_date:entry.competenceDate??null,
+          due_date:entry.dueDate??null,
+          settlement_date:entry.settlementDate??null,
+          expected_net_amount:entry.expectedNetAmount??null,
           status: entry.status,
         };
         if (entry.unit !== undefined) insertPayload.unit = entry.unit;
@@ -1799,6 +1825,10 @@ export function createApiApp(): express.Express {
         documentNumber,
         amount,
           ...(receivedAmount === undefined ? {} : {receivedAmount}),
+          ...(body.competenceDate ? {competenceDate:body.competenceDate} : {}),
+          ...(body.dueDate ? {dueDate:body.dueDate} : {}),
+          ...(body.settlementDate ? {settlementDate:body.settlementDate} : {}),
+          ...(body.expectedNetAmount != null && type==='receita' ? {expectedNetAmount:Number(body.expectedNetAmount)} : {}),
         status,
       };
 
@@ -1813,6 +1843,16 @@ export function createApiApp(): express.Express {
     requireAuth,
     asyncHandler(async (req, res) => {
       const body = req.body ?? {};
+      const dateFields = ['competenceDate','dueDate','settlementDate'] as const;
+      for(const field of dateFields) {
+        if(body[field] != null && body[field] !== '' && (typeof body[field] !== 'string' || !isValidIsoDate(body[field]))) {
+          res.status(400).json({error:'Data financeira inválida.'}); return;
+        }
+      }
+      if(body.expectedNetAmount != null && parseNonNegativeNumber(body.expectedNetAmount) === null) {
+        res.status(400).json({error:'Valor líquido previsto inválido.'}); return;
+      }
+
       const sbCtx = getSupabaseContext(req);
 
       if (sbCtx) {
@@ -1844,6 +1884,10 @@ export function createApiApp(): express.Express {
           ? body.type
           : existing.type;
         const updates: Record<string, unknown> = { type };
+        for (const [field,column] of [['competenceDate','competence_date'],['dueDate','due_date'],['settlementDate','settlement_date']] as const)
+          if(body[field]!==undefined) updates[column]=body[field]||null;
+        if(body.expectedNetAmount!==undefined) updates.expected_net_amount=body.expectedNetAmount==null?null:Number(body.expectedNetAmount);
+        if(type!=='receita') updates.expected_net_amount=null;
 
         if (body.description !== undefined) {
           const description = cleanText(body.description, 180);
@@ -2021,6 +2065,14 @@ export function createApiApp(): express.Express {
       const type: LancamentoType = VALID_ENTRY_TYPES.includes(body.type)
         ? body.type
         : entry.type;
+      for(const field of dateFields) if(body[field]!==undefined) {
+        if(body[field]) entry[field]=body[field]; else delete entry[field];
+      }
+      if(body.expectedNetAmount!==undefined) {
+        if(body.expectedNetAmount==null) delete entry.expectedNetAmount;
+        else entry.expectedNetAmount=Number(body.expectedNetAmount);
+      }
+      if(type!=='receita') delete entry.expectedNetAmount;
       const previousReceipt = entry.type === 'receita'
         ? {amount: entry.amount, receivedAmount: entry.receivedAmount, status: entry.status}
         : undefined;

@@ -1,3 +1,4 @@
+import {useFinancialYear} from './FinancialYear';
 import {usePortfolioFinancialData} from './usePortfolioFinancialData';
 import {portfolioFinancialView,grossMeasured} from '../utils/portfolioFinancialView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -74,6 +75,7 @@ export function PortfolioDashboard({
   onExportBackupJson,
 }: PortfolioDashboardProps) {
   // Multi-obra global dashboard scope
+  const year=useFinancialYear();
   const {cashRows,fiscalRows,cashError,financialReady}=usePortfolioFinancialData(obras);
   const [basis,setBasis]=useState<'cash'|'competencia'>('cash');
   const [scopeObraId, setScopeObraId] = useState<string>('todas');
@@ -113,7 +115,7 @@ export function PortfolioDashboard({
   );
 
   const cashMode=basis==='cash';
-  const effectiveScopeObras=useMemo(()=>rawScopeObras.map(o=>portfolioFinancialView(o,cashRows.filter(r=>r.obra_id===o.id),fiscalRows,cashMode)),[cashMode,rawScopeObras,cashRows,fiscalRows]);
+  const effectiveScopeObras=useMemo(()=>rawScopeObras.map(o=>portfolioFinancialView(o,cashRows.filter(r=>r.obra_id===o.id),fiscalRows,cashMode,year)),[cashMode,rawScopeObras,cashRows,fiscalRows,year]);
   const portfolio = useMemo(() => computePortfolioSummary(effectiveScopeObras),[effectiveScopeObras]);
   const portfolioKpis = useMemo(() => computePortfolioKpiMetrics(effectiveScopeObras),[effectiveScopeObras]);
 
@@ -422,7 +424,7 @@ export function PortfolioDashboard({
                         {
                           element: rechartsComparisonRef.current,
                           title: 'Comparativo por Obra (Recharts)',
-                          subtitle: 'Contrato, Valor Previsto, Valor Gasto e % de execução.',
+                          subtitle: 'Contrato global, custos previstos no exercício e pagamentos realizados.',
                         },
                       ],
                     });
@@ -574,9 +576,10 @@ export function PortfolioDashboard({
 
       {/* Primary 4-Column Executive KPI Matrix + Composição & Fluxo */}
       {cashError&&<p role="alert">Não foi possível carregar o caixa importado: {cashError}</p>}
-      {hasObras&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Valores realizados usam datas de baixa. O caixa combina baixas importadas e manuais; coincidências por documento e valor, ou por data, contraparte e valor, são contadas uma vez. Recebimento não é medição; contrato menos pagamentos não é lucro. Valores em aberto no gráfico são apresentados por vencimento quando disponível.</p>}{!cashMode&&<p className="text-sm text-slate-600">Medições por competência ou emissão fiscal quando disponível; custos importados mantêm a data de baixa.</p>}</section>}
+      {hasObras&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Exercício financeiro: baixas por ano; vencimentos em aberto separados. O valor global do contrato não é receita anual. Valores realizados usam datas de baixa. O caixa combina baixas importadas e manuais; coincidências por documento e valor, ou por data, contraparte e valor, são contadas uma vez. Recebimento não é medição; contrato menos pagamentos não é lucro. Valores em aberto no gráfico são apresentados por vencimento quando disponível.</p>}{!cashMode&&<p className="text-sm text-slate-600">Medições por competência ou emissão fiscal quando disponível; custos importados mantêm a data de baixa.</p>}</section>}
+      {hasObras&&<section className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Faturamento bruto (competência)',portfolioKpis.receitaMedida],['Recebido (baixa)',portfolioKpis.receitaRecebida],['Pago (baixa)',portfolioKpis.custoPago],['A receber (vencimento)',portfolioKpis.receitaAReceber]].map(([label,value])=><div key={String(label)} className="surface-card p-4"><p className="text-xs text-slate-600 font-semibold">{label}</p><p className="text-xl font-bold tabular-nums mt-2">{formatCurrency(Number(value))}</p></div>)}</section>}
       <PortfolioKpiSection
-        metrics={portfolioKpis} cashMode={cashMode}
+        metrics={portfolioKpis} cashMode={cashMode} annual={year!=='all'}
         onViewReports={onViewReports}
         onViewLedger={onViewLedger}
       />

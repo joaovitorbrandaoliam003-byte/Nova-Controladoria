@@ -1360,3 +1360,25 @@ test('dashboard POOL projects gross measurements, actual receipts and fiscal net
   assert.equal(computeExpenseReport([competence],{}).receitaRecebidaTotal,80);
   assert.equal(computeExpenseReport([competence],{}).receitaAReceberTotal,175);
 });
+
+test('financial year separates invoice competence, due dates and cash settlements', async () => {
+  const {portfolioFinancialView}=await import('./portfolioFinancialView');
+  const base={...sampleProfitObra,contractMode:'variable' as const,contractValue:0,approvedBudget:undefined,
+    lancamentos:[
+      {id:'open',type:'receita' as const,costCenterId:null,date:'2026-12-21',competenceDate:'2026-12-01',dueDate:'2027-02-19',description:'NF aberta',supplierOrClient:'Cliente',documentNumber:'59',amount:1000,expectedNetAmount:870,status:'Pendente' as const},
+      {id:'posted',type:'receita' as const,costCenterId:null,date:'2026-12-28',competenceDate:'2026-12-01',dueDate:'2027-01-15',settlementDate:'2027-01-15',description:'NF recebida',supplierOrClient:'Cliente',documentNumber:'60',amount:2000,receivedAmount:1750,status:'Pago' as const},
+      {id:'expense',type:'custo_realizado' as const,costCenterId:'cc-1',date:'2026-12-20',settlementDate:'2027-01-05',description:'Compra',supplierOrClient:'Fornecedor',documentNumber:'1',amount:250,status:'Pago' as const},
+    ]};
+  const y26=portfolioFinancialView(base,[],[],true,'2026'), y27=portfolioFinancialView(base,[],[],true,'2027');
+  assert.equal(computeExpenseReport([y26],{}).receitaMedidaTotal,3000);
+  assert.equal(computeExpenseReport([y26],{}).receitaRecebidaTotal,0);
+  assert.equal(computeExpenseReport([y26],{}).pagoTotal,0);
+  assert.equal(computeExpenseReport([y26],{}).receitaAReceberTotal,0);
+  assert.equal(computeExpenseReport([y27],{}).receitaMedidaTotal,0);
+  assert.equal(computeExpenseReport([y27],{}).receitaRecebidaTotal,1750);
+  assert.equal(computeExpenseReport([y27],{}).receitaAReceberTotal,870);
+  assert.equal(computeExpenseReport([y27],{}).pagoTotal,250);
+  assert.equal(computeObraSummary(y27).resultadoRealizado,1500);
+  assert.equal(computeObraSummary(y27).centrosEstouradosCount,0);
+  assert.equal(computeMonthlyBillingSeries([y27]).length,12);
+});

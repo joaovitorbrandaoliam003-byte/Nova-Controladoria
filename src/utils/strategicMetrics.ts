@@ -42,7 +42,7 @@ export function treasuryMetrics(cash:readonly Lancamento[], manual:readonly Lanc
   }
   const flows=[...months.values()].sort((a,b)=>a.month.localeCompare(b.month));
   const inflow=flows.reduce((s,m)=>s+m.inflow,0),outflow=flows.reduce((s,m)=>s+m.outflow,0),tax=flows.reduce((s,m)=>s+m.tax,0);
-  const pending=manual.filter(e=>e.type!=='custo_previsto'&&e.status==='Pendente').map(e=>({...e,open:Math.max(0,toCents(e.amount)-(e.type==='receita'?toCents(e.receivedAmount):0))})).filter(e=>e.open>0);
+  const pending=manual.filter(e=>e.type!=='custo_previsto'&&e.status==='Pendente').map(e=>({...e,date:e.receivableDate||e.dueDate||e.date,open:e.type==='receita'&&e.receivableAmount!=null?toCents(e.receivableAmount):Math.max(0,toCents(e.amount)-(e.type==='receita'?toCents(e.receivedAmount):0))})).filter(e=>e.open>0);
   const payable=pending.filter(e=>e.type==='custo_realizado').reduce((s,e)=>s+e.open,0);
   const receivable=pending.filter(e=>e.type==='receita').reduce((s,e)=>s+e.open,0);
   const intervals=[{label:'Anterior à referência',days:-1},{label:'Próximos 30 dias',days:30},{label:'31 a 60 dias',days:60},{label:'61 a 90 dias',days:90},{label:'Após 90 dias / sem data',days:Infinity}].map(x=>({...x,out:0,in:0}));

@@ -1,3 +1,4 @@
+import {useFinancialYear} from './FinancialYear';
 import { budgetAmount, readBudget, type BudgetItem } from '../utils/budgetIntake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Target, Receipt, TrendingUp, Check } from 'lucide-react';
@@ -958,7 +959,13 @@ export function EntryModal({
   const [costCategory, setCostCategory] = useState<string>('Equipamentos');
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategory, setCustomCategory] = useState('');
-  const [date, setDate] = useState('2026-11-25');
+  const year=useFinancialYear();
+  const defaultDate=()=>year==='all'||year===new Date().toISOString().slice(0,4)?new Date().toISOString().slice(0,10):year+'-01-01';
+  const [date, setDate] = useState(defaultDate);
+  const [competence,setCompetence]=useState('');
+  const [due,setDue]=useState('');
+  const [settlement,setSettlement]=useState('');
+  const [expectedNet,setExpectedNet]=useState('');
   const [description, setDescription] = useState('');
   const [unit, setUnit] = useState('un');
   const [quantity, setQuantity] = useState('1');
@@ -1067,6 +1074,10 @@ export function EntryModal({
         initialEntry.costCategory || resolveDefaultCategory(matchedCc?.category)
       );
       setDate(initialEntry.date);
+      setCompetence(initialEntry.competenceDate||initialEntry.date);
+      setDue(initialEntry.dueDate||'');
+      setSettlement(initialEntry.settlementDate||(initialEntry.status==='Pago'||(initialEntry.receivedAmount??0)>0?initialEntry.date:''));
+      setExpectedNet(initialEntry.expectedNetAmount===undefined?'':String(initialEntry.expectedNetAmount));
       setDescription(initialEntry.description);
       const initQty =
         initialEntry.quantity !== undefined && initialEntry.quantity > 0
@@ -1090,7 +1101,11 @@ export function EntryModal({
       setType(defaultType);
       setCostCenterId(initialCcId);
       applyCategorySelection(resolveDefaultCategory(matchedCc?.category));
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(defaultDate());
+      setCompetence(defaultDate());
+      setDue('');
+      setSettlement('');
+      setExpectedNet('');
       setDescription('');
       setUnit('un');
       setQuantity('1');
@@ -1185,6 +1200,9 @@ export function EntryModal({
       onAddCustomCategory?.(resolvedCostCategory);
     }
 
+    if(type!=='custo_previsto'&&(status==='Pago'||type==='receita'&&parsedReceived>0)&&!settlement){setError('Informe a data efetiva da baixa.');return;}
+    if(type!=='custo_previsto'&&status!=='Pago'&&!due){setError('Informe o vencimento previsto.');return;}
+    if(expectedNet!==''&&(!Number.isFinite(Number(expectedNet))||Number(expectedNet)<0||Number(expectedNet)>parsedAmount)){setError('Valor líquido previsto deve estar entre zero e o valor bruto.');return;}
     const roundedQty = Math.round(parsedQty * 10000) / 10000;
     const rawUnitPrice = Number(unitPrice);
     const resolvedUnitPrice =
@@ -1200,6 +1218,10 @@ export function EntryModal({
           costCenterId: type === 'receita' ? null : costCenterId,
           costCategory: type === 'receita' ? undefined : resolvedCostCategory || 'Geral',
           date,
+          competenceDate:competence||date,
+          dueDate:type==='custo_previsto'?null:due||null,
+          settlementDate:type!=='custo_previsto'&&(status==='Pago'||type==='receita'&&parsedReceived>0)?settlement:null,
+          expectedNetAmount:type==='receita'&&expectedNet!==''?Number(expectedNet):null,
           description: description.trim(),
           unit: type === 'receita' ? undefined : cleanedUnit,
           quantity: type === 'receita' ? undefined : roundedQty,
@@ -1666,7 +1688,7 @@ export function EntryModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <div>
                   <label htmlFor="entry-date" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    {type === 'custo_previsto' ? 'Data do Previsto' : 'Data do Gasto'}
+                    {type === 'custo_previsto' ? 'Data da previsão' : 'Data do documento'}
                   </label>
                   <input
                     id="entry-date"
@@ -1716,7 +1738,7 @@ export function EntryModal({
               </label>}
               <div>
                 <label htmlFor="entry-date" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Data
+                  Data de emissão / documento
                 </label>
                 <input
                   id="entry-date"
@@ -1729,6 +1751,13 @@ export function EntryModal({
             </div>
           )}
 
+          <div className="rounded-lg border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-xs font-semibold">Competência / mês de referência<input type="date" value={competence} onChange={e=>setCompetence(e.target.value)} required className="mt-1 block w-full rounded border p-2"/></label>
+            {type!=='custo_previsto'&&<label className="text-xs font-semibold">Vencimento<input type="date" value={due} onChange={e=>setDue(e.target.value)} required={status!=='Pago'} className="mt-1 block w-full rounded border p-2"/></label>}
+            {type!=='custo_previsto'&&<label className="text-xs font-semibold">Data efetiva da baixa (recebido / pago)<input type="date" value={settlement} onChange={e=>setSettlement(e.target.value)} required={status==='Pago'||type==='receita'&&Number(received)>0} className="mt-1 block w-full rounded border p-2"/></label>}
+            {type==='receita'&&<label className="text-xs font-semibold">Valor líquido previsto (após retenções)<input type="number" min="0" step="0.01" value={expectedNet} onChange={e=>setExpectedNet(e.target.value)} placeholder="Se desconhecido, deixe em branco" className="mt-1 block w-full rounded border p-2"/></label>}
+            <p className="sm:col-span-2 text-xs text-slate-500">Competência identifica a origem do documento. O exercício financeiro considera a baixa efetiva; valores em aberto seguem o vencimento.</p>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-1">
               <label htmlFor="entry-doc" className="block text-xs font-medium text-slate-700 mb-1.5">
