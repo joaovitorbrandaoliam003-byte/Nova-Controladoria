@@ -84,7 +84,7 @@ function Editor({obra,rows,refresh}:{obra:Obra;rows:Revision[];refresh:()=>void}
     finally{wait(false)}
   }
   return <div className="space-y-4">
-    <h3 className="font-bold">Planejamento mensal e produção</h3>
+    <h3 className="font-bold">Planejamento mensal e produção · opcional</h3>
     <p className="text-sm text-slate-600">Informe os totais líquidos esperados no mês de caixa, incluindo valores já baixados e em aberto. Use a competência da produção para quantidades e custos gerenciais. Vincule cada NF uma única vez. A previsão não cria lançamentos. Ao salvar um mês, inclua todas as atividades do período. O total revisado substitui a previsão do cronograma naquele mês.</p>
     <form key={(editing?.mes??'')+':'+editing?.componente+':'+editing?.revisao} onSubmit={save} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs font-medium">
       <label>Mês<input className={css} type="month" name="month" required readOnly={!!editing} min={year==='all'?undefined:year+'-01'} max={year==='all'?undefined:year+'-12'} defaultValue={editing?.mes.slice(0,7)??(year==='all'?currentFinancialYear():year)+'-01'}/></label>
@@ -125,13 +125,12 @@ export function OperationPanel({views,editor=false}:{views:Obra[];editor?:boolea
     {variable&&<label className="text-sm">Cenário <select className="rounded-lg border p-2" value={scenario} onChange={e=>choose(e.target.value as Scenario)}><option value="low">Conservador</option><option value="base">Base</option><option value="high">Otimista</option></select></label>}</header>
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{cards.map(([label,value],i)=><div key={label} className={i===2||i===10?'rounded-xl bg-slate-900 p-3 text-white':'rounded-xl bg-slate-50 p-3 text-slate-800'}><dt className="text-xs">{label}</dt><dd className="mt-1 text-lg font-bold tabular-nums">{i>=6&&i<=10&&!state.ready?'—':value}</dd></div>)}</dl>
     {views.map(o=>o.review&&<div key={o.id} className="text-sm space-y-2">
-      {!!o.review.estimated&&<p className="text-amber-800">{o.code} · Conferir {o.review.estimated} baixas sem data explícita. Usamos a data do lançamento.</p>}
       {!!o.review.reconciled.length&&<p className="text-teal-800">{o.code} · Baixa conciliada pelo documento e valor líquido no extrato: {o.review.reconciled.join(', ')}.</p>}
       {!!o.review.unlinked.length&&<details className="rounded-lg bg-blue-50 p-3 text-blue-950"><summary className="cursor-pointer">{o.code} · {o.review.unlinked.length} recebimentos incluídos no caixa sem medição vinculada · {money(o.review.unlinked.reduce((a,b)=>a+Math.round(b.amount*100),0)/100)}</summary>
         {o.review.unlinked.map((e,i)=><p key={i}>{e.date.split('-').reverse().join('/')} · {e.document} · {money(e.amount)}</p>)}
       </details>}
     </div>)}
-    {state.error?<p role="alert">{state.error} <button onClick={state.refresh}>Tentar novamente</button></p>:!state.ready?<p>Carregando previsões…</p>:a.missing>0?<p className="text-sm text-amber-800">{a.missing} obra(s) sem previsão mensal no período. Preencha a aba de projeção para calcular os totais.</p>:<p className="text-xs text-slate-500">Projeção do período com baixas, vencimentos e parcela ainda não coberta das metas mensais. Cenários sem previsão própria usam a base.</p>}
+    {state.error?<p role="alert">{state.error} <button onClick={state.refresh}>Tentar novamente</button></p>:!state.ready?<p>Carregando previsões…</p>:a.missing>0?(editor?<p className="text-sm text-slate-500">Projeção opcional. Nenhuma previsão cadastrada neste período.</p>:null):<p className="text-xs text-slate-500">Projeção do período com baixas, vencimentos e parcela ainda não coberta das metas mensais. Cenários sem previsão própria usam a base.</p>}
     {periods.length>0&&<details className="overflow-x-auto rounded-lg border p-3 text-sm">
       <summary className="cursor-pointer font-semibold">Orçamento mensal de desembolsos · original e revisado</summary>
       <table className="mt-3 w-full text-right tabular-nums"><thead><tr>{['Mês','Original','Vigente','Desembolsos','A desembolsar','Disponível'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
