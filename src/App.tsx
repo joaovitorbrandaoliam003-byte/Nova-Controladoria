@@ -1,7 +1,7 @@
 import {isAdvance} from './utils/advances';
 import {docKey} from './utils/operation';
 import {OperationContext,useOperations} from './components/OperationPanel';
-import { FinancialYearContext, currentFinancialYear } from './components/FinancialYear';
+import { RegistrationYearContext, FinancialYearContext, currentFinancialYear } from './components/FinancialYear';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart2,
@@ -100,7 +100,7 @@ export default function App() {
   }, []);
   const [approved, setApproved] = useState<Record<string, Record<string,number>>>({});
   const [budgetWarning, setBudgetWarning] = useState('');
-  const obras = useMemo(() => rawObras.map(o => ({...o, approvedBudget: approved[o.id]})), [rawObras, approved]);
+  const allObras = useMemo(() => rawObras.map(o => ({...o, approvedBudget: approved[o.id]})), [rawObras, approved]);
   useEffect(() => {
     let live = true;
     if (!userId) { setApproved({}); setBudgetWarning(''); return; }
@@ -126,14 +126,14 @@ export default function App() {
   const [schemaSetupMessage, setSchemaSetupMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
+  const obras = useMemo(() => allObras.filter(o => belongsToYear(o,financialYear)),[allObras,financialYear]);
   const operations=useOperations(obras);
   const data = usePortfolioFinancialData(obras, route.view);
-  const annualWorks = useMemo(() => obras.flatMap(obra => {
-    const view = portfolioFinancialView(obra, data.cashRows.filter(r => r.obra_id === obra.id), data.fiscalRows, true, financialYear);
-    return belongsToYear(view, financialYear) || operations.rows.some(r=>r.obra_id===obra.id&&r.mes.startsWith(financialYear)) ? [{obra, balance: computePortfolioKpiMetrics([view]).caixaReal}] : [];
-  }), [obras, financialYear, data.cashRows, data.fiscalRows,operations.rows]);
-  const yearObras = useMemo(() => annualWorks.map(item=>item.obra), [annualWorks]);
-  const yearOptions = Array.from(new Set([2025,2026,2027,currentFinancialYear(),currentFinancialYear()+1,...operations.rows.map(r=>Number(r.mes.slice(0,4))),...data.cashRows.map(r=>Number(r.data_baixa?.slice(0,4))).filter(Boolean),...obras.flatMap(o=>[o.startDate,o.endDate,...o.lancamentos.flatMap(l=>[l.date,l.dueDate,l.settlementDate,l.competenceDate])].filter(Boolean).map(d=>Number(d!.slice(0,4))).filter(y=>y>=1990&&y<=2100))])).sort((a,b)=>b-a).map(y=><option key={y} value={String(y)}>{y}</option>);
+  const annualWorks = useMemo(() => obras.map(obra => {
+    const view = portfolioFinancialView(obra, data.cashRows.filter(r => r.obra_id === obra.id), data.fiscalRows, true);
+    return {obra, balance: computePortfolioKpiMetrics([view]).caixaReal};
+  }), [obras, data.cashRows, data.fiscalRows]);
+  const yearOptions = Array.from(new Set([currentFinancialYear(),currentFinancialYear()+1,...allObras.map(o=>o.registrationYear??Number(o.startDate.slice(0,4))),...(financialYear==='all'?[]:[Number(financialYear)])])).sort((a,b)=>b-a).map(y=><option key={y} value={y}>{y}</option>);
   function changeYear(next: string) {
     setFinancialYear(next);
     setRoute({view:'portfolio'});
@@ -347,6 +347,7 @@ export default function App() {
         }
       }
       replaceObraInState(updated);
+      if(updated.registrationYear && financialYear!=='all') setFinancialYear(String(updated.registrationYear));
     } else {
       const pending = budgetDraftObra.current;
       let created = pending?.code === payload.code ? pending : await createObra(payload);
@@ -370,6 +371,7 @@ export default function App() {
       }
       budgetDraftObra.current = null;
       setObras(prev => [created, ...prev.filter(o => o.id !== created.id)]);
+      if(created.registrationYear) setFinancialYear(String(created.registrationYear));
       setRoute({ view: 'obra', obraId: created.id });
     }
   };
@@ -486,12 +488,12 @@ export default function App() {
   };
 
   const nextObraCode = useMemo(() => {
-    const maxNum = obras.reduce((max, o) => {
+    const maxNum = allObras.reduce((max, o) => {
       const m = /(\d+)$/.exec(o.code);
       return m ? Math.max(max, Number(m[1])) : max;
     }, 0);
     return `OBR-${String(maxNum + 1).padStart(3, '0')}`;
-  }, [obras]);
+  }, [allObras]);
 
   const nextCcCode = useMemo(() => {
     const ccs = ccModalObra?.costCenters ?? [];
@@ -690,7 +692,7 @@ export default function App() {
         </div>
 
         <div>
-          {!collapsed && <label className="block px-3 mb-3 text-xs text-slate-300">Exercício financeiro<select className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-800 p-2 text-sm font-semibold text-white" value={financialYear} onChange={e=>changeYear(e.target.value)}>{yearOptions}<option value="all">Todos os anos</option></select></label>}
+          {!collapsed && <label className="block px-3 mb-3 text-xs text-slate-300">Ano da obra<select className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-800 p-2 text-sm font-semibold text-white" value={financialYear} onChange={e=>changeYear(e.target.value)}>{yearOptions}<option value="all">Todos os anos</option></select></label>}
           <div
             className={`flex items-center mb-2 ${
               collapsed ? 'justify-center px-0' : 'justify-between px-3'
@@ -717,7 +719,7 @@ export default function App() {
           </div>
 
           <div className="space-y-1">
-            {!collapsed && data.financialReady && !annualWorks.length && <p className="px-3 text-xs text-slate-400">Sem obras neste exercício.</p>}
+            {!collapsed && data.financialReady && !annualWorks.length && <p className="px-3 text-xs text-slate-400">Nenhuma obra cadastrada neste ano.</p>}
             {annualWorks.map(({obra, balance}) => {
               const isSelected =
                 route.view === 'obra' && route.obraId === obra.id;
@@ -820,7 +822,7 @@ export default function App() {
           onClick={() => {
             try {
               exportSystemBackupToJson({
-                obras,
+                obras: allObras,
                 customCategories: mergedCustomCategories,
                 user,
               });
@@ -877,7 +879,7 @@ export default function App() {
   }
 
   return (
-    <OperationContext.Provider value={operations}><FinancialYearContext.Provider value={financialYear}><div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
+    <OperationContext.Provider value={operations}><RegistrationYearContext.Provider value={financialYear}><FinancialYearContext.Provider value="all"><div className="min-h-screen flex bg-[#EAF0F7] text-slate-900">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print hidden lg:block sticky top-0 self-start h-dvh shrink-0 border-r border-slate-200/10 shadow-[8px_0_30px_rgba(15,23,42,0.08)] transition-[width] duration-300 ease-out overflow-hidden ${
@@ -969,8 +971,8 @@ export default function App() {
             </nav>
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 shrink-0">Exercício
-            <select aria-label="Exercício financeiro" value={financialYear} onChange={e=>changeYear(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 shrink-0">Ano da obra
+            <select aria-label="Ano da obra" value={financialYear} onChange={e=>changeYear(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold">
               {yearOptions}
               <option value="all">Todos os anos</option>
             </select>
@@ -1070,7 +1072,7 @@ export default function App() {
               {route.view === 'portfolio' ? (
                 <PortfolioDashboard
                   financialData={data}
-                  obras={yearObras}
+                  obras={obras}
                   customCategories={mergedCustomCategories}
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onNewObra={() => {
@@ -1089,7 +1091,7 @@ export default function App() {
                 />
               ) : route.view === 'reports' ? (
                 <ExpenseReportsView
-                  obras={yearObras}
+                  obras={obras}
                   customCategories={mergedCustomCategories}
                   initialObraId={route.obraId}
                   onOpenSettings={() => setRoute({ view: 'settings' })}
@@ -1106,7 +1108,7 @@ export default function App() {
                 />
               ) : route.view === 'ledger' ? (
                 <GlobalLedgerView
-                  obras={yearObras}
+                  obras={obras}
                   customCategories={mergedCustomCategories}
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onViewReports={() => setRoute({ view: 'reports' })}
@@ -1238,7 +1240,7 @@ export default function App() {
               ) : (
                 <PortfolioDashboard
                   financialData={data}
-                  obras={yearObras}
+                  obras={obras}
                   customCategories={mergedCustomCategories}
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onNewObra={() => {
@@ -1323,7 +1325,7 @@ export default function App() {
           onConfirm={confirmState.onConfirm}
         />
       )}
-    </div></FinancialYearContext.Provider></OperationContext.Provider>
+    </div></FinancialYearContext.Provider></RegistrationYearContext.Provider></OperationContext.Provider>
   );
 }
 

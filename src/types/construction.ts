@@ -219,6 +219,7 @@ export interface Obra {
   location: string;
   manager: string;
   status: ObraStatus;
+  registrationYear?: number;
   startDate: string;
   endDate: string;
   contractValue: number;

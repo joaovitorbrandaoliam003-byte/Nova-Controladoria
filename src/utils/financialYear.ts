@@ -9,10 +9,7 @@ export function annualBudget(obra: Obra, year: string): Obra {
   return {...obra, reportingYear:year, approvedBudget:undefined, costCenters:obra.costCenters.map(c=>({...c,plannedBudget:0,monthlyTargets:Object.fromEntries(Object.entries(c.monthlyTargets||{}).filter(([month])=>inFinancialYear(month,year)))}))};
 }
 
-// A obra mantém o ano de origem mesmo quando há baixas em outro exercício.
-export function belongsToYear(view: Obra, year: string) {
-  return year === 'all' || inFinancialYear(view.startDate, year) ||
-    view.lancamentos.length > 0 || !!view.reportingMeasurements?.length ||
-    !!view.reportingPendingReceipts?.length || !!view.reportingPendingCosts?.length ||
-    view.costCenters.some(c => Object.keys(c.monthlyTargets ?? {}).some(m => inFinancialYear(m, year)));
+// Selecting a cohort never restricts the dates of its cash flows.
+export function belongsToYear(obra: Obra, year: string) {
+  return year === 'all' || String(obra.registrationYear ?? obra.startDate.slice(0,4)) === year;
 }

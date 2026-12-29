@@ -446,6 +446,7 @@ interface DbObraRow {
   location: string;
   manager: string;
   status: ObraStatus;
+  registration_year: number;
   start_date: string;
   end_date: string;
   contract_value: number | string;
@@ -640,6 +641,7 @@ function assembleObra(
     location: row.location,
     manager: row.manager,
     status: row.status,
+    registrationYear: row.registration_year,
     startDate: String(row.start_date).slice(0, 10),
     endDate: String(row.end_date).slice(0, 10),
     contractValue: Number(row.contract_value) || 0,
@@ -930,6 +932,10 @@ export function createApiApp(): express.Express {
         ? body.status
         : 'Em Andamento';
       const todayIso = new Date().toISOString().slice(0, 10);
+      if (body.registrationYear !== undefined && (!Number.isInteger(body.registrationYear) || body.registrationYear < 1900 || body.registrationYear > 2100)) {
+        res.status(400).json({error:'Ano de cadastro inválido.'});
+        return;
+      }
       const rawStartDate = cleanText(body.startDate, 10);
       const startDate = rawStartDate || todayIso;
       const rawEndDate = cleanText(body.endDate, 10);
@@ -1005,6 +1011,7 @@ export function createApiApp(): express.Express {
           location,
           manager,
           status,
+          registration_year: body.registrationYear,
           start_date: startDate,
           end_date: endDate,
           contract_value: contractValue,
@@ -1053,6 +1060,7 @@ export function createApiApp(): express.Express {
         location,
         manager,
         status,
+        registrationYear: body.registrationYear ?? Number(todayIso.slice(0,4)),
         startDate,
         endDate,
         contractValue,
@@ -1073,12 +1081,17 @@ export function createApiApp(): express.Express {
     requireAuth,
     asyncHandler(async (req, res) => {
       const body = req.body ?? {};
+      if (body.registrationYear !== undefined && (!Number.isInteger(body.registrationYear) || body.registrationYear < 1900 || body.registrationYear > 2100)) {
+        res.status(400).json({error:'Ano de cadastro inválido.'});
+        return;
+      }
       const sbCtx = getSupabaseContext(req);
 
       if (sbCtx) {
         const { client: sb } = sbCtx;
         const { obraId } = req.params;
         const updates: Record<string, unknown> = {};
+        if (body.registrationYear !== undefined) updates.registration_year = body.registrationYear;
 
         if (body.code !== undefined) {
           const code = cleanText(body.code, 24);
@@ -1227,6 +1240,7 @@ export function createApiApp(): express.Express {
         }
         obra.client = client;
       }
+      if (body.registrationYear !== undefined) obra.registrationYear = body.registrationYear;
       if (body.location !== undefined) obra.location = cleanText(body.location, 120) || 'Brasil';
       if (body.manager !== undefined) obra.manager = cleanText(body.manager, 100) || 'Controladoria';
       if (body.startDate !== undefined) {

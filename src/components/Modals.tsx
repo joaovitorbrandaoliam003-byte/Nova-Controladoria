@@ -1,4 +1,4 @@
-import { useFinancialYear, currentFinancialYear } from './FinancialYear';
+import { useRegistrationYear, useFinancialYear, currentFinancialYear } from './FinancialYear';
 import { budgetAmount, readBudget, type BudgetItem } from '../utils/budgetIntake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Target, Receipt, TrendingUp, Check } from 'lucide-react';
@@ -223,7 +223,8 @@ export function ObraModal({
   const [readingBudget, setReadingBudget] = useState(false);
   const [budgetFile, setBudgetFile] = useState('');
   const [code, setCode] = useState('');
-  const exercise = useFinancialYear();
+  const exercise = useRegistrationYear();
+  const [registrationYear,setRegistrationYear]=useState('');
   const defaultYear = exercise === 'all' ? String(currentFinancialYear()) : exercise;
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');
@@ -266,6 +267,7 @@ export function ObraModal({
       setLocation(initialObra.location);
       setManager(initialObra.manager === 'Controladoria' ? '' : initialObra.manager);
       setStatus(initialObra.status);
+      setRegistrationYear(String(initialObra.registrationYear ?? initialObra.startDate.slice(0,4)));
       setStartDate(initialObra.startDate);
       setEndDate(initialObra.endDate);
       setModality(initialObra.modality ?? (initialObra.contractMode === 'variable' ? undefined : 'fixed'));
@@ -291,6 +293,7 @@ export function ObraModal({
       setLocation('');
       setManager('');
       setStatus('Em Andamento');
+      setRegistrationYear(defaultYear);
       setStartDate(defaultYear+'-01-01');
       setEndDate(defaultYear+'-12-31');
       setModality(undefined);
@@ -357,6 +360,7 @@ export function ObraModal({
           location: location.trim() || 'Brasil',
           manager: manager.trim(),
           status,
+          registrationYear:Number(registrationYear),
           startDate,
           endDate,
           contractValue: parsedContract,
@@ -570,7 +574,12 @@ export function ObraModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label htmlFor="obra-year" className="block text-xs font-medium text-slate-700 mb-1.5">Ano de cadastro da obra</label>
+              <input id="obra-year" type="number" min="1900" max="2100" required value={registrationYear} onChange={e=>setRegistrationYear(e.target.value)} className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"/>
+              <p className="mt-1 text-xs text-slate-500">Agrupa a obra com todo o histórico financeiro.</p>
+            </div>
             <div>
               <label htmlFor="obra-start" className="block text-xs font-medium text-slate-700 mb-1.5">
                 Início Previsto
@@ -1767,7 +1776,7 @@ export function EntryModal({
             {type!=='custo_previsto'&&<label className="text-xs font-semibold">Data efetiva da baixa (recebido / pago)<input type="date" value={settlement} onChange={e=>setSettlement(e.target.value)} required={status==='Pago'||type==='receita'&&Number(received)>0} className="mt-1 block w-full rounded border p-2"/></label>}
             {type!=='custo_previsto' && settlement && (status==='Pago'||Number(received)>0) && year!=='all' && settlement.slice(0,4)!==year && <p role="status" className="sm:col-span-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A data de baixa coloca este lançamento em {settlement.slice(0,4)}. Ele não aparecerá no caixa de {year}.</p>}
             {type==='receita'&&initialEntry&&<label className="text-xs font-semibold">Valor líquido previsto (após retenções)<input type="number" min="0" step="0.01" value={expectedNet} onChange={e=>setExpectedNet(e.target.value)} placeholder="Se desconhecido, deixe em branco" className="mt-1 block w-full rounded border p-2"/></label>}
-            <p className="sm:col-span-2 text-xs text-slate-500">Competência identifica a origem do documento. O exercício financeiro considera a baixa efetiva; valores em aberto seguem o vencimento.</p>
+            <p className="sm:col-span-2 text-xs text-slate-500">Competência identifica a origem do documento. A baixa registra o pagamento ou recebimento. O histórico inclui todos os anos.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-1">

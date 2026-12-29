@@ -49,6 +49,7 @@ function cloneObraForBackup(obra: Obra): Obra {
     location: obra.location,
     manager: obra.manager,
     status: obra.status,
+    registrationYear: obra.registrationYear,
     startDate: obra.startDate,
     endDate: obra.endDate,
     contractValue: Number(obra.contractValue) || 0,

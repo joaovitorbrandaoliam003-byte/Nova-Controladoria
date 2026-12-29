@@ -1,6 +1,6 @@
 import {OperationPanel} from './OperationPanel';
 import {modeName} from '../utils/operation';
-import {useFinancialYear} from './FinancialYear';
+import {useRegistrationYear,useFinancialYear} from './FinancialYear';
 import {usePortfolioFinancialData} from './usePortfolioFinancialData';
 import {portfolioFinancialView,grossMeasured} from '../utils/portfolioFinancialView';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -80,6 +80,7 @@ export function PortfolioDashboard({
 }: PortfolioDashboardProps) {
   // Multi-obra global dashboard scope
   const year=useFinancialYear();
+  const cohort=useRegistrationYear();
   const {cashRows,fiscalRows,cashError,financialReady}=financialData;
   const [basis,setBasis]=useState<'cash'|'competencia'>('cash');
   const [scopeObraId, setScopeObraId] = useState<string>('todas');
@@ -311,7 +312,7 @@ export function PortfolioDashboard({
           <div>
             <p className="text-[11px] uppercase tracking-[0.22em] font-semibold text-blue-300 mb-2">Projetele · Visão executiva</p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
-              Dashboard financeiro · {year === 'all' ? 'Todos os anos' : year}
+              Dashboard financeiro · {cohort === 'all' ? 'Todas as obras' : 'Obras de '+cohort} · Histórico completo
             </h1>
             <p className="mt-2 text-sm text-slate-300 tabular-nums">
               {portfolio.totalObras}{' '}

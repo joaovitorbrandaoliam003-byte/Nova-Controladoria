@@ -1385,13 +1385,15 @@ test('financial year separates invoice competence, due dates and cash settlement
 
 import { belongsToYear } from './financialYear';
 import { portfolioFinancialView as annualCash } from './portfolioFinancialView';
-test('obra de 2026 com baixa em 2027 mantém os exercícios separados', () => {
+test('ano de cadastro seleciona a obra inteira, independente de início e baixa', () => {
   const obra = {...sampleProfitObra, startDate:'2026-01-01', costCenters:[], lancamentos:[]};
   assert.equal(belongsToYear(annualCash(obra,[],[],true,'2026'),'2026'),true);
   assert.equal(belongsToYear(annualCash(obra,[],[],true,'2027'),'2027'),false);
   const receipt = {...sampleProfitObra.lancamentos[0], type:'receita' as const, status:'Pago' as const, amount:125, date:'2026-12-30', settlementDate:'2027-01-03'};
   const view = (year:string) => annualCash({...obra,lancamentos:[receipt]},[],[],true,year);
-  assert.equal(belongsToYear(view('2027'),'2027'),true);
+  assert.equal(belongsToYear(view('2027'),'2027'),false);
+  assert.equal(belongsToYear({...obra,registrationYear:2026,startDate:'2025-01-01'},'2026'),true);
+  assert.equal(computeObraSummary(view('all')).resultadoRealizado,125);
   assert.equal(computeObraSummary(view('2026')).resultadoRealizado,0);
   assert.equal(computeObraSummary(view('2027')).resultadoRealizado,125);
 });
