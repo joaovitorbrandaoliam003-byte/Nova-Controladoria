@@ -41,6 +41,7 @@ import { exportConsolidatedReportToPdf } from '../utils/pdfReport';
 import { formatBackupByteSize, type ExportBackupResult } from '../utils/backupExport';
 
 interface PortfolioDashboardProps {
+  financialData: ReturnType<typeof usePortfolioFinancialData>;
   obras: Obra[];
   customCategories?: string[];
   onSelectObra: (obraId: string) => void;
@@ -61,6 +62,7 @@ type LedgerTab = 'todos' | LancamentoType;
 type BottomPanelTab = 'discriminados' | 'fornecedores';
 
 export function PortfolioDashboard({
+  financialData,
   obras,
   customCategories = [],
   onSelectObra,
@@ -76,7 +78,7 @@ export function PortfolioDashboard({
 }: PortfolioDashboardProps) {
   // Multi-obra global dashboard scope
   const year=useFinancialYear();
-  const {cashRows,fiscalRows,cashError,financialReady}=usePortfolioFinancialData(obras);
+  const {cashRows,fiscalRows,cashError,financialReady}=financialData;
   const [basis,setBasis]=useState<'cash'|'competencia'>('cash');
   const [scopeObraId, setScopeObraId] = useState<string>('todas');
   const [scopeStatus, setScopeStatus] = useState<'todos' | ObraStatus>('todos');
@@ -295,7 +297,7 @@ export function PortfolioDashboard({
   const hasObras = obras.length > 0;
   const targetObraForQuickAction = scopeObraId !== 'todas' ? scopeObraId : undefined;
 
-  if (!financialReady && obras.length) {
+  if (!financialReady) {
     return <div className="surface-card p-8 text-center" role={cashError?'alert':'status'}>{cashError ? 'Não foi possível consultar as movimentações e medições: '+cashError : 'Carregando movimentações financeiras e medições…'}</div>;
   }
 
@@ -307,7 +309,7 @@ export function PortfolioDashboard({
           <div>
             <p className="text-[11px] uppercase tracking-[0.22em] font-semibold text-blue-300 mb-2">Projetele · Visão executiva</p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
-              Dashboard Geral de Controladoria
+              Dashboard financeiro · {year === 'all' ? 'Todos os anos' : year}
             </h1>
             <p className="mt-2 text-sm text-slate-300 tabular-nums">
               {portfolio.totalObras}{' '}
@@ -419,7 +421,7 @@ export function PortfolioDashboard({
                         {
                           element: billingChartRef.current,
                           title: 'Gráfico de Receita vs. Custo Mensal',
-                          subtitle: cashMode?'Recebimentos líquidos e pagamentos por baixa.':'Medições e custos registrados.',
+                          subtitle: cashMode?'Recebimentos líquidos e desembolsos por baixa.':'Medições e custos registrados.',
                         },
                         {
                           element: rechartsComparisonRef.current,
@@ -576,8 +578,15 @@ export function PortfolioDashboard({
 
       {/* Primary 4-Column Executive KPI Matrix + Composição & Fluxo */}
       {cashError&&<p role="alert">Não foi possível carregar o caixa importado: {cashError}</p>}
-      {hasObras&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Exercício financeiro: baixas por ano; vencimentos em aberto separados. O valor global do contrato não é receita anual. Valores realizados usam datas de baixa. O caixa combina baixas importadas e manuais; coincidências por documento e valor, ou por data, contraparte e valor, são contadas uma vez. Recebimento não é medição; contrato menos pagamentos não é lucro. Valores em aberto no gráfico são apresentados por vencimento quando disponível.</p>}{!cashMode&&<p className="text-sm text-slate-600">Medições por competência ou emissão fiscal quando disponível; custos importados mantêm a data de baixa.</p>}</section>}
-      {hasObras&&<section className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[['Faturamento bruto (competência)',portfolioKpis.receitaMedida],['Recebido (baixa)',portfolioKpis.receitaRecebida],['Pago (baixa)',portfolioKpis.custoPago],['A receber (vencimento)',portfolioKpis.receitaAReceber]].map(([label,value])=><div key={String(label)} className="surface-card p-4"><p className="text-xs text-slate-600 font-semibold">{label}</p><p className="text-xl font-bold tabular-nums mt-2">{formatCurrency(Number(value))}</p></div>)}</section>}
+      {hasObras&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Recebimentos e desembolsos entram no ano da baixa. Valores em aberto seguem o vencimento. O saldo de caixa corresponde aos recebimentos menos os desembolsos.</p>}{!cashMode&&<p className="text-sm text-slate-600">Medições por competência ou emissão fiscal quando disponível; custos importados mantêm a data de baixa.</p>}</section>}
+      <section aria-label="Resumo financeiro" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
+        ['Recebimentos', portfolioKpis.receitaRecebida],
+        ['Desembolsos', portfolioKpis.custoPago],
+        ['Saldo de caixa', portfolioKpis.caixaReal],
+        ['A receber por vencimento', portfolioKpis.receitaAReceber],
+        ['A desembolsar por vencimento', portfolioKpis.custoAPagar],
+        ['Medições por competência', portfolioKpis.receitaMedida],
+      ].map(([label,value])=><div key={String(label)} className="surface-card p-4"><p className="text-xs text-slate-600 font-semibold">{label}</p><p className="text-xl font-bold tabular-nums mt-2">{formatCurrency(Number(value))}</p></div>)}</section>
       <PortfolioKpiSection
         metrics={portfolioKpis} cashMode={cashMode} annual={year!=='all'}
         onViewReports={onViewReports}
@@ -815,12 +824,12 @@ export function PortfolioDashboard({
             <div className="px-6 py-12 text-center">
               <p className="text-sm font-medium text-slate-900">
                 {!hasObras
-                  ? 'Nenhuma obra cadastrada ainda'
+                  ? 'Nenhuma obra neste exercício'
                   : 'Nenhuma obra corresponde aos filtros aplicados'}
               </p>
               <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
                 {!hasObras
-                  ? 'Cadastre sua primeira obra com centro de custo único e orçamento previsto para começar a acompanhar KPIs, gráficos e desvios.'
+                  ? 'Selecione outro exercício ou cadastre uma obra.'
                   : 'Ajuste o termo de busca ou selecione outro filtro acima.'}
               </p>
               {!hasObras ? (
@@ -858,7 +867,7 @@ export function PortfolioDashboard({
                       <th className="w-[150px] py-3 px-3 text-right">Previsto</th>
                       <th className="w-[145px] py-3 px-3 text-right">Valor Gasto</th>
                       <th className="w-[160px] py-3 px-3 text-right">Saldo orçado</th>
-                      <th className="w-[180px] py-3 px-3 text-right">{cashMode ? 'Lucro' : 'Apuração'}</th>
+                      <th className="w-[180px] py-3 px-3 text-right">{cashMode ? 'Saldo de caixa' : 'Apuração'}</th>
                       <th className="w-[155px] py-3 pl-2 pr-4 text-right">Ações</th>
                     </tr>
                   </thead>
@@ -950,9 +959,9 @@ export function PortfolioDashboard({
                                 }`}
                               >
                                 {isProfit ? (
-                                  <Smile className="h-4 w-4 shrink-0 text-emerald-600" aria-label="Lucro" />
+                                  <Smile className="h-4 w-4 shrink-0 text-emerald-600" aria-label="Saldo positivo" />
                                 ) : isLoss ? (
-                                  <Frown className="h-4 w-4 shrink-0 text-rose-600" aria-label="Prejuízo" />
+                                  <Frown className="h-4 w-4 shrink-0 text-rose-600" aria-label="Saldo negativo" />
                                 ) : (
                                   <Minus className="h-3 w-3" />
                                 )}
@@ -1055,7 +1064,7 @@ export function PortfolioDashboard({
                             isLoss ? 'text-rose-700' : 'text-emerald-700'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-1">{summary.statusResultado==='lucro'?<Smile className="h-4 w-4 text-emerald-600" aria-label="Lucro"/>:isLoss?<Frown className="h-4 w-4 text-rose-600" aria-label="Prejuízo"/>:null}{formatSignedCurrency(summary.resultadoRealizado)}</span>
+                          <span className="inline-flex items-center gap-1">{summary.statusResultado==='lucro'?<Smile className="h-4 w-4 text-emerald-600" aria-label="Saldo positivo"/>:isLoss?<Frown className="h-4 w-4 text-rose-600" aria-label="Saldo negativo"/>:null}{formatSignedCurrency(summary.resultadoRealizado)}</span>
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[11px]">
@@ -1180,7 +1189,7 @@ export function PortfolioDashboard({
                     { id: 'todos', label: 'Todos' },
                     { id: 'custo_realizado', label: 'Valor Gasto' },
                     { id: 'custo_previsto', label: 'Valor Previsto' },
-                    { id: 'receita', label: 'Receitas' },
+                    { id: 'receita', label: 'Recebimentos' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -1511,7 +1520,7 @@ export function PortfolioDashboard({
                               <strong className="font-mono text-blue-700">
                                 {formatCurrency(ledgerTotals.previsto)}
                               </strong>{' '}
-                              · Receitas:{' '}
+                              · Recebimentos:{' '}
                               <strong className="font-mono text-emerald-700">
                                 {formatCurrency(ledgerTotals.receita)}
                               </strong>

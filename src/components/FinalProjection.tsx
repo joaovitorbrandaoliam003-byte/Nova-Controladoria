@@ -92,7 +92,7 @@ export function FinalProjection({obraId, paid, received, payable, receivable, on
     {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
     {simulation && <dl aria-live="polite" className="grid gap-3 md:grid-cols-3">
       <div className="rounded-xl bg-slate-50 p-4"><dt>Custo final estimado</dt><dd className="text-lg font-bold">{formatCurrency(cost/100)}</dd></div>
-      <div className="rounded-xl bg-slate-50 p-4"><dt>Lucro final estimado</dt><dd className={revenue < cost ? 'text-lg font-bold text-rose-700' : 'text-lg font-bold text-emerald-700'}>{formatCurrency((revenue-cost)/100)}</dd></div>
+      <div className="rounded-xl bg-slate-50 p-4"><dt>Saldo final estimado</dt><dd className={revenue < cost ? 'text-lg font-bold text-rose-700' : 'text-lg font-bold text-emerald-700'}>{formatCurrency((revenue-cost)/100)}</dd></div>
       <div className="rounded-xl bg-slate-50 p-4"><dt>Margem final estimada</dt><dd className="text-lg font-bold">{revenue > 0 ? formatPercent((revenue-cost)/revenue*100) : '—'}</dd></div>
     </dl>}
   </section>;

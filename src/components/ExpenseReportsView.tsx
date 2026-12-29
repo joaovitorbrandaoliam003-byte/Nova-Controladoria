@@ -321,7 +321,7 @@ export function ExpenseReportsView({
         <div className="flex items-baseline justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-950">
-              Relatório de Controladoria — Custos, Previsto vs. Realizado e Receitas
+              Relatório de Controladoria — Custos, Previsto vs. Realizado e Recebimentos
             </h1>
             <p className="text-xs text-slate-600 mt-1">
               {scopedSingleObra
@@ -341,7 +341,7 @@ export function ExpenseReportsView({
       <section className="no-print flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-950">
-            Relatórios Gerenciais: Custos, Orçamento e Receitas
+            Relatórios Gerenciais: Custos, Orçamento e Recebimentos
           </h1>
           <p className="mt-1 text-sm text-slate-600 tabular-nums">
             {scopedSingleObra
@@ -350,7 +350,7 @@ export function ExpenseReportsView({
                 } — ${scopedSingleObra.costCenters[0]?.name ?? 'Centro de Custo'}`
               : `${report.totalObras} ${
                   report.totalObras === 1 ? 'obra monitorada' : 'obras monitoradas'
-                } · 1 centro de custo único por obra · Orçamento Previsto × Realizado, Receitas e Gastos Discriminados`}
+                } · 1 centro de custo único por obra · Orçamento Previsto × Realizado, Recebimentos e Gastos Discriminados`}
           </p>
         </div>
 
@@ -714,12 +714,12 @@ export function ExpenseReportsView({
                 {isResultProfit ? (
                   <>
                     <TrendingUp className="h-3.5 w-3.5" />
-                    Lucro
+                    Saldo positivo
                   </>
                 ) : isResultLoss ? (
                   <>
                     <TrendingDown className="h-3.5 w-3.5" />
-                    Prejuízo
+                    Saldo negativo
                   </>
                 ) : (
                   <>
@@ -805,7 +805,7 @@ export function ExpenseReportsView({
           </div>
 
           <div className="px-6 py-4">
-            <p className="text-xs text-slate-500">Lucro</p>
+            <p className="text-xs text-slate-500">Saldo positivo</p>
             <p
               className={`mt-1 font-mono text-sm font-bold tabular-nums ${
                 report.saldoCaixaReal >= 0 ? 'text-emerald-700' : 'text-rose-700'
@@ -979,7 +979,7 @@ export function ExpenseReportsView({
                                 : 'text-slate-700'
                             }`}
                           >
-                            <span>{isProfit ? 'Lucro' : isLoss ? 'Prejuízo' : 'Equil.'}</span>
+                            <span>{isProfit ? 'Saldo positivo' : isLoss ? 'Saldo negativo' : 'Equil.'}</span>
                             <span>{formatSignedCurrency(row.resultadoRealizado)}</span>
                           </span>
                           <span className="block font-mono text-[10px] tabular-nums text-slate-500">

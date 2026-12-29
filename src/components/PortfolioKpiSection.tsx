@@ -92,7 +92,7 @@ export function PortfolioKpiSection({
     >
       {/* Executive 4-Pillar KPI Matrix with Trend Indicators */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 2xl:gap-5">
-        {/* 1. Margem de Lucro (%) Consolidada */}
+        {/* 1. Margem de caixa (%) Consolidada */}
         <article
           data-testid="portfolio-kpi-margem-lucro"
           className={`min-w-0 rounded-2xl border border-t-4 p-6 surface-card-soft-shadow flex flex-col justify-between ${
@@ -106,7 +106,7 @@ export function PortfolioKpiSection({
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-2 min-h-[32px]">
               <h2 className="text-xs font-semibold text-slate-700 leading-snug">
-                {cashMode?'Margem de caixa sobre recebimentos':'Margem de Lucro Consolidada'}
+                {cashMode?'Margem de caixa sobre recebimentos':'Margem de caixa Consolidada'}
               </h2>
               {!cashMode && !variable && <span
                 data-testid="kpi-trend-margem"
@@ -155,7 +155,7 @@ export function PortfolioKpiSection({
                 </strong>
               </span>
               <span className="font-mono text-[11px] text-slate-600 whitespace-nowrap shrink-0">
-                {cashMode ? 'Recebido − pago' : `${metrics.obrasEmLucro} lucro · ${metrics.obrasEmPrejuizo} prej.`}
+                {cashMode ? 'Recebimentos − desembolsos' : `${metrics.obrasEmLucro} lucro · ${metrics.obrasEmPrejuizo} prej.`}
               </span>
             </div>
             <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">

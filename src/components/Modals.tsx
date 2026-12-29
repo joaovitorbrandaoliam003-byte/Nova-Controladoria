@@ -1,4 +1,4 @@
-import {useFinancialYear} from './FinancialYear';
+import { useFinancialYear, currentFinancialYear } from './FinancialYear';
 import { budgetAmount, readBudget, type BudgetItem } from '../utils/budgetIntake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Target, Receipt, TrendingUp, Check } from 'lucide-react';
@@ -223,14 +223,16 @@ export function ObraModal({
   const [readingBudget, setReadingBudget] = useState(false);
   const [budgetFile, setBudgetFile] = useState('');
   const [code, setCode] = useState('');
+  const exercise = useFinancialYear();
+  const defaultYear = exercise === 'all' ? String(currentFinancialYear()) : exercise;
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');
   const [client, setClient] = useState('');
   const [location, setLocation] = useState('');
   const [manager, setManager] = useState('');
   const [status, setStatus] = useState<ObraStatus>('Em Andamento');
-  const [startDate, setStartDate] = useState('2026-11-01');
-  const [endDate, setEndDate] = useState('2027-10-30');
+  const [startDate, setStartDate] = useState(defaultYear+'-01-01');
+  const [endDate, setEndDate] = useState(defaultYear+'-12-31');
   const [contractValue, setContractValue] = useState('');
   const [contractMode, setContractMode] = useState<'fixed' | 'variable'>('fixed');
   const [ccName, setCcName] = useState('');
@@ -288,8 +290,8 @@ export function ObraModal({
       setLocation('');
       setManager('');
       setStatus('Em Andamento');
-      setStartDate('2026-11-25');
-      setEndDate('2027-11-25');
+      setStartDate(defaultYear+'-01-01');
+      setEndDate(defaultYear+'-12-31');
       setContractMode('fixed');
       setContractValue('');
       setCcName('');
@@ -298,7 +300,7 @@ export function ObraModal({
       setCcCategory('Geral');
       setCcCustomCategory('');
     }
-  }, [isOpen, initialObra, nextCodeSuggestion, knownCategories]);
+  }, [isOpen, initialObra, nextCodeSuggestion, knownCategories, defaultYear]);
 
   if (!isOpen) return null;
 

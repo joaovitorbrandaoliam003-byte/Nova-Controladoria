@@ -898,7 +898,7 @@ export function ObraDashboard({
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {fpgRefreshError&&resultsReady&&<p role="status" className="text-amber-700">Não foi possível atualizar as provisões. Exibindo a última conciliação confirmada.</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} sourceObra={sourceObra} rows={allImportedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
-      {obraTab==='dre'&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e despesas pagas</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
+      {obraTab==='dre'&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e desembolsos</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='cost-intelligence' && renderCostIntelligence()}
       {obraTab==='forecast' && year!=='all' && <div className="surface-card p-5 text-sm">A projeção final é global por contrato. Selecione Todos os anos para editá-la; no exercício use o fluxo projetado e os valores em aberto por vencimento.</div>}
       {obraTab==='forecast' && year==='all' && <FinalProjection key={obra.id} obraId={obra.id} paid={cashflowBreakdown.totalPago} received={displayedRevenue} payable={cashflowBreakdown.totalPendente} receivable={cashflowBreakdown.receitaAReceber} onOpenSchedule={() => setObraTab('schedule')} />}
@@ -1123,7 +1123,7 @@ export function ObraDashboard({
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado dos recebimentos' : provisionCost ? 'Lucro gerencial' : hasImportedCash ? 'Lucro' : variableContract ? 'Resultado (Medido − Gasto)' : 'Apuração (Contrato − Gasto)'}</span></span>
+              <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"><TrendingUp className="h-4 w-4" /></span><span>{usePaidMeasurements ? 'Resultado dos recebimentos' : provisionCost ? 'Saldo positivo gerencial' : hasImportedCash ? 'Saldo positivo' : variableContract ? 'Resultado (Medido − Gasto)' : 'Apuração (Contrato − Gasto)'}</span></span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold shrink-0 ${
                   isProfit
@@ -1136,12 +1136,12 @@ export function ObraDashboard({
                 {isProfit ? (
                   <>
                     <Smile className="h-4 w-4 text-emerald-600" />
-                    {hasImportedCash ? 'Saldo positivo' : 'Lucro'}
+                    {hasImportedCash ? 'Saldo positivo' : 'Saldo positivo'}
                   </>
                 ) : isLoss ? (
                   <>
                     <Frown className="h-4 w-4 text-rose-600" />
-                    {hasImportedCash ? 'Saldo negativo' : 'Prejuízo'}
+                    {hasImportedCash ? 'Saldo negativo' : 'Saldo negativo'}
                   </>
                 ) : (
                   <>
@@ -1393,7 +1393,7 @@ export function ObraDashboard({
                   ))}
                 </optgroup>
               )}
-              <option value="receita">Receitas / Medições</option>
+              <option value="receita">Recebimentos / Medições</option>
             </select>
 
             {obra.costCenters.length > 1 && (
@@ -1404,7 +1404,7 @@ export function ObraDashboard({
                 className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700 focus:border-blue-700 focus:outline-none"
               >
                 <option value="todos">Todos os Centros</option>
-                <option value="receita">Apenas Receitas / Medições</option>
+                <option value="receita">Apenas Recebimentos / Medições</option>
                 {obra.costCenters.map((cc) => (
                   <option key={cc.id} value={cc.id}>
                     {cc.code} — {cc.name}

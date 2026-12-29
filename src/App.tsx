@@ -19,8 +19,6 @@ import {
   PanelLeftOpen,
   Plus,
   SlidersHorizontal,
-  TrendingDown,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { useAuth } from './contexts/AuthContext';
@@ -35,7 +33,10 @@ import type {
 import { planningClient } from './components/ManagementView';
 import type { BudgetItem } from './utils/budgetIntake';
 import { budgetAmount } from './utils/budgetIntake';
-import { computeObraSummary } from './utils/finance';
+import { belongsToYear } from './utils/financialYear';
+import { portfolioFinancialView } from './utils/portfolioFinancialView';
+import { usePortfolioFinancialData } from './components/usePortfolioFinancialData';
+import { computePortfolioKpiMetrics } from './utils/finance';
 import {
   ApiRequestError,
   createCostCenter,
@@ -122,6 +123,19 @@ export default function App() {
   const [schemaSetupMessage, setSchemaSetupMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [route, setRoute] = useState<ActiveRoute>({ view: 'portfolio' });
+  const data = usePortfolioFinancialData(obras, route.view);
+  const annualWorks = useMemo(() => obras.flatMap(obra => {
+    const view = portfolioFinancialView(obra, data.cashRows.filter(r => r.obra_id === obra.id), data.fiscalRows, true, financialYear);
+    return belongsToYear(view, financialYear) ? [{obra, balance: computePortfolioKpiMetrics([view]).caixaReal}] : [];
+  }), [obras, financialYear, data.cashRows, data.fiscalRows]);
+  const yearObras = useMemo(() => annualWorks.map(item=>item.obra), [annualWorks]);
+  const yearOptions = Array.from(new Set([2025,2026,2027,currentFinancialYear(),currentFinancialYear()+1,...data.cashRows.map(r=>Number(r.data_baixa?.slice(0,4))).filter(Boolean),...obras.flatMap(o=>[o.startDate,o.endDate,...o.lancamentos.flatMap(l=>[l.date,l.dueDate,l.settlementDate,l.competenceDate])].filter(Boolean).map(d=>Number(d!.slice(0,4))).filter(y=>y>=1990&&y<=2100))])).sort((a,b)=>b-a).map(y=><option key={y} value={String(y)}>{y}</option>);
+  function changeYear(next: string) {
+    setFinancialYear(next);
+    setRoute({view:'portfolio'});
+    setMobileMenuOpen(false);
+  }
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [strategyOpen, setStrategyOpen] = useState(() => {
     try { return window.localStorage.getItem('projetele_strategy_collapsed') !== '1'; }
@@ -563,7 +577,7 @@ export default function App() {
                   route.view === 'portfolio' ? 'text-blue-100' : 'text-slate-400'
                 }`}
               >
-                {obras.length}
+                {annualWorks.length}
               </span>
             )}
           </button>
@@ -665,6 +679,7 @@ export default function App() {
         </div>
 
         <div>
+          {!collapsed && <label className="block px-3 mb-3 text-xs text-slate-300">Exercício financeiro<select className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-800 p-2 text-sm font-semibold text-white" value={financialYear} onChange={e=>changeYear(e.target.value)}>{yearOptions}<option value="all">Todos os anos</option></select></label>}
           <div
             className={`flex items-center mb-2 ${
               collapsed ? 'justify-center px-0' : 'justify-between px-3'
@@ -672,7 +687,7 @@ export default function App() {
           >
             {!collapsed && (
               <span className="text-xs font-semibold text-slate-400">
-                Obras ({obras.length})
+                Obras ({annualWorks.length})
               </span>
             )}
             <button
@@ -691,18 +706,19 @@ export default function App() {
           </div>
 
           <div className="space-y-1">
-            {obras.map((obra) => {
-              const s = computeObraSummary(obra);
+            {!collapsed && data.financialReady && !annualWorks.length && <p className="px-3 text-xs text-slate-400">Sem obras neste exercício.</p>}
+            {annualWorks.map(({obra, balance}) => {
               const isSelected =
                 route.view === 'obra' && route.obraId === obra.id;
-              const isLoss = s.statusResultado === 'prejuizo';
+              const isLoss = balance < 0;
+              const label = !data.financialReady ? '—' : isLoss ? 'Saldo −' : balance > 0 ? 'Saldo +' : 'Saldo 0';
 
               if (collapsed) {
                 return (
                   <button
                     key={obra.id}
                     type="button"
-                    title={`${obra.code} · ${obra.name} (${isLoss ? 'Prejuízo' : 'Lucro'})`}
+                    title={`${obra.code} · ${obra.name} (${label})`}
                     onClick={() => {
                       setRoute({ view: 'obra', obraId: obra.id });
                       setMobileMenuOpen(false);
@@ -714,7 +730,7 @@ export default function App() {
                     }`}
                   >
                     <Building2
-                      className={`h-4 w-4 ${isLoss ? 'text-rose-400' : 'text-emerald-400'}`}
+                      className={`h-4 w-4 ${!data.financialReady || !balance ? 'text-slate-400' : isLoss ? 'text-rose-400' : 'text-emerald-400'}`}
                     />
                     <span className="mt-1 font-mono text-[10px] leading-none text-slate-300 truncate max-w-full">
                       {obra.code.replace(/^OBR-?/, '')}
@@ -749,20 +765,10 @@ export default function App() {
                     <span className="font-mono text-slate-400">{obra.code}</span>
                     <span
                       className={`inline-flex items-center gap-1 font-medium tabular-nums ${
-                        isLoss ? 'text-rose-400' : 'text-emerald-400'
+                        !data.financialReady || !balance ? 'text-slate-400' : isLoss ? 'text-rose-400' : 'text-emerald-400'
                       }`}
                     >
-                      {isLoss ? (
-                        <>
-                          <TrendingDown className="h-3 w-3" />
-                          Prejuízo
-                        </>
-                      ) : (
-                        <>
-                          <TrendingUp className="h-3 w-3" />
-                          Lucro
-                        </>
-                      )}
+                      {label}
                     </span>
                   </div>
                 </button>
@@ -927,7 +933,7 @@ export default function App() {
               )}
               {route.view === 'reports' && (
                 <span className="font-semibold text-slate-900 truncate">
-                  Relatórios Gerenciais (Custos, Previsto × Realizado e Receitas)
+                  Relatórios Gerenciais (Custos, Previsto × Realizado e Recebimentos)
                 </span>
               )}
               {route.view === 'ledger' && (
@@ -953,8 +959,8 @@ export default function App() {
           </div>
 
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 shrink-0">Exercício
-            <select aria-label="Exercício financeiro" value={financialYear} onChange={e=>setFinancialYear(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold">
-              {Array.from(new Set([2025,2026,2027,currentFinancialYear(),currentFinancialYear()+1,...obras.flatMap(o=>[o.startDate,o.endDate,...o.lancamentos.flatMap(l=>[l.date,l.dueDate,l.settlementDate,l.competenceDate])].filter(Boolean).map(d=>Number(d!.slice(0,4))).filter(y=>y>=1990&&y<=2100))])).sort((a,b)=>b-a).map(y=><option key={y} value={String(y)}>{y}</option>)}
+            <select aria-label="Exercício financeiro" value={financialYear} onChange={e=>changeYear(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold">
+              {yearOptions}
               <option value="all">Todos os anos</option>
             </select>
           </label>
@@ -1052,7 +1058,8 @@ export default function App() {
             >
               {route.view === 'portfolio' ? (
                 <PortfolioDashboard
-                  obras={obras}
+                  financialData={data}
+                  obras={yearObras}
                   customCategories={mergedCustomCategories}
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onNewObra={() => {
@@ -1219,7 +1226,8 @@ export default function App() {
                 </div>
               ) : (
                 <PortfolioDashboard
-                  obras={obras}
+                  financialData={data}
+                  obras={yearObras}
                   customCategories={mergedCustomCategories}
                   onSelectObra={(obraId) => setRoute({ view: 'obra', obraId })}
                   onNewObra={() => {

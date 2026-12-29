@@ -5,7 +5,7 @@ import type { CashRow } from '../utils/cashProjection';
 import type { FiscalMeasurement } from '../utils/portfolioFinancialView';
 
 /** Share the same complete ledger and fiscal data between dashboard and reports. */
-export function usePortfolioFinancialData(obras: Obra[]) {
+export function usePortfolioFinancialData(obras: Obra[], refresh = '') {
   const [cashRows, setCashRows] = useState<CashRow[]>([]);
   const [fiscalRows, setFiscalRows] = useState<FiscalMeasurement[]>([]);
   const [cashError, setCashError] = useState('');
@@ -37,8 +37,8 @@ export function usePortfolioFinancialData(obras: Obra[]) {
         setCashError('');
         setLoadedKey(idsKey);
       }
-    })().catch(error => { if (active) setCashError(error.message || String(error)); });
+    })().catch(error => { if (active) setLoadedKey(null); if (active) setCashError(error.message || String(error)); });
     return () => { active = false; };
-  }, [idsKey]);
+  }, [idsKey, refresh]);
   return { cashRows, fiscalRows, cashError, financialReady: loadedKey === idsKey };
 }
