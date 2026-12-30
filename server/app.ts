@@ -1,3 +1,4 @@
+import {validReserveBreakdown} from '../src/utils/encargoReserve.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { resolveReceiptSettlement } from '../src/utils/receiptSettlement.js';
 import fs from 'fs';
@@ -486,6 +487,7 @@ interface DbLancamentoRow {
   due_date?: string | null;
   settlement_date?: string | null;
   expected_net_amount?: number | string | null;
+  reserve_breakdown?: Lancamento['reserveBreakdown'] | null;
   status: LancamentoPaymentStatus;
   created_at?: string;
 }
@@ -622,6 +624,7 @@ function mapDbLancamento(row: DbLancamentoRow): Lancamento {
     ...(row.due_date ? {dueDate:row.due_date} : {}),
     ...(row.settlement_date ? {settlementDate:row.settlement_date} : {}),
     ...(row.expected_net_amount == null ? {} : {expectedNetAmount:Number(row.expected_net_amount)}),
+    ...(row.reserve_breakdown ? {reserveBreakdown:row.reserve_breakdown} : {}),
     status: row.status,
   };
 }
@@ -679,7 +682,7 @@ async function fetchAllObrasFromSupabase(sb: SupabaseClient): Promise<Obra[]> {
     sb
       .from('lancamentos')
       .select(
-        'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, received_amount, competence_date, due_date, settlement_date, expected_net_amount, status, created_at'
+        'id, obra_id, cost_center_id, user_id, cost_category, type, entry_date, description, unit, quantity, unit_price, supplier_or_client, document_number, amount, received_amount, competence_date, due_date, settlement_date, expected_net_amount, reserve_breakdown, status, created_at'
       )
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false }),
@@ -812,6 +815,7 @@ const VALID_ENTRY_STATUSES: LancamentoPaymentStatus[] = [
   'Pago',
   'Pendente',
   'Previsto',
+  'Reservado',
 ];
 
 export function createApiApp(): express.Express {
@@ -1666,6 +1670,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
+      if(status==='Reservado' && (type!=='custo_realizado'||!validReserveBreakdown(body.reserveBreakdown,amount)||body.settlementDate||body.dueDate||!body.competenceDate||!['Mão de Obra Direta','Mão de Obra Indireta'].includes(body.costCategory))){res.status(400).json({error:'Reserva exige competência, MOD/MOI e discriminação dos encargos; não pode ter baixa ou vencimento.'});return;}
       let receivedAmount: number | undefined;
       if (type === 'receita') {
         const submitted = body.receivedAmount !== undefined ? parseNonNegativeNumber(body.receivedAmount) : undefined;
@@ -1771,6 +1776,7 @@ export function createApiApp(): express.Express {
           ...(body.dueDate ? {dueDate:body.dueDate} : {}),
           ...(body.settlementDate ? {settlementDate:body.settlementDate} : {}),
           ...(body.expectedNetAmount != null && type==='receita' ? {expectedNetAmount:Number(body.expectedNetAmount)} : {}),
+          ...(status==='Reservado'?{reserveBreakdown:body.reserveBreakdown}:{}),
           status,
         };
 
@@ -1791,6 +1797,7 @@ export function createApiApp(): express.Express {
           due_date:entry.dueDate??null,
           settlement_date:entry.settlementDate??null,
           expected_net_amount:entry.expectedNetAmount??null,
+          reserve_breakdown:entry.reserveBreakdown??null,
           status: entry.status,
         };
         if (entry.unit !== undefined) insertPayload.unit = entry.unit;
@@ -1849,6 +1856,7 @@ export function createApiApp(): express.Express {
           ...(body.dueDate ? {dueDate:body.dueDate} : {}),
           ...(body.settlementDate ? {settlementDate:body.settlementDate} : {}),
           ...(body.expectedNetAmount != null && type==='receita' ? {expectedNetAmount:Number(body.expectedNetAmount)} : {}),
+          ...(status==='Reservado'?{reserveBreakdown:body.reserveBreakdown}:{}),
         status,
       };
 
@@ -2052,6 +2060,13 @@ export function createApiApp(): express.Express {
           updates.received_amount = settlement.receivedAmount;
           updates.status = settlement.status;
         }
+        const effectiveStatus=updates.status??existing.status;
+        if(existing.status==='Reservado'&&effectiveStatus!=='Reservado'){res.status(400).json({error:'Não transforme reserva em pagamento. Registre a liberação na reserva e o pagamento efetivo separadamente.'});return;}
+        if(effectiveStatus==='Reservado'){
+          const detail=body.reserveBreakdown??existing.reserve_breakdown;
+          if(type!=='custo_realizado'||!validReserveBreakdown(detail,Number(updates.amount??existing.amount))||!['Mão de Obra Direta','Mão de Obra Indireta'].includes(String(updates.cost_category??existing.cost_category))){res.status(400).json({error:'Confira a composição e o tipo de mão de obra da reserva.'});return;}
+          updates.reserve_breakdown=detail;updates.settlement_date=null;updates.due_date=null;
+        }else updates.reserve_breakdown=null;
         const { data: updatedRow, error: updErr } = await sb
           .from('lancamentos')
           .update(updates)
@@ -2093,6 +2108,7 @@ export function createApiApp(): express.Express {
         else entry.expectedNetAmount=Number(body.expectedNetAmount);
       }
       if(type!=='receita') delete entry.expectedNetAmount;
+      if(entry.status==='Reservado'||body.status==='Reservado'){res.status(400).json({error:'Reservas exigem banco de dados conectado.'});return;}
       const previousReceipt = entry.type === 'receita'
         ? {amount: entry.amount, receivedAmount: entry.receivedAmount, status: entry.status}
         : undefined;

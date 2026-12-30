@@ -1565,8 +1565,9 @@ test('provisão de impostos fica visível como reserva, sem desembolso ou custo 
   const rows=financialMovementRows(obra,[]);
   assert.equal(rows.length,1);
   assert.equal(rows[0].debito,0);
-  assert.equal(rows[0].pendingAmount,100);
-  assert.equal(rows[0].status,'Pendente');
+  assert.equal(rows[0].pendingAmount,undefined);
+  assert.equal(rows[0].reservedAmount,100);
+  assert.equal(rows[0].status,'Reservado');
   assert.equal(portfolioFinancialView(obra,[],[],true).reportingPendingCosts?.length,0);
  }
 });
@@ -1583,4 +1584,19 @@ test('SV05 não recria baixas gerenciais excluídas de férias e 13º e mantém 
  assert.equal(obraFromCash(obra,[]).lancamentos.reduce((n,e)=>n+e.amount,0),50);
  assert.equal(financialMovementRows(obra,[]).reduce((n,e)=>n+e.debito,0),50);
  assert.equal(portfolioFinancialView(obra,[],[],true).lancamentos.length,1);
+});
+
+test('reserva separa os encargos e libera apenas a parcela documentada, preservando o registro',async()=>{
+ const {reserveAmounts,validReserveBreakdown}=await import('./encargoReserve');
+ const {financialMovementRows,obraFromCash}=await import('./cashProjection');
+ const reserveBreakdown={vacationCents:6000,bonusCents:4000,bonusReleasedOn:'2026-12-30',bonusReference:'Guia conferida'};
+ assert.equal(validReserveBreakdown(reserveBreakdown,100),true);
+ assert.equal(validReserveBreakdown({...reserveBreakdown,bonusReference:''},100),false);
+ assert.equal(reserveAmounts({amount:100,reserveBreakdown},'2026-11-30').remaining,10000);
+ assert.equal(reserveAmounts({amount:100,reserveBreakdown}).remaining,6000);
+ const provision={...sampleProfitObra.lancamentos[0],id:'reserve',type:'custo_realizado' as const,status:'Reservado' as const,description:'Encargos',amount:100,reserveBreakdown};
+ const obra={...sampleProfitObra,lancamentos:[provision]};
+ assert.equal(obraFromCash(obra,[]).lancamentos.length,0);
+ assert.equal(financialMovementRows(obra,[])[0].reservedAmount,60);
+ assert.equal(financialMovementRows(obra,[])[0].debito,0);
 });

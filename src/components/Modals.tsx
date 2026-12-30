@@ -1,3 +1,5 @@
+import {validReserveBreakdown,reserveAmounts} from '../utils/encargoReserve';
+import {isTaxProvisionEntry} from '../utils/cashProjection';
 import { useRegistrationYear, useFinancialYear, currentFinancialYear } from './FinancialYear';
 import { budgetAmount, readBudget, type BudgetItem } from '../utils/budgetIntake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -988,6 +990,9 @@ export function EntryModal({
   const [received, setReceived] = useState('');
   const [amount, setAmount] = useState('');
   const [status, setStatus] = useState<LancamentoPaymentStatus>('Pago');
+  const [reserveKind,setReserveKind]=useState<'vacation'|'bonus'>('vacation');
+  const [reserveData,setReserveData]=useState<import('../types/construction').EncargoReserve|undefined>(undefined);
+  const reserveLocked=!!initialEntry&&isTaxProvisionEntry(initialEntry);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -1022,7 +1027,7 @@ export function EntryModal({
     if (initialEntry) {
       if (initialEntry.type === 'custo_previsto') {
         basePrevisto = Math.max(0, Math.round((basePrevisto - initialEntry.amount) * 100) / 100);
-      } else if (initialEntry.type === 'custo_realizado') {
+      } else if (initialEntry.type === 'custo_realizado' && !isTaxProvisionEntry(initialEntry)) {
         baseGasto = Math.max(0, Math.round((baseGasto - initialEntry.amount) * 100) / 100);
       }
     }
@@ -1032,7 +1037,7 @@ export function EntryModal({
         ? Math.round((basePrevisto + draftAmount) * 100) / 100
         : basePrevisto;
     const projectedGasto =
-      type === 'custo_realizado'
+      type === 'custo_realizado' && status!=='Reservado'
         ? Math.round((baseGasto + draftAmount) * 100) / 100
         : baseGasto;
 
@@ -1045,7 +1050,7 @@ export function EntryModal({
       projectedSaldoMeta: Math.round((projectedPrevisto - projectedGasto) * 100) / 100,
       draftAmount,
     };
-  }, [selectedObra, amount, type, initialEntry]);
+  }, [selectedObra, amount, type, status, initialEntry]);
 
   const entryWasOpenRef = useRef(false);
 
@@ -1107,7 +1112,9 @@ export function EntryModal({
       setDocumentNumber(initialEntry.documentNumber);
       setAmount(String(initialEntry.amount));
       setReceived(String(initialEntry.receivedAmount ?? (initialEntry.status === 'Pago' ? initialEntry.amount : 0)));
-      setStatus(initialEntry.status);
+      setStatus(isTaxProvisionEntry(initialEntry)?'Reservado':initialEntry.status);
+      setReserveData(initialEntry.reserveBreakdown);
+      setReserveKind(initialEntry.reserveBreakdown?.bonusCents&&!initialEntry.reserveBreakdown?.vacationCents?'bonus':'vacation');
     } else {
       const initialCcId = defaultCostCenterId || pool[0]?.id || '';
       const matchedCc = pool.find((c) => c.id === initialCcId);
@@ -1128,6 +1135,7 @@ export function EntryModal({
       setAmount('');
       setReceived('');
       setStatus(defaultType === 'custo_previsto' ? 'Previsto' : defaultType === 'receita' ? 'Pendente' : 'Pago');
+      setReserveData(undefined);setReserveKind('vacation');
     }
   }, [isOpen, initialEntry, defaultCostCenterId, defaultType, defaultObraId, obras, costCenters, knownCategories]);
 
@@ -1220,7 +1228,7 @@ export function EntryModal({
     }
 
     if(type!=='custo_previsto'&&(status==='Pago'||type==='receita'&&parsedReceived>0)&&!settlement){setError('Informe a data efetiva da baixa.');return;}
-    if(type!=='custo_previsto'&&status!=='Pago'&&!due){setError('Informe o vencimento previsto.');return;}
+    if(type!=='custo_previsto'&&status!=='Pago'&&status!=='Reservado'&&!due){setError('Informe o vencimento previsto.');return;}
     if(expectedNet!==''&&(!Number.isFinite(Number(expectedNet))||Number(expectedNet)<0||Number(expectedNet)>parsedAmount)){setError('Valor líquido previsto deve estar entre zero e o valor bruto.');return;}
     const roundedQty = Math.round(parsedQty * 10000) / 10000;
     const rawUnitPrice = Number(unitPrice);
@@ -1229,6 +1237,10 @@ export function EntryModal({
         ? Math.round(rawUnitPrice * 100) / 100
         : Math.round((parsedAmount / roundedQty) * 100) / 100;
 
+    const reserveDetail=status==='Reservado'?(reserveData??{vacationCents:reserveKind==='vacation'?Math.round(parsedAmount*100):0,bonusCents:reserveKind==='bonus'?Math.round(parsedAmount*100):0,source:'Lançamento manual'}):undefined;
+    if(reserveLocked&&type!=='custo_realizado'){setError('Preserve o tipo do provisionamento.');return;}
+    if(reserveLocked&&status!=='Reservado'){setError('A reserva não pode ser convertida em pagamento.');return;}
+    if(status==='Reservado'&&(type!=='custo_realizado'||!['Mão de Obra Direta','Mão de Obra Indireta'].includes(resolvedCostCategory)||!competence||!validReserveBreakdown(reserveDetail,parsedAmount))){setError('Informe MOD/MOI, competência e composição válida. Para liberar, informe data e referência; o valor original deve permanecer igual.');return;}
     setSubmitting(true);
     try {
       await onSave(
@@ -1238,7 +1250,8 @@ export function EntryModal({
           costCategory: type === 'receita' ? undefined : resolvedCostCategory || 'Geral',
           date,
           competenceDate:competence||date,
-          dueDate:type==='custo_previsto'?null:due||null,
+          dueDate:type==='custo_previsto'||status==='Reservado'?null:due||null,
+          ...(reserveDetail?{reserveBreakdown:reserveDetail}:{}),
           settlementDate:type!=='custo_previsto'&&(status==='Pago'||type==='receita'&&parsedReceived>0)?settlement:null,
           expectedNetAmount:type==='receita' ? (!initialEntry ? parsedAmount : expectedNet!==''?Number(expectedNet):null) : null,
           description: description.trim(),
@@ -1772,8 +1785,8 @@ export function EntryModal({
 
           <div className="rounded-lg border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-xs font-semibold">Competência / mês de referência<input type="date" value={competence} onChange={e=>setCompetence(e.target.value)} required className="mt-1 block w-full rounded border p-2"/></label>
-            {type!=='custo_previsto'&&<label className="text-xs font-semibold">Vencimento<input type="date" value={due} onChange={e=>setDue(e.target.value)} required={status!=='Pago'} className="mt-1 block w-full rounded border p-2"/></label>}
-            {type!=='custo_previsto'&&<label className="text-xs font-semibold">Data efetiva da baixa (recebido / pago)<input type="date" value={settlement} onChange={e=>setSettlement(e.target.value)} required={status==='Pago'||type==='receita'&&Number(received)>0} className="mt-1 block w-full rounded border p-2"/></label>}
+            {type!=='custo_previsto'&&status!=='Reservado'&&<label className="text-xs font-semibold">Vencimento<input type="date" value={due} onChange={e=>setDue(e.target.value)} required={status!=='Pago'} className="mt-1 block w-full rounded border p-2"/></label>}
+            {type!=='custo_previsto'&&status!=='Reservado'&&<label className="text-xs font-semibold">Data efetiva da baixa (recebido / pago)<input type="date" value={settlement} onChange={e=>setSettlement(e.target.value)} required={status==='Pago'||type==='receita'&&Number(received)>0} className="mt-1 block w-full rounded border p-2"/></label>}
             {type!=='custo_previsto' && settlement && (status==='Pago'||Number(received)>0) && year!=='all' && settlement.slice(0,4)!==year && <p role="status" className="sm:col-span-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A data de baixa coloca este lançamento em {settlement.slice(0,4)}. Ele não aparecerá no caixa de {year}.</p>}
             {type==='receita'&&initialEntry&&<label className="text-xs font-semibold">Valor líquido previsto (após retenções)<input type="number" min="0" step="0.01" value={expectedNet} onChange={e=>setExpectedNet(e.target.value)} placeholder="Se desconhecido, deixe em branco" className="mt-1 block w-full rounded border p-2"/></label>}
             <p className="sm:col-span-2 text-xs text-slate-500">Competência identifica a origem do documento. A baixa registra o pagamento ou recebimento. O histórico inclui todos os anos.</p>
@@ -1823,6 +1836,7 @@ export function EntryModal({
               ) : (
                 <select
                   id="entry-status"
+                  disabled={reserveLocked}
                   value={status}
                   onChange={(e) => setStatus(e.target.value as LancamentoPaymentStatus)}
                   className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
@@ -1833,11 +1847,13 @@ export function EntryModal({
                   <option value="Pendente">
                     {type === 'receita' ? 'Pendente (A Receber)' : 'Pendente (a desembolsar)'}
                   </option>
+                  {type==='custo_realizado'&&<option value="Reservado">Reservado no caixa — encargos</option>}
                 </select>
               )}
             </div>
           </div>
 
+          {status==='Reservado'&&<div className="rounded-lg border border-blue-200 bg-blue-50 p-4 space-y-3"><h3 className="font-semibold">Provisionamento de encargos</h3><p className="text-xs text-slate-700">Não é pagamento nem conta a pagar. O valor original permanece no histórico; a liberação exige data e referência do documento de pagamento ou conciliação.</p>{!reserveData?<label className="grid gap-1 text-sm">Tipo de encargo<select className="rounded border p-2" value={reserveKind} onChange={e=>setReserveKind(e.target.value as typeof reserveKind)}><option value="vacation">Encargos sobre férias</option><option value="bonus">Encargos sobre 13º salário</option></select></label>:<>{(['vacation','bonus'] as const).filter(k=>reserveData[k==='vacation'?'vacationCents':'bonusCents']>0).map(k=>{const dateKey=k==='vacation'?'vacationReleasedOn':'bonusReleasedOn',refKey=k==='vacation'?'vacationReference':'bonusReference';return <div key={k} className="grid gap-2 rounded border bg-white p-3 sm:grid-cols-2"><strong className="sm:col-span-2 text-sm">{k==='vacation'?'Encargos de férias':'Encargos de 13º'} — {formatCurrency(reserveData[k==='vacation'?'vacationCents':'bonusCents']/100)}</strong><label className="text-xs">Data de liberação (se conciliado)<input className="block w-full rounded border p-2" type="date" value={reserveData[dateKey]||''} onChange={e=>setReserveData({...reserveData,[dateKey]:e.target.value||undefined})}/></label><label className="text-xs">Documento / referência da liberação<input className="block w-full rounded border p-2" maxLength={160} value={reserveData[refKey]||''} onChange={e=>setReserveData({...reserveData,[refKey]:e.target.value||undefined})}/></label></div>})}<p className="text-sm font-semibold">Saldo reservado: {formatCurrency(reserveAmounts({amount:Number(amount),reserveBreakdown:reserveData}).remaining/100)}</p></>}</div>}
           <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
             <button
               type="button"

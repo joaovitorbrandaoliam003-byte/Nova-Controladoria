@@ -1,3 +1,4 @@
+import {reserveAmounts} from './encargoReserve';
 import {ADVANCE,REPAYMENT,isAdvance} from './advances';
 import type {Lancamento,Obra} from '../types/construction';
 import type {FinancialRow} from './financialImport';
@@ -59,9 +60,9 @@ export function isTaxPassThroughRow(obra: Obra, row: FinancialRow): boolean {
 }
 
 /** A provisão de encargos é reserva informativa, nunca baixa de caixa. */
-export function isTaxProvisionEntry(entry: Pick<Lancamento,'type'|'description'|'documentNumber'|'supplierOrClient'>): boolean {
+export function isTaxProvisionEntry(entry: Pick<Lancamento,'type'|'description'|'documentNumber'|'supplierOrClient'|'status'>): boolean {
  const norm=(v:string)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
- return entry.type==='custo_realizado' && (norm(entry.supplierOrClient)==='provisaodeimpostos'||norm(entry.documentNumber).startsWith('provimpostos')||norm(entry.description).startsWith('provisaodeimpostos'));
+ return entry.type==='custo_realizado' && (entry.status==='Reservado'||norm(entry.supplierOrClient)==='provisaodeimpostos'||norm(entry.documentNumber).startsWith('provimpostos')||norm(entry.description).startsWith('provisaodeimpostos'));
 }
 
 /** Lote gerencial indevido do SV05, que não representa recibos ou baixas bancárias. */
@@ -109,13 +110,13 @@ export function manualCashRows(obra: Obra, imported: FinancialRow[]): (Financial
 }
 
 /** Unified ledger presentation; pending amounts never enter cash totals. */
-export type MovementRow = FinancialRow & {id?:string;manualId?:string;status?:'Pago'|'Pendente';pendingAmount?:number};
+export type MovementRow = FinancialRow & {id?:string;manualId?:string;status?:'Pago'|'Pendente'|'Reservado';pendingAmount?:number;reservedAmount?:number};
 export function financialMovementRows(obra:Obra, imported:FinancialRow[]):MovementRow[] {
  const paid = manualCashRows(obra, imported);
  const visible = new Set(paid.map(r=>r.manualId));
  const result:MovementRow[] = imported.map(r=>({...r,status:'Pago'}));
  const norm=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
- for(const entry of obra.lancamentos.filter(l=>l.type==='custo_realizado' && ['Pago','Pendente'].includes(l.status) && !isObsoleteGerPayrollEntry(obra.id,l))){
+ for(const entry of obra.lancamentos.filter(l=>l.type==='custo_realizado' && ['Pago','Pendente','Reservado'].includes(l.status) && !isObsoleteGerPayrollEntry(obra.id,l))){
   if(visible.has(entry.id)) continue;
   const provision=isTaxProvisionEntry(entry);
   if(entry.status==='Pago'&&!provision){
@@ -124,7 +125,7 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
    if(entry.amount!==0) continue;
   }
   const nature=resolveCashCostNature(obra,entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral');
-  result.push({id:'manual:'+entry.id,manualId:entry.id,status:!provision&&entry.status==='Pago'?'Pago':'Pendente',pendingAmount:provision||entry.status==='Pendente'?entry.amount:0,data_baixa:provision?(entry.competenceDate||entry.date):entry.status==='Pago'?(entry.settlementDate||entry.date):(entry.dueDate||entry.date),vencimento:entry.dueDate||null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
+  result.push({id:'manual:'+entry.id,manualId:entry.id,status:provision?'Reservado':entry.status==='Pago'?'Pago':'Pendente',...(provision?{reservedAmount:reserveAmounts(entry).remaining/100}:{pendingAmount:entry.status==='Pendente'?entry.amount:undefined}),data_baixa:provision?(entry.competenceDate||entry.date):entry.status==='Pago'?(entry.settlementDate||entry.date):(entry.dueDate||entry.date),vencimento:entry.dueDate||null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
  }
  for (const e of obraFromCash(obra,imported,true).lancamentos) {
    if(e.type!=='receita'||e.id.startsWith('imported-cash:')||!e.amount)continue;

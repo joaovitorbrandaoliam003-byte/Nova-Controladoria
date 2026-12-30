@@ -339,7 +339,7 @@ test('relatório mantém encargos provisionados por competência e natureza fora
  assert.equal(reserve.rowCount,3);
  assert.equal(reserve.getCell('D2').value,100);
  assert.equal(reserve.getCell('D3').value,200);
- assert.equal(reserve.getCell('E2').value,0);
- assert.equal(reserve.getCell('E3').value,0);
+ assert.equal(reserve.getCell('I2').value,0);
+ assert.equal(reserve.getCell('I3').value,0);
  assert.equal(workbook.getWorksheet('Lançamentos')?.rowCount,2);
 });

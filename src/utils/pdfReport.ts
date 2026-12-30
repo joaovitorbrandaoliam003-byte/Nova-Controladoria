@@ -1,3 +1,4 @@
+import {reserveAmounts} from './encargoReserve';
 import {classifyLaborPayment,laborLabels,laborKeys,type LaborKey} from './laborPayments';
 import {measuredCash,receiptShare} from './measuredCash';
 import {ADVANCE,advanceEntry,isAdvance} from './advances';
@@ -1483,7 +1484,7 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
   for(const entry of report.taxProvisions){
     const nature=entry.costCategory?.trim()||report.obra.costCenters.find(c=>c.id===entry.costCenterId)?.category?.trim()||'Geral';
     const r=get(nature,entry.competenceDate||entry.date);
-    if(r)r.taxCents+=Math.round(entry.amount*100);
+    if(r)r.taxCents+=reserveAmounts(entry,report.range.to||undefined).remaining;
   }
   for(const accrual of accruals){
     if((report.range.from&&accrual.competencia<report.range.from)||(report.range.to&&accrual.competencia>report.range.to))continue;
@@ -2092,9 +2093,9 @@ export async function buildObraReportWorkbook(report: ObraReport) {
       row.measured === null ? null : (Math.round(row.measured * 100) - Math.round(row.received * 100)) / 100]), [5, 6, 7, 9]);
   addSheet('Orçamento por natureza', ['Natureza', 'Orçado (R$)', 'Gasto (R$)', 'Diferença (R$)'],
     categories.map(row => [row.category, row.previsto, row.realizado, row.previsto - row.realizado]), [2, 3, 4]);
-  if(taxProvisions.length) addSheet('Provisões de impostos', ['Competência','Natureza','Documento','Valor provisionado (R$)','Desembolso (R$)','Situação'],
+  if(taxProvisions.length) addSheet('Provisões de impostos', ['Competência','Natureza','Documento','Original (R$)','Encargos férias (R$)','Encargos 13º (R$)','Liberado (R$)','Reservado (R$)','Desembolso (R$)'],
     taxProvisions.slice().sort((a,b)=>(a.competenceDate||a.date).localeCompare(b.competenceDate||b.date)||(a.costCategory||'').localeCompare(b.costCategory||''))
-      .map(row=>[formatDateBR(row.competenceDate||row.date),row.costCategory||'',row.documentNumber,row.amount,0,'Provisionado — sem saída de caixa']),[4,5]);
+      .map(row=>{const a=reserveAmounts(row,report.range.to||undefined);return [formatDateBR(row.competenceDate||row.date),row.costCategory||'',row.documentNumber,row.amount,(row.reserveBreakdown?.vacationCents??0)/100,(row.reserveBreakdown?.bonusCents??0)/100,a.released/100,a.remaining/100,0];}),[4,5,6,7,8,9]);
   return workbook;
 }
 

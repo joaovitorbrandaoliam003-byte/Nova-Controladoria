@@ -1,3 +1,4 @@
+import {isTaxProvisionEntry} from './cashProjection';
 import {
   CORE_COST_PILLARS,
   type CategoryCostSummary,
@@ -106,7 +107,7 @@ export function computeCentroCustoSummary(
 
   // Custo Realizado = somente gastos efetivos (custo_realizado)
   const realizado = ccLancamentos
-    .filter((l) => l.type === 'custo_realizado')
+    .filter((l) => l.type === 'custo_realizado' && !isTaxProvisionEntry(l))
     .reduce((acc, l) => acc + l.amount, 0);
 
   const totalProjetado = realizado;
@@ -167,7 +168,7 @@ export function withApprovedBudget(obra: Obra): Obra {
 export function computeObraSummary(obra: Obra): ObraSummary {
   obra = withApprovedBudget(obra);
   const totalRealizadoGeral = obra.lancamentos
-    .filter((l) => l.type === 'custo_realizado')
+    .filter((l) => l.type === 'custo_realizado' && !isTaxProvisionEntry(l))
     .reduce((acc, l) => acc + l.amount, 0);
 
   let centrosCusto = obra.costCenters.map((cc) =>
@@ -182,7 +183,7 @@ export function computeObraSummary(obra: Obra): ObraSummary {
   const totalPrevisto = Math.round((orcamentoBase + totalLancamentosPrevistos) * 100) / 100;
   // A settled expense remains cash even without an assigned budget or center.
   const totalRealizado = obra.financialBasis==='cash'
-    ? obra.lancamentos.filter(l=>l.type==='custo_realizado').reduce((a,l)=>a+Math.round(l.amount*100),0)/100
+    ? obra.lancamentos.filter(l=>l.type==='custo_realizado' && !isTaxProvisionEntry(l)).reduce((a,l)=>a+Math.round(l.amount*100),0)/100
     : centrosCusto.reduce((acc, cc) => acc + cc.realizado, 0);
   const totalComprometido = totalRealizado;
   const variableContract = obra.contractMode === 'variable';
@@ -609,7 +610,7 @@ export function computeObraCostTimeline(
   const { plannedStart, plannedEnd } = getPlannedMonthRange(obra);
 
   const costEntries = obra.lancamentos.filter((l) => {
-    if (l.type !== 'custo_realizado' && l.type !== 'custo_previsto') return false;
+    if (isTaxProvisionEntry(l) || (l.type !== 'custo_realizado' && l.type !== 'custo_previsto')) return false;
     if (costCenterId && l.costCenterId !== costCenterId) return false;
     return true;
   });
@@ -752,7 +753,7 @@ export function computeObraMonthComparison(
           .filter(
             (l) =>
               l.costCenterId === cc.id &&
-              l.type === 'custo_realizado' &&
+              l.type === 'custo_realizado' && !isTaxProvisionEntry(l) &&
               toMonthKey(l.date) === monthKey
           )
           .reduce((acc, l) => acc + l.amount, 0) * 100
@@ -817,7 +818,7 @@ export function computeObraMonthComparison(
 export function pickDefaultComparisonMonth(obra: Obra): string {
   const months = getObraScheduleMonths(obra);
   const realizedMonths = obra.lancamentos
-    .filter((l) => l.type === 'custo_realizado')
+    .filter((l) => l.type === 'custo_realizado' && !isTaxProvisionEntry(l))
     .map((l) => toMonthKey(l.date))
     .filter((mk): mk is string => Boolean(mk))
     .sort();
@@ -996,7 +997,7 @@ export function computeCategoryBreakdown(
       };
       if (l.type === 'custo_previsto') {
         current.lancamentosPrevistos += l.amount;
-      } else if (l.type === 'custo_realizado') {
+      } else if (l.type === 'custo_realizado' && !isTaxProvisionEntry(l)) {
         current.realizado += l.amount;
       }
       buckets.set(cat, current);
@@ -1324,7 +1325,7 @@ export function computeExpenseReport(
     let obraItens = 0;
 
     for (const l of obra.lancamentos) {
-      if (l.type === 'receita') continue;
+      if (l.type === 'receita' || isTaxProvisionEntry(l)) continue;
       if (entryTypeFilter && l.type !== entryTypeFilter) continue;
       if (statusFilter && l.status !== statusFilter) continue;
 
@@ -2008,7 +2009,7 @@ export function computePortfolioKpiMetrics(obras: Obra[]): PortfolioKpiMetrics {
   let pendenciasAPagarCount = 0;
   let pendenciasAReceberCount = 0;
   for (const obra of obras) {
-    pendenciasAPagarCount += (obra.reportingPendingCosts ?? obra.lancamentos).filter(l => l.type === 'custo_realizado' && l.status !== 'Pago').length;
+    pendenciasAPagarCount += (obra.reportingPendingCosts ?? obra.lancamentos).filter(l => l.type === 'custo_realizado' && l.status === 'Pendente' && !isTaxProvisionEntry(l)).length;
     pendenciasAReceberCount += (obra.reportingPendingReceipts ?? obra.reportingMeasurements ?? obra.lancamentos).filter(l => l.type === 'receita' && l.status !== 'Pago').length;
   }
   const pendenciasFinanceirasTotal = Math.round((custoAPagar + receitaAReceber) * 100) / 100;

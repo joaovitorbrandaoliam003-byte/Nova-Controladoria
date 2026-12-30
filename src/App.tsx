@@ -1,3 +1,4 @@
+import {isTaxProvisionEntry} from './utils/cashProjection';
 import {isAdvance} from './utils/advances';
 import {docKey} from './utils/operation';
 import {OperationContext,useOperations} from './components/OperationPanel';
@@ -436,7 +437,7 @@ export default function App() {
   };
 
   const handleToggleEntryStatus = async (obraId: string, entry: Lancamento) => {
-    if (entry.type === 'custo_previsto') return;
+    if (entry.type === 'custo_previsto' || isTaxProvisionEntry(entry)) return;
     setActionError('');
     try {
       const nextStatus = entry.status === 'Pago' ? 'Pendente' : 'Pago';
