@@ -239,17 +239,17 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
    && !/^Salário líquido — FPG .* — conciliado com folha$/.test(row.descricao_controladoria ?? '')
  );
  const display = (row: FinancialRow) => asMovement(row, obraId);
- const descriptionFilterOf=(row:ConsultaRow)=>poolOriginFilter(row,obraId)??descricaoCurta(row);
- const planFilterOf=(row:ConsultaRow)=>poolOriginFilter(row,obraId)??row.plano_financeiro;
- const originOptions=obraId==='obra-659445b8'?[...POOL_ORIGIN_FILTERS]:[];
- const uniqueFilterOptions=(values:string[])=>Array.from(new Set([...values,...originOptions])).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'}));
- const descricoes=uniqueFilterOptions(combined.map(descriptionFilterOf));
- const planos=uniqueFilterOptions(combined.map(planFilterOf));
  const isTaxProvision=(r:ConsultaRow)=>!r.fpgTipo
    && (Number(r.debito)!==0||Number(r.pendingAmount)>0)
    && (normalizeSearch(r.contraparte)==='provisaodeimpostos'
       ||normalizeSearch(r.documento).startsWith('provimpostos')
       ||normalizeSearch(r.descricao_controladoria ?? '').startsWith('provisaodeimpostos'));
+ const descriptionFilterOf=(row:ConsultaRow)=>isTaxProvision(row)?'Provisão de impostos':poolOriginFilter(row,obraId)??descricaoCurta(row);
+ const planFilterOf=(row:ConsultaRow)=>poolOriginFilter(row,obraId)??row.plano_financeiro;
+ const originOptions=obraId==='obra-659445b8'?[...POOL_ORIGIN_FILTERS]:[];
+ const uniqueFilterOptions=(values:string[])=>Array.from(new Set([...values,...originOptions])).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'}));
+ const descricoes=uniqueFilterOptions(combined.map(descriptionFilterOf));
+ const planos=uniqueFilterOptions(combined.map(planFilterOf));
  const isFgtsFolha=(r:ConsultaRow)=>!r.fpgTipo && r.plano_financeiro==='Encargos Sociais FGTS' && descricaoCurta(r)==='FGTS FOLHA' && Number(r.debito)!==0;
  const options=[...new Set([...budgetItems,...combined.map(natureOf),...folha.map(r=>r.natureza),selectedCategory].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
  const categoryOptions=[...new Set([...categories,...options,editing?.category].filter((c):c is string=>!!c))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
@@ -272,7 +272,8 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  const t=totals(active);
  const advanced=active.filter(isAdvance).reduce((n,r)=>n+Math.round(r.credito*100),0);
  const credited=t.credito;
- const commitments=active.reduce((s,r)=>s+Math.round((r.pendingAmount??0)*100),0);
+ const reservedTax=active.filter(isTaxProvision).reduce((s,r)=>s+Math.round(Number(r.pendingAmount||r.debito)*100),0);
+ const commitments=active.filter(r=>!isTaxProvision(r)).reduce((s,r)=>s+Math.round((r.pendingAmount??0)*100),0);
  const porVerba=!preview && active.length>0 && active.every(r=>r.fpgTipo==='ferias'||r.fpgTipo==='decimo');
  const repassesRetidos = preview ? 0 : active.reduce((sum,r)=>sum+(isTaxPassThroughRow(obra,r)?Math.round(Number(r.debito)*100):0),0);
  const despesasLiquidas=active.reduce((sum,r)=>sum+(!preview&&isTaxPassThroughRow(obra,r)?0:Math.round(r.debito*100)),0);
@@ -388,7 +389,7 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
  {folhaErro&&<span role="alert" className="text-sm text-rose-700">Folha: {folhaErro}</span>}</div>}
  {!preview && (modo==="ferias" || modo==="decimo" || modo==="inss") && obraId==="obra-17b2805f" ? <EncargosFPG key={modo} plano={modo} budgetItems={budgetItems}/> : showAdvances ? <Advances rows={rows} loaded={loaded} obraId={obraId}/> : <>
  {!showFolha && estornos > 0 && <p className="text-sm text-emerald-800">Devoluções 304 → 231 aparecem como crédito de estorno. Reduzem o custo da obra e ficam fora dos recebimentos de clientes.</p>}
- {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${porVerba ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}>{(showTaxProvision || showFgtsFolha ? [[showFgtsFolha?'FGTS FOLHA — total':'Provisão de impostos — total',formatCurrency(totalTaxProvision())],['Mão de Obra Direta',formatCurrency(totalTaxProvision('Mão de Obra Direta'))],['Mão de Obra Indireta',formatCurrency(totalTaxProvision('Mão de Obra Indireta'))],['Lançamentos',active.length]] : porVerba ? [["Total",formatCurrency(somaFpg)],...["Mão de Obra Direta","Mão de Obra Indireta"].map(n=>[n,formatCurrency(competencias.reduce((a,r)=>a+(r.categoria_controladoria===n?Math.round((r.fpgValor??0)*100):0),0)/100)])] : [[advanced?'Recebimentos de clientes':'Recebimentos',formatCurrency((credited-advanced)/100)],...(advanced?[[ADVANCE,formatCurrency(advanced/100)]]:[]),...(commitments?[['A desembolsar',formatCurrency(commitments/100)]]:[]),...(estornos ? [['Estornos já descontados',formatCurrency(estornos/100)]] : []),[estornos?'Desembolsos líquidos':'Desembolsos (total)',formatCurrency(despesasLiquidas/100)],...(repassesRetidos?[['Imposto retido — repasse sem custo',formatCurrency(repassesRetidos/100)]]:[]),[repassesRetidos?'Saídas de caixa (inclui repasses)':estornos?'Pagamentos líquidos':'Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo de caixa da obra',formatCurrency((credited-t.debito+repassesRetidos)/100)],['Lançamentos',active.length]]).map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
+ {showFolha ? <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Salário líquido da folha</p><p className="text-xl font-bold">{formatCurrency(folhaTotal)}</p></div><div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">Registros individuais por competência</p><p className="text-xl font-bold">{folhaVisivel.length}</p></div></div> : <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${porVerba ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}>{(showTaxProvision || showFgtsFolha ? [[showFgtsFolha?'FGTS FOLHA — total':'Provisão de impostos — total',formatCurrency(totalTaxProvision())],['Mão de Obra Direta',formatCurrency(totalTaxProvision('Mão de Obra Direta'))],['Mão de Obra Indireta',formatCurrency(totalTaxProvision('Mão de Obra Indireta'))],['Lançamentos',active.length]] : porVerba ? [["Total",formatCurrency(somaFpg)],...["Mão de Obra Direta","Mão de Obra Indireta"].map(n=>[n,formatCurrency(competencias.reduce((a,r)=>a+(r.categoria_controladoria===n?Math.round((r.fpgValor??0)*100):0),0)/100)])] : [[advanced?'Recebimentos de clientes':'Recebimentos',formatCurrency((credited-advanced)/100)],...(advanced?[[ADVANCE,formatCurrency(advanced/100)]]:[]),...(reservedTax?[['Provisão de impostos (reserva)',formatCurrency(reservedTax/100)]]:[]),...(commitments?[['A desembolsar',formatCurrency(commitments/100)]]:[]),...(estornos ? [['Estornos já descontados',formatCurrency(estornos/100)]] : []),[estornos?'Desembolsos líquidos':'Desembolsos (total)',formatCurrency(despesasLiquidas/100)],...(repassesRetidos?[['Imposto retido — repasse sem custo',formatCurrency(repassesRetidos/100)]]:[]),[repassesRetidos?'Saídas de caixa (inclui repasses)':estornos?'Pagamentos líquidos':'Pagamentos efetivos',formatCurrency(t.debito/100)],['Saldo de caixa da obra',formatCurrency((credited-t.debito+repassesRetidos)/100)],['Lançamentos',active.length]]).map(([k,v])=><div key={k} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-sm text-slate-500">{k}</p><p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{v}</p></div>)}</div>}
  {!preview&&<div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
    <div className="grid gap-3 md:grid-cols-3">
     <label className="text-xs font-semibold">Fornecedor ou documento
@@ -442,7 +443,7 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
         </colgroup>
         <thead className="sticky top-0 z-20 bg-slate-100 text-xs text-slate-700">
           <tr>
-           {['Data','Contraparte','Documento','Descrição / plano financeiro','Natureza','Crédito','Débito','Linha',...(!preview ? ['Item do orçamento','Origem','Ações'] : [])].map((label,index)=>
+           {[showTaxProvision?'Competência':'Data','Contraparte','Documento','Descrição / plano financeiro','Natureza','Crédito',showTaxProvision?'Valor provisionado':'Débito / valor em aberto','Linha',...(!preview ? ['Item do orçamento','Origem','Ações'] : [])].map((label,index)=>
              <th key={label} scope="col" className={'border-b border-slate-200 px-3 py-3.5 font-semibold leading-4 whitespace-normal '+(index>=5&&index<=7?'text-right':index===10?'text-center':'text-left')+(index===0?' lg:sticky lg:left-0 lg:z-30 lg:bg-slate-100':index===1?' lg:sticky lg:left-[104px] lg:z-30 lg:bg-slate-100 lg:border-r lg:border-slate-200':'')}>{label}</th>
            )}
          </tr>
@@ -458,14 +459,14 @@ export function FinancialMovements({fiscal=[],onRemoveManual,obra,customCategori
            const manualEntry=manualId ? obra.lancamentos.find(l=>l.id===manualId) : undefined;
            return <tr key={id ?? index} className="bg-white even:bg-slate-50 hover:bg-blue-50 [&>td]:border-b [&>td]:border-slate-200/70 [&>td]:px-3 [&>td]:py-3.5 [&>td]:align-middle [&>td]:leading-5">
              <td className="whitespace-nowrap tabular-nums text-slate-700 lg:sticky lg:left-0 lg:z-[2] lg:bg-inherit">{formatDateBR(r.data_baixa)}
-              {!preview&&!r.fpgTipo&&<span className="block text-xs font-semibold">{r.pendingAmount!=null?'Pendente':display(r).credito?'Recebido':'Pago'}</span>}
+              {!preview&&!r.fpgTipo&&<span className="block text-xs font-semibold">{isTaxProvision(r)?'Provisionado':r.pendingAmount!=null?'Pendente':display(r).credito?'Recebido':'Pago'}</span>}
              </td>
              <td className="[overflow-wrap:anywhere] font-semibold text-slate-900 lg:sticky lg:left-[104px] lg:z-[2] lg:border-r lg:border-slate-200 lg:bg-inherit">{r.contraparte || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-xs font-medium text-slate-600">{display(r).documento || '—'}</td>
              <td className="[overflow-wrap:anywhere] text-slate-700">{isAdvance(r)?ADVANCE:descricaoCurta(r)}</td>
              <td className="[overflow-wrap:anywhere]"><span className="inline-block max-w-full rounded-md bg-slate-100 px-2 py-1 text-xs font-medium leading-5 text-slate-700">{category || 'A classificar'}</span></td>
              <td className="whitespace-nowrap text-right tabular-nums">{displayCredit===0 ? <span className="text-slate-400" aria-label={formatCurrency(0)}>—</span> : <strong className="text-emerald-800">{formatCurrency(displayCredit)}</strong>}{isReturn(r,obraId) && <span className="block text-xs text-emerald-700">Estorno</span>}</td>
-             <td className="whitespace-nowrap text-right tabular-nums"><strong className="text-slate-900">{formatCurrency(displayDebit)}</strong></td>
+             <td className="whitespace-nowrap text-right tabular-nums"><strong className="text-slate-900">{formatCurrency(displayDebit)}</strong>{isTaxProvision(r)&&<span className="block text-xs text-slate-600">Sem saída de caixa</span>}</td>
 
              <td className="text-right text-xs tabular-nums text-slate-600">{r.fpgTipo&&!r.linha_origem?'—':id?.startsWith('manual:') ? '—' : r.linha_origem}</td>
              {!preview && <td className="[overflow-wrap:anywhere] text-sm text-slate-700">{budgetItemOf(r)}</td>}
