@@ -1644,16 +1644,21 @@ function drawExecutiveCostChart(doc: jsPDF, y: number, rows: { name:string; budg
   doc.text('Acima do orçamento / sem verba',lx+81,legendY+2);
   }
   const scale = Math.max(1,...top.flatMap(r => [r.budgetCents,r.spentCents]));
-  const barW = CONTENT_W;
+  const barW = CONTENT_W - 78;
+  const labelX = MARGIN_X + barW + 5;
+  const right = PAGE_W - MARGIN_X;
   top.forEach((row,i) => {
     const yy = y+17+i*12.2;
     const over = hasBudget && row.spentCents>row.budgetCents;
     doc.setFont('helvetica','bold').setFontSize(8).setTextColor(...PALETTE.navy);
     const label = normalizePdfText(row.name === 'Mão de Obra Direta e Indireta' ? 'Mão de obra sem divisão' : row.name);
-    const shortLabel = doc.splitTextToSize(label, 90)[0] || '';
-    doc.text(shortLabel,lx,yy);
-    doc.setFont('helvetica','normal').setFontSize(7.3).setTextColor(...(over?PALETTE.rose:PALETTE.slate700));
-    doc.text(normalizePdfText(formatCurrency(row.spentCents/100)+(hasBudget?' / '+formatCurrency(row.budgetCents/100):'')),PAGE_W-MARGIN_X,yy,{align:'right'});
+    doc.text(doc.splitTextToSize(label,barW-3)[0] || '',lx,yy);
+    doc.setFont('helvetica','normal').setFontSize(7.3).setTextColor(...PALETTE.slate700);
+    doc.text('VERBA (ORÇAMENTO):',labelX,yy+0.8);
+    doc.text(row.budgetCents>0 ? normalizePdfText(formatCurrency(row.budgetCents/100)) : 'Sem verba prevista',right,yy+0.8,{align:'right'});
+    doc.setFont('helvetica','bold').setTextColor(...(over?PALETTE.rose:PALETTE.blue));
+    doc.text('DESEMBOLSO:',labelX,yy+5.8);
+    doc.text(normalizePdfText(formatCurrency(row.spentCents/100)),right,yy+5.8,{align:'right'});
     doc.setFillColor(241,245,249); doc.rect(MARGIN_X,yy+2,barW,5,'F');
     if (row.budgetCents>0) { doc.setFillColor(203,213,225);doc.rect(MARGIN_X,yy+2,barW*row.budgetCents/scale,2.1,'F'); }
     doc.setFillColor(...(over?PALETTE.rose:PALETTE.blue));
