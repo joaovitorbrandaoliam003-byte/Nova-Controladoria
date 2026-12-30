@@ -1553,3 +1553,50 @@ test('apenas a SV05 direciona fretes para Mobilização',()=>{
   }
   assert.equal(resolveCashCostNature(sv,'Transporte de Pessoal','2.01.03.07'),'Transporte de Pessoal');
 });
+
+
+test('provisão de impostos fica visível como reserva, sem desembolso ou custo a pagar', async () => {
+ const {obraFromCash,financialMovementRows}=await import('./cashProjection');
+ const {portfolioFinancialView}=await import('./portfolioFinancialView');
+ const provision={...sampleProfitObra.lancamentos[0],id:'reserve-tax-test',type:'custo_realizado' as const,date:'2026-01-31',competenceDate:'2026-01-31',supplierOrClient:'Provisão de Impostos',description:'Provisão de impostos — Encargos sobre férias e 13º',documentNumber:'PROV. IMPOSTOS / FPG 26.01 / MOD / GER',amount:100,status:'Pago' as const};
+ for(const status of ['Pago','Pendente'] as const) {
+  const obra={...sampleProfitObra,lancamentos:[{...provision,status}]};
+  assert.equal(obraFromCash(obra,[]).lancamentos.length,0);
+  const rows=financialMovementRows(obra,[]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].debito,0);
+  assert.equal(rows[0].pendingAmount,undefined);
+  assert.equal(rows[0].reservedAmount,100);
+  assert.equal(rows[0].status,'Reservado');
+  assert.equal(portfolioFinancialView(obra,[],[],true).reportingPendingCosts?.length,0);
+ }
+});
+
+
+test('SV05 não recria baixas gerenciais excluídas de férias e 13º e mantém pagamento original', async () => {
+ const {obraFromCash,financialMovementRows}=await import('./cashProjection');
+ const {portfolioFinancialView}=await import('./portfolioFinancialView');
+ const base={...sampleProfitObra.lancamentos[0],type:'custo_realizado' as const,costCategory:'Mão de Obra Direta',date:'2026-12-17',settlementDate:'2026-12-17',description:'Férias',supplierOrClient:'Funcionário',status:'Pago' as const};
+ const obra={...sampleProfitObra,id:'obra-17b2805f',lancamentos:[
+  {...base,id:'quit-fpg-f-test',documentNumber:'FPG 26.01 / F / GER',amount:100},
+  {...base,id:'legitimo',documentNumber:'RECIBO-01',amount:50},
+ ]};
+ assert.equal(obraFromCash(obra,[]).lancamentos.reduce((n,e)=>n+e.amount,0),50);
+ assert.equal(financialMovementRows(obra,[]).reduce((n,e)=>n+e.debito,0),50);
+ assert.equal(portfolioFinancialView(obra,[],[],true).lancamentos.length,1);
+});
+
+test('reserva separa os encargos e libera apenas a parcela documentada, preservando o registro',async()=>{
+ const {reserveAmounts,validReserveBreakdown}=await import('./encargoReserve');
+ const {financialMovementRows,obraFromCash}=await import('./cashProjection');
+ const reserveBreakdown={vacationCents:6000,bonusCents:4000,bonusReleasedOn:'2026-12-30',bonusReference:'Guia conferida'};
+ assert.equal(validReserveBreakdown(reserveBreakdown,100),true);
+ assert.equal(validReserveBreakdown({...reserveBreakdown,bonusReference:''},100),false);
+ assert.equal(reserveAmounts({amount:100,reserveBreakdown},'2026-11-30').remaining,10000);
+ assert.equal(reserveAmounts({amount:100,reserveBreakdown}).remaining,6000);
+ const provision={...sampleProfitObra.lancamentos[0],id:'reserve',type:'custo_realizado' as const,status:'Reservado' as const,description:'Encargos',amount:100,reserveBreakdown};
+ const obra={...sampleProfitObra,lancamentos:[provision]};
+ assert.equal(obraFromCash(obra,[]).lancamentos.length,0);
+ assert.equal(financialMovementRows(obra,[])[0].reservedAmount,60);
+ assert.equal(financialMovementRows(obra,[])[0].debito,0);
+});

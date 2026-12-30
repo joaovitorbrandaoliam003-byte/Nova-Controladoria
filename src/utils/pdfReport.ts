@@ -1,3 +1,4 @@
+import {reserveAmounts} from './encargoReserve';
 import {classifyLaborPayment,laborLabels,laborKeys,type LaborKey} from './laborPayments';
 import {measuredCash,receiptShare} from './measuredCash';
 import {ADVANCE,advanceEntry,isAdvance} from './advances';
@@ -5,7 +6,7 @@ import {portfolioFinancialView,type FiscalMeasurement} from './portfolioFinancia
 import {inFinancialYear, dueDate, cashDate, competenceDate} from './financialYear';
 import { formatOverrunPercent, type BudgetOverrunSummary } from './budgetOverruns';
 import { compareBudgetNatures, LABOR_COST_CATEGORIES } from '../types/construction';
-import { obraFromCash, resolveImportedCostNature, type CashRow } from './cashProjection';
+import { obraFromCash, resolveImportedCostNature, isTaxProvisionEntry, isObsoleteGerPayrollEntry, type CashRow } from './cashProjection';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { planningClient } from '../components/ManagementView';
@@ -1161,6 +1162,7 @@ export function prepareObraReport(
 ) {
   const range = normalizeDateRange(dateFrom, dateTo);
   const inPeriod = (date: string) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
+  const taxProvisions=obra.lancamentos.filter(e=>isTaxProvisionEntry(e)&&inPeriod(e.competenceDate||e.date)&&(financialYear===undefined||inFinancialYear(e.competenceDate||e.date,financialYear)));
   if(financialYear!==undefined){
     const projected=portfolioFinancialView(obra,imported,fiscal,true,financialYear);
     const cashObra=buildDateFilteredObra(projected,dateFrom,dateTo);
@@ -1180,7 +1182,7 @@ export function prepareObraReport(
     const settledIds=new Set(cashObra.lancamentos.map(e=>e.id));
     const pendingIds=new Set([...(cashObra.reportingPendingReceipts||[]),...(cashObra.reportingPendingCosts||[])].map(e=>e.id));
     return {
-      obra:cashObra, categories:computeCategoryBreakdown([cashObra],customCategories).filter(r=>r.previsto||r.realizado),
+      taxProvisions, obra:cashObra, categories:computeCategoryBreakdown([cashObra],customCategories).filter(r=>r.previsto||r.realizado),
       measurements,settledIds,range,reconciledEntries:cashObra.lancamentos,
       baseBudget:computeCategoryBreakdown([{...cashObra,approvedBudget:undefined}],customCategories).filter(r=>r.previsto||r.realizado),
       periodCosts:cashObra.lancamentos.filter(e=>e.type==='custo_realizado'),
@@ -1234,7 +1236,7 @@ export function prepareObraReport(
   const cashTotal = (type: 'receita' | 'custo_realizado') => cashObra.lancamentos.reduce((sum, entry) =>
     sum + (entry.type === type ? Math.round(entry.amount * 100) : 0), 0) / 100;
   return {
-    obra, categories, measurements, settledIds, range,
+    taxProvisions, obra, categories, measurements, settledIds, range,
     reconciledEntries: projected.lancamentos,
     baseBudget: computeCategoryBreakdown([{ ...obra, approvedBudget: undefined }], customCategories).filter(r => r.previsto || r.realizado),
     periodCosts: cashObra.lancamentos.filter(e => e.type === 'custo_realizado'),
@@ -1245,7 +1247,7 @@ export function prepareObraReport(
       ? `${range.from ? formatDateBR(range.from) : 'Início'} a ${range.to ? formatDateBR(range.to) : 'último lançamento'}`
       : 'Todo o período da obra',
     imported: periodRows.sort((a, b) => a.data_baixa.localeCompare(b.data_baixa) || a.linha_origem - b.linha_origem),
-    manual: obra.lancamentos.filter(entry => inPeriod(entry.date) || entry.type === 'custo_previsto'),
+    manual: obra.lancamentos.filter(entry => !isTaxProvisionEntry(entry) && !isObsoleteGerPayrollEntry(obra.id,entry) && (inPeriod(entry.date) || entry.type === 'custo_previsto')),
     cashReport:false as const,annualYear:undefined,
   };
 }
@@ -1463,7 +1465,7 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
     r.spentCents+=cents;
     const supplier=source?.contraparte??entry.supplierOrClient,doc=source?.documento??entry.documentNumber,desc=source?.descricao_controladoria??entry.description;
     const taxProvision=normTax(supplier)==='provisaodeimpostos'||normTax(doc).startsWith('provimpostos')||normTax(desc).startsWith('provisaodeimpostos');
-    if(taxProvision)r.taxCents+=cents;
+    // A reserva é exibida separadamente, sem acrescentar aos pagamentos.
     // These are subsets of the reconciled cost entries, not new expenses.
     // Only monthly FGTS: do not mix termination-specific FGTS or fines into payroll.
     const fgtsFolha=normTax(desc).startsWith('fgtsfolha')||normTax(doc).startsWith('fgtsfolha');
@@ -1478,6 +1480,11 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
       if(fgtsFolha&&!rescissionOrFine)r.fgtsFolhaCents+=cents;
       else if(inss)r.inssCents+=cents;
     }
+  }
+  for(const entry of report.taxProvisions){
+    const nature=entry.costCategory?.trim()||report.obra.costCenters.find(c=>c.id===entry.costCenterId)?.category?.trim()||'Geral';
+    const r=get(nature,entry.competenceDate||entry.date);
+    if(r)r.taxCents+=reserveAmounts(entry,report.range.to||undefined).remaining;
   }
   for(const accrual of accruals){
     if((report.range.from&&accrual.competencia<report.range.from)||(report.range.to&&accrual.competencia>report.range.to))continue;
@@ -1500,8 +1507,8 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
   return {groups,fgtsCents};
 }
 
-const cashLaborLabels = ['Folha líquida baixada','Demais pagamentos','Férias pagas','13º pago','FGTS','INSS','Provisão de impostos'];
-const cashLaborValues = (r: LaborMonth) => [r.payrollCents,(r.payments.otherSalary??0)+(r.payments.other??0),r.payments.vacation??0,r.payments.bonus??0,
+const cashLaborLabels = ['Folha líquida baixada','Demais pagamentos','Férias pagas','13º pago','FGTS','INSS','Provisão de impostos (reserva)'];
+const cashLaborValues = (r: LaborMonth) => [r.payrollCents,(r.payments.otherSalary??0)+(r.payments.other??0)+(r.payments.tax??0),r.payments.vacation??0,r.payments.bonus??0,
        r.payments.fgts??0,r.inssCents,r.taxCents];
 
 function drawPayrollCostSummary(
@@ -1517,10 +1524,11 @@ function drawPayrollCostSummary(
     const indirectValues = cashLaborValues(indirect);
     const body = consolidate
       ? cashLaborLabels.map((label,i)=>[label,...amounts(directValues[i],indirectValues[i])])
-      : laborKeys.filter(k=>direct.payments[k] || indirect.payments[k])
-          .map(k=>[laborLabels[k],...amounts(direct.payments[k]??0,indirect.payments[k]??0)]);
+      : [...laborKeys.filter(k=>direct.payments[k] || indirect.payments[k])
+          .map(k=>[laborLabels[k],...amounts(direct.payments[k]??0,indirect.payments[k]??0)]),
+          ...((direct.taxCents||indirect.taxCents)?[['Provisão de impostos (reserva)',...amounts(direct.taxCents,indirect.taxCents)]]:[])];
     for(const group of [direct,indirect]){
-      if(cashLaborValues(group).reduce((n,v)=>n+v,0)!==group.spentCents || laborKeys.reduce((n,k)=>n+(group.payments[k]??0),0)!==group.spentCents)
+      if(cashLaborValues(group).slice(0,-1).reduce((n,v)=>n+v,0)!==group.spentCents || laborKeys.reduce((n,k)=>n+(group.payments[k]??0),0)!==group.spentCents)
         throw new Error('O resumo da folha diverge dos desembolsos mensais.');
     }
     doc.addPage('a4','landscape');
@@ -1541,7 +1549,7 @@ function drawPayrollCostSummary(
     doc.text(consolidate
       ? 'Rescisões já incluídas na folha líquida – mão de obra direta ' + directTermination + ' e indireta ' + indirectTermination + '.'
       : 'Os três primeiros componentes da folha líquida são salários conciliados, rescisões conciliadas e baixas pela planilha.',MARGIN_X,getFinalY(doc,150)+7);
-    doc.text('Os valores já integram os desembolsos da obra. Cada pagamento é contado uma única vez.',MARGIN_X,getFinalY(doc,150)+13);
+    doc.text('Provisão de impostos: reserva de caixa por competência; não integra o total de desembolsos.',MARGIN_X,getFinalY(doc,150)+13);
     return;
   }
   // Fit the standalone table below the monthly composition when possible.
@@ -1551,7 +1559,7 @@ function drawPayrollCostSummary(
     doc.addPage('a4','landscape');
     y=15;
   }
-  const columns=(r:LaborMonth)=>[r.payrollCents,r.fgtsFolhaCents,r.inssCents,r.taxCents,r.payrollCents+r.fgtsFolhaCents+r.inssCents+r.taxCents]
+  const columns=(r:LaborMonth)=>[r.payrollCents,r.fgtsFolhaCents,r.inssCents,r.taxCents,r.payrollCents+r.fgtsFolhaCents+r.inssCents]
     .map(cents=>normalizePdfText(formatCurrency(cents/100)));
   const total=sumLaborMonths(groups.map(group=>group.total));
   doc.setFont('helvetica','bold').setFontSize(15).setTextColor(...PALETTE.navy);
@@ -1576,7 +1584,7 @@ function drawPayrollCostSummary(
   const end=getFinalY(doc,y+43);
   doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
   doc.text('Folha: valores líquidos baixados, inclusive rescisões conciliadas. FGTS: somente mensal, sem rescisões e multas.',MARGIN_X,end+5);
-  doc.text('INSS: baixas registradas. Provisão de imposto: encargos sobre férias e 13º lançados. Não somar novamente aos desembolsos da obra.',MARGIN_X,end+10);
+  doc.text('INSS: baixas registradas. Provisão de impostos: encargos reservados por competência, sem saída de caixa.',MARGIN_X,end+10);
 }
 
 function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport, accruals: BudgetAccrual[], expected: {name:string;spentCents:number}[]) {
@@ -1594,7 +1602,7 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
     doc.addPage('a4','landscape');
     autoTable(doc,{
       startY:40,margin:{top:40,bottom:20,left:MARGIN_X,right:MARGIN_X},
-      head:cash?[['Mês',...cashLaborLabels,'Desembolsos']]:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG não quitada','Desembolsos']],
+      head:cash?[['Mês',...cashLaborLabels,'Desembolsos']]:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG em aberto comprovada','Desembolsos']],
       body:rows.map(row=>[formatMonthLabel(row.month),...monetary(row)]),
       foot:[['Total',...monetary(total)]],
       showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
@@ -1612,11 +1620,11 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
         doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
         doc.text(normalizePdfText(report.obra.code+' | '+report.period+(cash?' | Pagamentos por data de baixa':' | Pagamentos por baixa; FPG por competência.')),MARGIN_X,25.5);
         doc.text(cash?'A folha líquida inclui salários pagos e rescisões líquidas. Demais pagamentos incluem outros salários.':'Férias, 13º e provisão de impostos são informativos: não somar novamente aos desembolsos.',MARGIN_X,30.5);
-        doc.text(cash?'O total mensal soma as parcelas da linha. Apenas valores com baixa entram no cálculo.':'Desembolsos = folha líquida baixada + outros pagamentos + FPG não quitada.',MARGIN_X,35.5);
+        doc.text(cash?'O total mensal exclui a provisão de impostos (reserva por competência, sem saída de caixa).':'Desembolsos = pagamentos efetivos; valores calculados da FPG são informativos.',MARGIN_X,35.5);
       },
       didParseCell:({section,column,cell})=>{
         if(column.index===0)cell.styles.halign='left';
-        if(!cash && section==='body' && [3,4,5].includes(column.index))cell.styles.textColor=PALETTE.slate500;
+        if(section==='body' && (cash?column.index===7:[3,4,5].includes(column.index)))cell.styles.textColor=PALETTE.slate500;
         if(section==='body' && column.index===(cash?8:7)){cell.styles.fontStyle='bold';cell.styles.textColor=PALETTE.navy}
       }
     });
@@ -2031,10 +2039,9 @@ export async function createObraReportPdf(params: ObraReportOptions) {
     if (result.error || !result.data || new Set(result.data.map(r => r.competencia)).size !== 13)
       throw new Error('Provisões incompletas. Verifique as 13 competências da folha antes de exportar.');
     accruals = result.data.map(r => {
-      const pagoAte=(data:string|null,valor:number)=>data&&(!report.range.to||data<=report.range.to)?Math.round(Number(valor)*100):0;
-      return {...r, feriasOriginal: Number(r.ferias || 0), decimoOriginal: Number(r.decimo || 0),
-        ferias:Math.max(0,Math.round(Number(r.ferias)*100)-pagoAte(r.baixa,r.vinc_ferias)-pagoAte(r.data_ferias,r.pago_ferias))/100,
-        decimo:Math.max(0,Math.round(Number(r.decimo)*100)-pagoAte(r.baixa,r.vinc_decimo)-pagoAte(r.data_decimo,r.pago_decimo))/100};
+      // A FPG demonstra a base de cálculo, não uma obrigação em aberto nem uma baixa.
+      // Preservar valores originais somente para informação da competência.
+      return {...r, feriasOriginal: Number(r.ferias || 0), decimoOriginal: Number(r.decimo || 0), ferias:0, decimo:0};
     });
   }
   return { filename, blob: buildExecutiveObraPdf(report, report.cashReport&&report.annualYear!=='all'?[]:revisions.data ?? [], accruals, params.visibleBudget, params.visibleMonthly).output('blob') };
@@ -2042,7 +2049,7 @@ export async function createObraReportPdf(params: ObraReportOptions) {
 
 export async function buildObraReportWorkbook(report: ObraReport) {
   const { default: ExcelJS } = await import('exceljs');
-  const { categories, measurements, imported, manual, settledIds } = report;
+  const { categories, measurements, imported, manual, settledIds, taxProvisions } = report;
   const workbook = new ExcelJS.Workbook();
   const addSheet = (name: string, headers: string[], rows: (string | number | null)[][], currencyColumns: number[]) => {
     const sheet = workbook.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -2086,6 +2093,9 @@ export async function buildObraReportWorkbook(report: ObraReport) {
       row.measured === null ? null : (Math.round(row.measured * 100) - Math.round(row.received * 100)) / 100]), [5, 6, 7, 9]);
   addSheet('Orçamento por natureza', ['Natureza', 'Orçado (R$)', 'Gasto (R$)', 'Diferença (R$)'],
     categories.map(row => [row.category, row.previsto, row.realizado, row.previsto - row.realizado]), [2, 3, 4]);
+  if(taxProvisions.length) addSheet('Provisões de impostos', ['Competência','Natureza','Documento','Original (R$)','Encargos férias (R$)','Encargos 13º (R$)','Liberado (R$)','Reservado (R$)','Desembolso (R$)'],
+    taxProvisions.slice().sort((a,b)=>(a.competenceDate||a.date).localeCompare(b.competenceDate||b.date)||(a.costCategory||'').localeCompare(b.costCategory||''))
+      .map(row=>{const a=reserveAmounts(row,report.range.to||undefined);return [formatDateBR(row.competenceDate||row.date),row.costCategory||'',row.documentNumber,row.amount,(row.reserveBreakdown?.vacationCents??0)/100,(row.reserveBreakdown?.bonusCents??0)/100,a.released/100,a.remaining/100,0];}),[4,5,6,7,8,9]);
   return workbook;
 }
 

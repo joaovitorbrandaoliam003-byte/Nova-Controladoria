@@ -266,6 +266,7 @@ export interface CreateEntryPayload {
   settlementDate?: string | null;
   expectedNetAmount?: number | null;
   status: LancamentoPaymentStatus;
+  reserveBreakdown?: import('../types/construction').EncargoReserve;
 }
 
 export async function createEntry(

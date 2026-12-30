@@ -6,6 +6,7 @@ import {
   buildExecutiveObraPdf,
   buildObraReportWorkbook,
   prepareObraReport,
+  computeMonthlyLaborComposition,
   buildObraPdfReportModel,
   computeFittedImageBox,
   normalizePdfText,
@@ -313,4 +314,32 @@ test('executive report for PR 2024 273 uses the received amount, not the gross m
  assert.equal(report.received,900);
  assert.equal(report.measurements[0].measured,1000);
  assert.equal(report.measurements[0].received,900);
+});
+
+
+test('relatório mantém encargos provisionados por competência e natureza fora do desembolso', async () => {
+ const obra:Obra={...sampleObra,id:'obra-17b2805f',code:'PR 2024 273',lancamentos:[
+  {id:'provisao-mod',type:'custo_realizado',date:'2026-01-31',competenceDate:'2026-01-31',status:'Pago',costCenterId:'cc-unico',costCategory:'Mão de Obra Direta',description:'Provisão de impostos — Encargos sobre férias e 13º',documentNumber:'PROV. IMPOSTOS / FPG 26.01 / MOD / GER',supplierOrClient:'Provisão de Impostos',amount:100},
+  {id:'provisao-moi',type:'custo_realizado',date:'2026-02-28',competenceDate:'2026-02-28',status:'Pendente',costCenterId:'cc-unico',costCategory:'Mão de Obra Indireta',description:'Provisão de impostos — Encargos sobre férias e 13º',documentNumber:'PROV. IMPOSTOS / FPG 26.02 / MOI / GER',supplierOrClient:'Provisão de Impostos',amount:200},
+  {id:'real',type:'custo_realizado',date:'2026-03-01',settlementDate:'2026-03-01',status:'Pago',costCenterId:'cc-unico',costCategory:'Mão de Obra Direta',description:'Férias',documentNumber:'FER-01',supplierOrClient:'Funcionário',amount:50},
+ ]};
+ const report=prepareObraReport(obra,[],[],'','','all');
+ assert.equal(report.paid,50);
+ assert.equal(report.taxProvisions.length,2);
+ assert.equal(report.manual.length,1);
+ const {groups}=computeMonthlyLaborComposition(report,[]);
+ assert.equal(groups[0].total.taxCents,10000);
+ assert.equal(groups[0].total.spentCents,5000);
+ assert.equal(groups[1].total.taxCents,20000);
+ assert.equal(groups[1].total.spentCents,0);
+ assert.equal(groups[0].rows.find(r=>r.month==='2026-01')?.taxCents,10000);
+ assert.equal(groups[1].rows.find(r=>r.month==='2026-02')?.taxCents,20000);
+ const workbook=await buildObraReportWorkbook(report);
+ const reserve=workbook.getWorksheet('Provisões de impostos')!;
+ assert.equal(reserve.rowCount,3);
+ assert.equal(reserve.getCell('D2').value,100);
+ assert.equal(reserve.getCell('D3').value,200);
+ assert.equal(reserve.getCell('I2').value,0);
+ assert.equal(reserve.getCell('I3').value,0);
+ assert.equal(workbook.getWorksheet('Lançamentos')?.rowCount,2);
 });

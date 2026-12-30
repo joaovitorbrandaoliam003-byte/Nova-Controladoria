@@ -2,7 +2,17 @@ export type ObraStatus = 'Em Andamento' | 'Planejamento' | 'Concluída' | 'Pausa
 
 export type LancamentoType = 'custo_realizado' | 'custo_previsto' | 'receita';
 
-export type LancamentoPaymentStatus = 'Pago' | 'Pendente' | 'Previsto';
+export type LancamentoPaymentStatus = 'Pago' | 'Pendente' | 'Previsto' | 'Reservado';
+
+export interface EncargoReserve {
+  vacationCents: number;
+  bonusCents: number;
+  vacationReleasedOn?: string;
+  vacationReference?: string;
+  bonusReleasedOn?: string;
+  bonusReference?: string;
+  source?: string;
+}
 
 export const CORE_COST_PILLARS = [
   'Equipamentos',
@@ -186,6 +196,7 @@ export interface Lancamento {
   dueDate?: string;
   settlementDate?: string;
   expectedNetAmount?: number;
+  reserveBreakdown?: EncargoReserve;
   description: string;
   unit?: string;
   quantity?: number;
