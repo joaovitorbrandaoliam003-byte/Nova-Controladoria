@@ -1,3 +1,4 @@
+import { drawBrief, type DashboardModel } from './strategyBrief';
 import type { Analysis, Sheet, Cell } from './strategyAnalysis';
 import { formatCurrency } from './finance';
 export const displayCell = (c: Cell, col: string) =>
@@ -6,10 +7,15 @@ export const displayCell = (c: Cell, col: string) =>
       ? formatCurrency(c)
       : c.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
     : String(c ?? '—');
-export type Format = 'executive' | 'detailed' | 'xlsx' | 'print';
-export async function exportStrategy(data: Analysis, tables: Sheet[], mode: Format) {
+export type Format = 'executive' | 'xlsx' | 'print';
+export async function exportStrategy(data: Analysis, tables: Sheet[], mode: Format, model?: DashboardModel) {
   const date = new Date();
-  const filename = (data.scope.split(' · ')[0] + ' - ' + data.title + (tables.length===1?' - '+tables[0].title:'')).replace(/[\\/:*?"<>|]/g, '-');
+  const filename = (
+    data.scope.split(' · ')[0] +
+    ' - ' +
+    data.title +
+    (tables.length === 1 ? ' - ' + tables[0].title : '')
+  ).replace(/[\\/:*?"<>|]/g, '-');
   const stamp = date.toLocaleString('pt-BR');
   if (mode === 'xlsx') {
     const { default: ExcelJS } = await import('exceljs');
@@ -78,81 +84,9 @@ export async function exportStrategy(data: Analysis, tables: Sheet[], mode: Form
     setTimeout(() => URL.revokeObjectURL(href), 60000);
     return;
   }
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+  const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
-  const txt = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ').replace(/[^\u0020-\u00ff–—]/g, ' ');
-  let y = 28;
-  const line = (s: string, size = 10, bold = false) => {
-    pdf
-      .setFont('helvetica', bold ? 'bold' : 'normal')
-      .setFontSize(size)
-      .setTextColor(26, 48, 79);
-    const lines = pdf.splitTextToSize(txt(s), 269);
-    if (y + lines.length * size * 0.44 > 193) {
-      pdf.addPage();
-      y = 28;
-    }
-    pdf.text(lines, 14, y);
-    y += lines.length * size * 0.44 + 3;
-  };
-  const table = (cols: string[], rows: Cell[][]) => {
-    autoTable(pdf, {
-      startY: y,
-      margin: { top: 26, bottom: 17, left: 14, right: 14 },
-      head: [cols],
-      body: rows.map((r) => r.map((c, i) => txt(displayCell(c, cols[i])))),
-      theme: 'striped',
-      styles: { fontSize: cols.length > 6 ? 7.5 : 9, cellPadding: 2.2, overflow: 'linebreak' },
-      headStyles: { fillColor: [23, 61, 123] },
-      columnStyles: Object.fromEntries(
-        cols.map((c, i) => [i, c.includes('(R$)') ? { halign: 'right', cellWidth: 30 } : {}]),
-      ),
-      rowPageBreak: 'avoid',
-    });
-    y = (pdf as any).lastAutoTable.finalY + 10;
-  };
-  line(data.title, 17, true);
-  table(['Indicador', 'Valor'], data.cards);
-  for (const note of data.info) line(note);
-  const executive = mode === 'executive';
-  const nonempty = tables.filter((t) => t.rows.length > 0);
-  if (!nonempty.length) line('Nenhum registro para os filtros selecionados.');
-  for (const t of executive ? nonempty.slice(0, 3) : nonempty) {
-    if (y > 145) {
-      pdf.addPage();
-      y = 28;
-    }
-    line(
-      t.title +
-        ' · ' +
-        t.rows.length +
-        ' registros' +
-        (executive && t.rows.length > 5 ? ' · primeiros 5' : ''),
-      12,
-      true,
-    );
-    if (t.note) line(t.note, 9);
-    table(t.cols, executive ? t.rows.slice(0, 5) : t.rows);
-  }
-  for (let i = 1; i <= pdf.getNumberOfPages(); i++) {
-    pdf.setPage(i);
-    pdf.setFillColor(16, 33, 61).rect(0, 0, 297, 21, 'F');
-    pdf
-      .setTextColor(255)
-      .setFontSize(10)
-      .setFont('helvetica', 'bold')
-      .text(
-        'PROJETELE   /   ' +
-          txt(data.title.toUpperCase()) +
-          (executive ? '   /   EXECUTIVO' : '   /   DETALHADO'),
-        14,
-        8,
-      );
-    pdf.setFont('helvetica', 'normal').setFontSize(8).text(txt(data.scope), 14, 15, { maxWidth: 269 });
-    pdf
-      .setTextColor(68, 89, 117)
-      .text('Emitido em ' + stamp + '    |    ' + i + ' / ' + pdf.getNumberOfPages(), 14, 203);
-  }
+  drawBrief(pdf, data, stamp, model);
   if (mode === 'print') {
     pdf.autoPrint();
     const url = pdf.output('bloburl');
@@ -161,5 +95,5 @@ export async function exportStrategy(data: Analysis, tables: Sheet[], mode: Form
     link.target = '_blank';
     link.rel = 'noopener';
     link.click();
-  } else pdf.save(filename + (executive ? ' - Executivo.pdf' : ' - Detalhado.pdf'));
+  } else pdf.save(filename + ' - Resumo.pdf');
 }

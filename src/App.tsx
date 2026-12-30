@@ -1142,9 +1142,9 @@ export default function App() {
                 <div className="surface-card p-6 text-sm text-slate-600">Nenhuma obra cadastrada para análise.</div>
               ) : activeObra ? (
                 <div className="space-y-4">
-                  {(route.view === 'cost-intelligence' || route.view === 'strategic') && <div className="surface-card p-4 flex flex-wrap items-end justify-between gap-3">
-                    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800">Filtrar por obra
-                      <select aria-label="Filtrar por obra" className="mt-2 block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm" value={activeObra.id} onChange={e=>setRoute({...route,obraId:e.target.value})}>
+                  {(route.view === 'cost-intelligence' || route.view === 'strategic') && <div className="flex items-center justify-between gap-3">
+                    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-800"><span className="sr-only">Filtrar por obra</span>
+                      <select aria-label="Filtrar por obra" className="block w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm" value={activeObra.id} onChange={e=>setRoute({...route,obraId:e.target.value})}>
                         {obras.map(o=><option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
                       </select>
                     </label>

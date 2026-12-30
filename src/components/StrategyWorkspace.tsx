@@ -1,3 +1,5 @@
+import { moduleBrief, abc } from '../utils/strategyBrief';
+import { StrategyOverview } from './StrategyOverview';
 import React, { useEffect, useMemo, useState, useContext } from 'react';
 import { ArrowRight, Download, Save, ChevronRight, Plus, Printer, RefreshCw } from 'lucide-react';
 import type { Obra } from '../types/construction';
@@ -20,6 +22,9 @@ import { planningClient } from './ManagementView';
 import './strategy.css';
 
 type Props = {
+  onRefresh: () => void;
+  refreshing: boolean;
+  lastRead: string;
   staff?: import('../utils/strategyAnalysis').Worker[];
   area: Area;
   view: Obra;
@@ -77,6 +82,9 @@ const questions = {
   performance: 'O que precisa mudar na próxima obra?',
 };
 export function StrategyWorkspace({
+  onRefresh,
+  refreshing,
+  lastRead,
   staff,
   area,
   view,
@@ -136,6 +144,10 @@ export function StrategyWorkspace({
     () => analyze(area, view, source, imports, f, history, works, ops?.ready ? ops.rows : [], totals, staff),
     [staff, ops?.ready, area, view, source, imports, f, history, works, ops?.rows, totals],
   );
+  const [picked, pick] = useState('');
+  const brief = useMemo(() => moduleBrief(data), [data]);
+  const curve = useMemo(() => (area === 'cost' ? abc(data) : []), [area, data]);
+  const point = curve.find((c) => c.name === picked) || curve[0];
   const sheet = data.sheets.find((t) => t.title === tab) ?? data.sheets[0];
   const records = useMemo(() => latest(history), [history]);
   const savedViews = [...records.values()].filter((e) => e.kind === 'snapshot' && e.payload.area === area);
@@ -186,6 +198,7 @@ export function StrategyWorkspace({
     warn('');
   };
   const filter = (change: Partial<Filter>) => {
+    pick('');
     set({ ...f, ...change });
     clear();
     expand(false);
@@ -195,6 +208,7 @@ export function StrategyWorkspace({
     choose(title);
   };
   const reset = () => {
+    pick('');
     set(defaults());
     open('');
     expand(false);
@@ -214,13 +228,18 @@ export function StrategyWorkspace({
           scope: data.scope + ' · Ref. ' + date(f.ref),
           info: [
             ...data.info,
-            ...(query.trim()
+            ...(query.trim() && (onlySheet || mode === 'xlsx')
               ? ['A busca restringe a tabela. Indicadores consideram os filtros gerais.']
               : []),
           ],
         },
-        onlySheet ? [visibleTables.find(t=>t.title===sheet.title) || sheet] : visibleTables,
+        onlySheet
+          ? [visibleTables.find((t) => t.title === sheet.title) || sheet]
+          : mode === 'xlsx'
+            ? visibleTables
+            : data.sheets,
         mode,
+        { brief, curve, point, question: questions[area] },
       );
     } catch {
       warn('Não foi possível gerar o relatório. Tente novamente.');
@@ -274,8 +293,17 @@ export function StrategyWorkspace({
     editing && edit({ ...editing, payload: { ...editing.payload, ...v } });
   const draft = editing?.payload;
   const action = editing?.kind === 'action';
+  const detailsRef = React.useRef<HTMLDetailsElement>(null);
+  const inspect = (title: string, term = '') => {
+    open(title);
+    search(title === 'Fluxo realizado' ? term.split('/').reverse().join('-') : term);
+    if (detailsRef.current) {
+      detailsRef.current.open = true;
+      detailsRef.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  };
   const pending = state !== '' || busy;
-  const canExport = !busy && !invalid && !(state && ['audit', 'performance'].includes(area));
+  const canExport = !refreshing && !busy && !invalid && !(state && ['audit', 'performance'].includes(area));
   return (
     <section className="strategy" aria-label={areas[area]}>
       <header>
@@ -287,6 +315,10 @@ export function StrategyWorkspace({
             <h1>{questions[area]}</h1>
           </div>
           <div className="st-line">
+            <button disabled={!canExport} className="st-main" onClick={() => download('executive')}>
+              <Download />
+              PDF do dashboard
+            </button>
             <button onClick={() => showSaved(!saved)}>Análises salvas ({savedViews.length})</button>
             <button
               disabled={pending || invalid}
@@ -297,60 +329,76 @@ export function StrategyWorkspace({
             </button>
           </div>
         </div>
-        <div className="st-grid">
-          <label>
-            Centro de custo
-            <select value={f.center} onChange={(e) => filter({ center: e.target.value })}>
-              <option value={ALL_CENTERS}>Todos os centros</option>
-              {view.costCenters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code} · {c.name}
-                </option>
-              ))}
-              <option value="__unassigned__">Sem centro identificado</option>
-            </select>
-          </label>
-          <label>
-            Item do orçamento
-            <select value={f.item} onChange={(e) => filter({ item: e.target.value })}>
-              <option value="">Todos os itens</option>
-              {items.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          {(area === 'suppliers' || (area === 'cost' && f.party)) && (
+        <details className="st-filter">
+          <summary>{scoped ? 'Editar filtros ativos' : 'Filtrar período, centro ou item'}</summary>
+          <div className="st-grid">
             <label>
-              Fornecedor
-              <select value={f.party} onChange={(e) => filter({ party: e.target.value })}>
-                <option value="">Todos os fornecedores</option>
-                {parties.map((v) => (
+              Centro de custo
+              <select value={f.center} onChange={(e) => filter({ center: e.target.value })}>
+                <option value={ALL_CENTERS}>Todos os centros</option>
+                {view.costCenters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code} · {c.name}
+                  </option>
+                ))}
+                <option value="__unassigned__">Sem centro identificado</option>
+              </select>
+            </label>
+            <label>
+              Item do orçamento
+              <select value={f.item} onChange={(e) => filter({ item: e.target.value })}>
+                <option value="">Todos os itens</option>
+                {items.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
             </label>
-          )}
-          <label>
-            De
-            <input type="date" value={f.from} onChange={(e) => filter({ from: e.target.value })} />
-          </label>
-          <label>
-            Até
-            <input type="date" value={f.to} onChange={(e) => filter({ to: e.target.value })} />
-          </label>
-          {['treasury', 'performance'].includes(area) && (
+            {(area === 'suppliers' || (area === 'cost' && f.party)) && (
+              <label>
+                Fornecedor
+                <select value={f.party} onChange={(e) => filter({ party: e.target.value })}>
+                  <option value="">Todos os fornecedores</option>
+                  {parties.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
-              Referência
-              <input type="date" value={f.ref} onChange={(e) => filter({ ref: e.target.value || today() })} />
+              De
+              <input type="date" value={f.from} onChange={(e) => filter({ from: e.target.value })} />
             </label>
-          )}
-          <button onClick={reset}>Limpar filtros</button>
-        </div>
+            <label>
+              Até
+              <input type="date" value={f.to} onChange={(e) => filter({ to: e.target.value })} />
+            </label>
+            {['treasury', 'performance'].includes(area) && (
+              <label>
+                Referência
+                <input
+                  type="date"
+                  value={f.ref}
+                  onChange={(e) => filter({ ref: e.target.value || today() })}
+                />
+              </label>
+            )}
+            <button onClick={reset}>Limpar filtros</button>
+          </div>
+        </details>
         <div className="st-line">
-          <span>{data.scope}</span>
-          <button disabled={busy} onClick={() => reload((v) => v + 1)}>
+          <span>
+            {data.scope}
+            {lastRead ? ' · Atualizado às ' + lastRead : ''}
+          </span>
+          <button
+            disabled={busy || refreshing}
+            onClick={() => {
+              onRefresh();
+              reload((v) => v + 1);
+            }}
+          >
             <RefreshCw />
-            Atualizar histórico
+            {refreshing ? 'Atualizando…' : 'Atualizar dados'}
           </button>
         </div>
         {state && <p role="status">{state}</p>}
@@ -391,51 +439,25 @@ export function StrategyWorkspace({
               </article>
             ))}
           </div>
-          {data.info.map((msg) => (
-            <aside key={msg}>{msg}</aside>
-          ))}
-          {area === 'cost' && data.balances.length > 0 && (
-            <article>
-              <h2>Maiores desembolsos</h2>
-              <p>Selecione um item para abrir os lançamentos.</p>
-              {data.balances
-                .filter((b) => b.spentCents > 0)
-                .sort((a, b) => b.spentCents - a.spentCents)
-                .slice(0, 5)
-                .map((b) => (
-                  <button
-                    className="st-bar"
-                    key={b.category}
-                    onClick={() => {
-                      filter({ item: b.category });
-                      choose('Lançamentos');
-                    }}
-                  >
-                    <b>{b.category}</b>
-                    <span>
-                      {b.budgetCents
-                        ? 'Verba (orçamento) ' + displayCell(b.budgetCents / 100, '(R$)') + ' · '
-                        : ''}
-                      Desembolso {displayCell(b.spentCents / 100, '(R$)')}
-                    </span>
-                    <i
-                      style={{
-                        width:
-                          (b.spentCents / Math.max(1, ...data.balances.map((r) => r.spentCents))) * 100 + '%',
-                      }}
-                    />
-                  </button>
-                ))}
-            </article>
-          )}
+          {data.info
+            .filter((msg) => msg.startsWith('Conferir diferença') || msg.startsWith('Recorte parcial'))
+            .map((msg) => (
+              <aside key={msg}>{msg}</aside>
+            ))}
+          <StrategyOverview
+            key={JSON.stringify(f)}
+            area={area}
+            data={data}
+            inspect={inspect}
+            model={{ brief, curve, point, question: questions[area] }}
+            pick={pick}
+          />
           <article>
             <div className="st-line">
-              <h2>Relatórios</h2>
+              <h2>Outros formatos</h2>
               <div className="st-line">
                 {(
                   [
-                    ['executive', 'PDF executivo'],
-                    ['detailed', 'PDF detalhado'],
                     ['xlsx', 'Excel'],
                     ['print', 'Imprimir'],
                   ] as const
@@ -449,8 +471,8 @@ export function StrategyWorkspace({
             </div>
             <p>
               {query.trim()
-                ? 'Exportação da tabela pesquisada com os indicadores do recorte.'
-                : 'O detalhado e o Excel incluem todas as tabelas filtradas. O executivo destaca os primeiros resultados.'}
+                ? 'O PDF reproduz o dashboard. O Excel respeita a pesquisa da tabela.'
+                : 'PDF e impressão mostram o dashboard e, quando houver, uma página de análise complementar. O Excel mantém todas as linhas.'}
             </p>
           </article>
           {area === 'performance' && (
@@ -478,135 +500,139 @@ export function StrategyWorkspace({
               )}
             </article>
           )}
-          <article>
-            <nav>
-              {data.sheets.map((t) => (
-                <button key={t.title} aria-pressed={sheet === t} onClick={() => open(t.title)}>
-                  {t.title} <small>{t.rows.length}</small>
-                </button>
-              ))}
-            </nav>
-            <div className="st-line">
-              <h2>
-                {sheet.title} · {result.length}
-              </h2>
+          <details className="st-details st-tables" ref={detailsRef}>
+            <summary>Consultar tabelas e lançamentos</summary>
+            <article>
+              <nav>
+                {data.sheets.map((t) => (
+                  <button key={t.title} aria-pressed={sheet === t} onClick={() => open(t.title)}>
+                    {t.title} <small>{t.rows.length}</small>
+                  </button>
+                ))}
+              </nav>
               <div className="st-line">
-                <button disabled={!canExport} onClick={()=>download('detailed',true)}>PDF desta tabela</button>
-                <button disabled={!canExport} onClick={()=>download('xlsx',true)}>Excel desta tabela</button>
+                <h2>
+                  {sheet.title} · {result.length}
+                </h2>
+                <div className="st-line">
+                  <button disabled={!canExport} onClick={() => download('xlsx', true)}>
+                    Excel desta tabela
+                  </button>
+                </div>
+                <input
+                  type="search"
+                  placeholder="Buscar nesta tabela"
+                  aria-label="Buscar nesta tabela"
+                  value={query}
+                  onChange={(e) => {
+                    search(e.target.value);
+                    go(0);
+                  }}
+                />
               </div>
-              <input
-                type="search"
-                placeholder="Buscar nesta tabela"
-                aria-label="Buscar nesta tabela"
-                value={query}
-                onChange={(e) => {
-                  search(e.target.value);
-                  go(0);
-                }}
-              />
-            </div>
-            {sheet.note && <p>{sheet.note}</p>}
-            <div className="st-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Detalhes</th>
-                    {sheet.cols.map((c) => (
-                      <th key={c}>{c}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.slice(current * per, current * per + per).map(({ r, i }) => {
-                    const key = sheet.keys?.[i],
-                      nature = sheet.cols[0] === 'Item do orçamento' ? String(r[0]) : '';
-                    const isIssue = sheet.title === 'Ocorrências';
-                    return (
-                      <tr key={i}>
-                        <td>
-                          {key ? (
-                            <button
-                              disabled={pending}
-                              onClick={() =>
-                                start(
-                                  isIssue ? 'audit' : 'action',
-                                  key,
-                                  isIssue ? r[1] + ' · ' + r[3] + ' · ' + r[2] : String(r[4]),
-                                  String(r[isIssue ? 5 : 3]),
-                                )
-                              }
-                            >
-                              {isIssue ? 'Conferir' : 'Editar'}
-                            </button>
-                          ) : nature ? (
-                            <>
+              {sheet.note && <p>{sheet.note}</p>}
+              <div className="st-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Detalhes</th>
+                      {sheet.cols.map((c) => (
+                        <th key={c}>{c}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.slice(current * per, current * per + per).map(({ r, i }) => {
+                      const key = sheet.keys?.[i],
+                        nature = sheet.cols[0] === 'Item do orçamento' ? String(r[0]) : '';
+                      const isIssue = sheet.title === 'Ocorrências';
+                      return (
+                        <tr key={i}>
+                          <td>
+                            {key ? (
+                              <button
+                                disabled={pending}
+                                onClick={() =>
+                                  start(
+                                    isIssue ? 'audit' : 'action',
+                                    key,
+                                    isIssue ? r[1] + ' · ' + r[3] + ' · ' + r[2] : String(r[4]),
+                                    String(r[isIssue ? 5 : 3]),
+                                  )
+                                }
+                              >
+                                {isIssue ? 'Conferir' : 'Editar'}
+                              </button>
+                            ) : nature ? (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    filter({ item: nature });
+                                    choose('Lançamentos');
+                                  }}
+                                >
+                                  Detalhar
+                                  <ChevronRight />
+                                </button>
+                                {area === 'performance' && (
+                                  <button
+                                    disabled={pending}
+                                    onClick={() => start('action', crypto.randomUUID(), String(r[4]), nature)}
+                                  >
+                                    Planejar
+                                  </button>
+                                )}
+                              </>
+                            ) : sheet.title === 'Pendências por tipo' ? (
                               <button
                                 onClick={() => {
-                                  filter({ item: nature });
+                                  open('Ocorrências');
+                                  search(String(r[0]));
+                                }}
+                              >
+                                Ver casos
+                              </button>
+                            ) : sheet.title === 'Fornecedores' ? (
+                              <button
+                                onClick={() => {
+                                  filter({ party: String(r[0]) });
                                   choose('Lançamentos');
                                 }}
                               >
-                                Detalhar
-                                <ChevronRight />
+                                Pagamentos
+                                <ArrowRight />
                               </button>
-                              {area === 'performance' && (
-                                <button
-                                  disabled={pending}
-                                  onClick={() => start('action', crypto.randomUUID(), String(r[4]), nature)}
-                                >
-                                  Planejar
-                                </button>
-                              )}
-                            </>
-                          ) : sheet.title === 'Pendências por tipo' ? (
-                            <button
-                              onClick={() => {
-                                open('Ocorrências');
-                                search(String(r[0]));
-                              }}
-                            >
-                              Ver casos
-                            </button>
-                          ) : sheet.title === 'Fornecedores' ? (
-                            <button
-                              onClick={() => {
-                                filter({ party: String(r[0]) });
-                                choose('Lançamentos');
-                              }}
-                            >
-                              Pagamentos
-                              <ArrowRight />
-                            </button>
-                          ) : sheet.title === 'Lançamentos' && r[2] !== '—' ? (
-                            <button onClick={() => onOpen(String(r[2]))}>Abrir item</button>
-                          ) : (
-                            i + 1
-                          )}
-                        </td>
-                        {r.map((v, j) => (
-                          <td key={j} className={typeof v === 'number' ? 'st-num' : ''}>
-                            {displayCell(v, sheet.cols[j])}
+                            ) : sheet.title === 'Lançamentos' && r[2] !== '—' ? (
+                              <button onClick={() => onOpen(String(r[2]))}>Abrir item</button>
+                            ) : (
+                              i + 1
+                            )}
                           </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {!result.length && <p>Nenhum registro neste recorte. Confira o período e os filtros.</p>}
-            {last > 0 && (
-              <div className="st-line">
-                <button disabled={!current} onClick={() => go(current - 1)}>
-                  Anterior
-                </button>
-                {current + 1} de {last + 1}
-                <button disabled={current >= last} onClick={() => go(current + 1)}>
-                  Próxima
-                </button>
+                          {r.map((v, j) => (
+                            <td key={j} className={typeof v === 'number' ? 'st-num' : ''}>
+                              {displayCell(v, sheet.cols[j])}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </article>
+              {!result.length && <p>Nenhum registro neste recorte. Confira o período e os filtros.</p>}
+              {last > 0 && (
+                <div className="st-line">
+                  <button disabled={!current} onClick={() => go(current - 1)}>
+                    Anterior
+                  </button>
+                  {current + 1} de {last + 1}
+                  <button disabled={current >= last} onClick={() => go(current + 1)}>
+                    Próxima
+                  </button>
+                </div>
+              )}
+            </article>
+          </details>
           {children && !scoped && !(area === 'cost' && view.modality === 'hh' && !totals.budget) && (
             <article>
               <button onClick={() => expand(!advanced)} aria-expanded={advanced}>

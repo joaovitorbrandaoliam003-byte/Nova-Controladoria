@@ -732,8 +732,8 @@ export function ObraDashboard({
     if(!strategicReady)return initialAnalysisStatus
     const totals={budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}
     const viewCategory=(nature:string)=>onOpenCostMovement?.(nature)
-    return <div className="space-y-4 min-w-0">{refreshStatus}{refreshWarning}
-      <StrategyWorkspace key={(strategicModule||'cost')+obra.id} area={strategicModule||'cost'} source={sourceObra} staff={payroll?.obraId===obra.id?payroll.staff:undefined} view={financialView} imports={importedRows} works={strategyWorks} totals={totals} user={userScope||'local'} onOpen={viewCategory}>
+    return <div className="space-y-4 min-w-0">{refreshWarning}
+      <StrategyWorkspace onRefresh={refreshImported} refreshing={refreshing} lastRead={lastImportedAt} key={(strategicModule||'cost')+obra.id} area={strategicModule||'cost'} source={sourceObra} staff={payroll?.obraId===obra.id?payroll.staff:undefined} view={financialView} imports={importedRows} works={strategyWorks} totals={totals} user={userScope||'local'} onOpen={viewCategory}>
         {costIntelligenceOnly?<CostIntelligence obra={financialView} entries={strategicEntries} imported={importedRows} onViewCategory={viewCategory}/>:
         strategicModule&&strategicModule!=='performance'&&strategicModule!=='audit'?<>
           {strategicModule==='controllership'&&<OperationPanel views={[financialView]}/>}

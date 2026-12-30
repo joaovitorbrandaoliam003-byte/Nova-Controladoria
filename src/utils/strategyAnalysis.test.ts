@@ -147,3 +147,36 @@ test('folha registrada entra uma única vez nos custos e nas linhas de exportaç
   assert.deepEqual(a.sheets.find((s) => s.title === 'Conciliação da folha')?.rows[0], [c, 100, 0, 100, 0]);
   assert.equal(a.report.totalSpentCents, 10000);
 });
+import { jsPDF } from 'jspdf';
+import { abc, drawBrief, moduleBrief } from './strategyBrief';
+import { areas, type Area } from './strategyAnalysis';
+
+test('dashboard de cada módulo em até duas páginas mesmo com milhares de baixas', () => {
+  const large = {
+    ...view,
+    lancamentos: Array.from({ length: 3200 }, (_, i) =>
+      payment(String(i), '2026-02-01', 1, { costCategory: 'Item ' + (i % 30) }),
+    ),
+  };
+  for (const area of Object.keys(areas) as Area[]) {
+    const data = analyze(area, large, { ...view, lancamentos: [] }, [], f, [], [], [], {
+      budget: 0,
+      revenue: 0,
+      result: -3200,
+      spend: 3200,
+    });
+    assert.ok(moduleBrief(data).title);
+    {
+      const pdf = new jsPDF({ orientation: 'landscape' });
+      drawBrief(pdf, data, '30/12/2026');
+      assert.ok(pdf.getNumberOfPages() <= 2);
+      assert.ok(pdf.output('arraybuffer').byteLength > 1000);
+    }
+    if (area === 'cost') {
+      const points = abc(data);
+      assert.equal(points.length, 30);
+      assert.ok(Math.abs(points.at(-1)!.acc - 100) < 1e-8);
+      assert.deepEqual([...new Set(points.map((x) => x.rank))], ['A', 'B', 'C']);
+    }
+  }
+});
