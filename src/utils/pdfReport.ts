@@ -1,3 +1,4 @@
+import {classifyLaborPayment,laborLabels,laborKeys,type LaborKey} from './laborPayments';
 import {measuredCash,receiptShare} from './measuredCash';
 import {ADVANCE,advanceEntry,isAdvance} from './advances';
 import {portfolioFinancialView,type FiscalMeasurement} from './portfolioFinancialView';
@@ -1412,6 +1413,7 @@ function drawDetailedBudget(doc: JsPdfWithAutoTable, report: ObraReport, visible
 }
 
 type LaborMonth = {
+  payments: Partial<Record<LaborKey,number>>;
   month: string;
   payrollCents: number;
   otherCents: number;
@@ -1424,9 +1426,10 @@ type LaborMonth = {
   spentCents: number;
 };
 const LABOR_NATURES = ['Mão de Obra Direta','Mão de Obra Indireta'] as const;
-const blankLaborMonth = (month: string): LaborMonth => ({month,payrollCents:0,otherCents:0,vacationCents:0,bonusCents:0,taxCents:0,fgtsFolhaCents:0,inssCents:0,unpaidProvisionCents:0,spentCents:0});
+const blankLaborMonth = (month: string): LaborMonth => ({payments:{},month,payrollCents:0,otherCents:0,vacationCents:0,bonusCents:0,taxCents:0,fgtsFolhaCents:0,inssCents:0,unpaidProvisionCents:0,spentCents:0});
 const sumLaborMonths = (rows: LaborMonth[]) => rows.reduce((sum,row) => ({
   month:'',
+  payments:Object.fromEntries(laborKeys.map(key=>[key,(sum.payments[key]??0)+(row.payments[key]??0)])),
   payrollCents:sum.payrollCents+row.payrollCents, otherCents:sum.otherCents+row.otherCents,
   vacationCents:sum.vacationCents+row.vacationCents, bonusCents:sum.bonusCents+row.bonusCents,
   taxCents:sum.taxCents+row.taxCents, fgtsFolhaCents:sum.fgtsFolhaCents+row.fgtsFolhaCents,
@@ -1468,6 +1471,9 @@ export function computeMonthlyLaborComposition(report: ObraReport, accruals: Bud
       .some(value=>/rescis|multa/.test(normTax(value)));
     const inss=[source?.plano_financeiro,desc,doc].some(value=>/^(inss|encargossociaisinss)/.test(normTax(value)))
       || normTax(supplier)==='insspatronal';
+    const fund=[source?.plano_financeiro,desc,doc].some(v=>normTax(v).includes('fgts'));
+    const key=classifyLaborPayment((payroll?desc:label)?.trim()||'',payroll,taxProvision,fgtsFolha,rescissionOrFine,inss,fund);
+    r.payments[key]=(r.payments[key]??0)+cents;
     if(!payroll&&!taxProvision){
       if(fgtsFolha&&!rescissionOrFine)r.fgtsFolhaCents+=cents;
       else if(inss)r.inssCents+=cents;
@@ -1499,6 +1505,33 @@ function drawPayrollCostSummary(
   groups: ReturnType<typeof computeMonthlyLaborComposition>['groups'],
   previousEndY: number,
 ) {
+  if (report.cashReport) {
+    const [direct,indirect]=groups.map(g=>g.total);
+    const amounts=(a:number,b:number)=>[a,b,a+b].map(c=>normalizePdfText(formatCurrency(c/100)));
+    const body=laborKeys.filter(k=>direct.payments[k] || indirect.payments[k])
+      .map(k=>[laborLabels[k],...amounts(direct.payments[k]??0,indirect.payments[k]??0)]);
+    for(const group of [direct,indirect]){
+      if(laborKeys.reduce((n,k)=>n+(group.payments[k]??0),0)!==group.spentCents)
+        throw new Error('O resumo da folha diverge dos desembolsos mensais.');
+    }
+    doc.addPage('a4','landscape');
+    doc.setFont('helvetica','bold').setFontSize(15).setTextColor(...PALETTE.navy);
+    doc.text('Desembolsos da folha de pagamento',MARGIN_X,16);
+    doc.setFont('helvetica','normal').setFontSize(9).setTextColor(...PALETTE.slate700);
+    doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Pagamentos por data de baixa'),MARGIN_X,23);
+    autoTable(doc,{
+      startY:30,margin:{left:MARGIN_X,right:MARGIN_X,bottom:22},
+      head:[['Composição','Mão de Obra Direta','Mão de Obra Indireta','Total']],
+      body,foot:[['Total de desembolsos',...amounts(direct.spentCents,indirect.spentCents)]],
+      theme:'striped',styles:{font:'helvetica',fontSize:10,cellPadding:2.5,halign:'right',textColor:PALETTE.navy},
+      columnStyles:{0:{cellWidth:97,halign:'left'},3:{fontStyle:'bold'}},
+      headStyles:{fillColor:PALETTE.navy,textColor:255},footStyles:{fillColor:PALETTE.navy,textColor:255},
+    });
+    doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.slate700);
+    doc.text('Os três primeiros componentes da folha líquida são salários conciliados, rescisões conciliadas e baixas pela planilha.',MARGIN_X,getFinalY(doc,150)+7);
+    doc.text('Os valores já integram os desembolsos da obra. Cada pagamento é contado uma única vez.',MARGIN_X,getFinalY(doc,150)+13);
+    return;
+  }
   // Fit the standalone table below the monthly composition when possible.
   // Otherwise reserve a fresh landscape page rather than splitting the summary.
   let y=previousEndY+11;
@@ -1541,17 +1574,21 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
     if(total.spentCents!==(expected.find(row=>row.name===nature)?.spentCents??0))
       throw new Error('A composição mensal da mão de obra não coincide com o gasto conciliado. Atualize os dados antes de exportar.');
   }
-  const monetary=(r:LaborMonth)=>[r.payrollCents,r.otherCents,r.vacationCents,r.bonusCents,r.taxCents,r.unpaidProvisionCents,r.spentCents].map(c=>normalizePdfText(formatCurrency(c/100)));
+  const cash=report.cashReport;
+  const monetary=(r:LaborMonth)=>(cash
+    ? [r.payrollCents,(r.payments.otherSalary??0)+(r.payments.other??0),r.payments.vacation??0,r.payments.bonus??0,
+       (r.payments.monthlyFund??0)+(r.payments.terminationFund??0)+(r.payments.otherFund??0),r.inssCents,r.taxCents,r.spentCents]
+    : [r.payrollCents,r.otherCents,r.vacationCents,r.bonusCents,r.taxCents,r.unpaidProvisionCents,r.spentCents]).map(c=>normalizePdfText(formatCurrency(c/100)));
   for(const {nature,rows,total} of groups){
     doc.addPage('a4','landscape');
     autoTable(doc,{
       startY:40,margin:{top:40,bottom:20,left:MARGIN_X,right:MARGIN_X},
-      head:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG não quitada','Desembolsos']],
+      head:cash?[['Mês','Folha líquida baixada','Demais pagamentos','Férias pagas','13º pago','FGTS','INSS','Provisão de impostos','Desembolsos']]:[['Mês','Folha líquida baixada','Outros pagamentos','Férias apuradas (FPG)','13º apurado (FPG)','Provisão de impostos','FPG não quitada','Desembolsos']],
       body:rows.map(row=>[formatMonthLabel(row.month),...monetary(row)]),
       foot:[['Total',...monetary(total)]],
       showHead:'everyPage',showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
       styles:{font:'helvetica',fontSize:8.1,cellPadding:1.6,halign:'right',valign:'middle',overflow:'linebreak'},
-      columnStyles:{0:{cellWidth:24,halign:'left'},1:{cellWidth:35},2:{cellWidth:35},3:{cellWidth:34},4:{cellWidth:34},5:{cellWidth:35},6:{cellWidth:35},7:{cellWidth:37}},
+      columnStyles:cash?{0:{cellWidth:21,halign:'left'},8:{cellWidth:35}}:{0:{cellWidth:24,halign:'left'},1:{cellWidth:35},2:{cellWidth:35},3:{cellWidth:34},4:{cellWidth:34},5:{cellWidth:35},6:{cellWidth:35},7:{cellWidth:37}},
       headStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold',fontSize:8},
       footStyles:{fillColor:PALETTE.navy,textColor:255,fontStyle:'bold'},
       willDrawPage:()=>{
@@ -1562,19 +1599,19 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
         doc.text(normalizePdfText(nature),MARGIN_X,20);
         doc.text(normalizePdfText(formatCurrency(total.spentCents/100)),pageW-MARGIN_X,20,{align:'right'});
         doc.setFont('helvetica','normal').setFontSize(8).setTextColor(...PALETTE.slate700);
-        doc.text(normalizePdfText(report.obra.code+' | '+report.period+' | Pagamentos por baixa; FPG por competência.'),MARGIN_X,25.5);
-        doc.text('Férias, 13º e provisão de impostos são informativos: não somar novamente aos desembolsos.',MARGIN_X,30.5);
-        doc.text('Desembolsos = folha líquida baixada + outros pagamentos + FPG não quitada.',MARGIN_X,35.5);
+        doc.text(normalizePdfText(report.obra.code+' | '+report.period+(cash?' | Pagamentos por data de baixa':' | Pagamentos por baixa; FPG por competência.')),MARGIN_X,25.5);
+        doc.text(cash?'Folha líquida inclui os salários e as rescisões conciliados e as baixas pela planilha. Demais pagamentos incluem outros salários.':'Férias, 13º e provisão de impostos são informativos: não somar novamente aos desembolsos.',MARGIN_X,30.5);
+        doc.text(cash?'O total mensal soma as parcelas da linha. Apenas valores com baixa entram no cálculo.':'Desembolsos = folha líquida baixada + outros pagamentos + FPG não quitada.',MARGIN_X,35.5);
       },
       didParseCell:({section,column,cell})=>{
         if(column.index===0)cell.styles.halign='left';
-        if(section==='body' && [3,4,5].includes(column.index))cell.styles.textColor=PALETTE.slate500;
-        if(section==='body' && column.index===7){cell.styles.fontStyle='bold';cell.styles.textColor=PALETTE.navy}
+        if(!cash && section==='body' && [3,4,5].includes(column.index))cell.styles.textColor=PALETTE.slate500;
+        if(section==='body' && column.index===(cash?8:7)){cell.styles.fontStyle='bold';cell.styles.textColor=PALETTE.navy}
       }
     });
   }
   let previousEndY=getFinalY(doc,40);
-  if(fgtsCents!==0) {
+  if(!cash && fgtsCents!==0) {
     let y=previousEndY+7;
     if(y>doc.internal.pageSize.getHeight()-17){doc.addPage('a4','landscape');y=20}
     doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(...PALETTE.navy);
