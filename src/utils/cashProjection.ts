@@ -16,7 +16,8 @@ const pr2024273CostNatures = new Map([
 
 export function resolveCashCostNature(obra: Obra, nature: string, sourcePlanCode?: string): string {
  const category = nature.trim();
- if (/^fretes? e carretos?$/i.test(category) || (sourcePlanCode?.trim()==='2.01.03.02' && (!category || /^(fretes, transportes e mobilização|geral)$/i.test(category)))) return 'Mobilização';
+ if (obra.id==='obra-17b2805f' && (/^fretes? e carretos?$/i.test(category) ||
+     (sourcePlanCode?.trim()==='2.01.03.02' && (!category || /^(fretes, transportes e mobilização|geral)$/i.test(category))))) return 'Mobilização';
  if (!/^PR[\s-]*2024[\s-]*273$/i.test(obra.code.trim())) return category;
  const planCode = sourcePlanCode?.trim();
  if (planCode === '2.01.02.03') return 'Vale Transporte';

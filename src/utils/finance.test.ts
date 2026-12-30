@@ -1543,11 +1543,13 @@ test('por medição usa o caixa de cada obra, inclusive adiantamento, estorno e 
 });
 
 import {resolveCashCostNature} from './cashProjection';
-test('fretes e carretos entram em Mobilização nos dois modelos de obra',()=>{
-  for(const code of ['PR 2016 154','PR 2024 273']){
-    const obra={...sampleProfitObra,code};
-    assert.equal(resolveCashCostNature(obra,'Fretes e Carretos','2.01.03.02'),'Mobilização');
-    assert.equal(resolveCashCostNature(obra,'Frete e Carreto'),'Mobilização');
-    assert.equal(resolveCashCostNature(obra,'Transporte de Pessoal','2.01.03.07'),'Transporte de Pessoal');
+test('apenas a SV05 direciona fretes para Mobilização',()=>{
+  const sv={...sampleProfitObra,id:'obra-17b2805f',code:'PR 2024 273'};
+  const pool={...sampleProfitObra,id:'obra-659445b8',code:'PR 2016 154'};
+  for(const name of ['Fretes e Carretos','Frete e Carreto']){
+    assert.equal(resolveCashCostNature(sv,name,'2.01.03.02'),'Mobilização');
+    assert.equal(resolveCashCostNature(pool,name,'2.01.03.02'),name);
+    assert.equal(resolveCashCostNature({...sv,id:'outra'},name),name);
   }
+  assert.equal(resolveCashCostNature(sv,'Transporte de Pessoal','2.01.03.07'),'Transporte de Pessoal');
 });
