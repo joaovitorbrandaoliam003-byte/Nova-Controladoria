@@ -1864,6 +1864,89 @@ function drawMeasuredCash(doc:JsPdfWithAutoTable, obra:Obra, filter?:ExpenseRepo
   }
 }
 
+/** Last-page audit notes. These values are assembled from the report data,
+ * not embedded in the application bundle, so they follow the selected scope. */
+function drawObraAuditNotes(doc: JsPdfWithAutoTable, report: ObraReport) {
+  if (report.obra.id !== 'obra-17b2805f') return;
+  const grouped = new Map<string, { date: string; kind: 'F' | 'D'; direct: number; indirect: number }>();
+  const fpgMonths = new Set<string>();
+  for (const entry of report.periodCosts) {
+    if (entry.status !== 'Pago' || entry.id.startsWith('imported-cash:')) continue;
+    const match = /^FPG (\d{2})\.(\d{2})\s*\/\s*([FD])\s*\/\s*GER$/i.exec(entry.documentNumber?.trim() || '');
+    if (!match) continue;
+    const nature = entry.costCategory?.trim();
+    if (nature !== 'Mão de Obra Direta' && nature !== 'Mão de Obra Indireta') continue;
+    const date = entry.settlementDate || entry.date;
+    const competence = '20' + match[1] + '-' + match[2];
+    if (!date || date.slice(0, 7) <= competence) continue;
+    fpgMonths.add(competence);
+    const kind = match[3].toUpperCase() as 'F' | 'D';
+    const key = date + '|' + kind;
+    const row = grouped.get(key) ?? { date, kind, direct: 0, indirect: 0 };
+    if (nature === 'Mão de Obra Direta') row.direct += Math.round(entry.amount * 100);
+    else row.indirect += Math.round(entry.amount * 100);
+    grouped.set(key, row);
+  }
+  const rows = [...grouped.values()].sort((a, b) =>
+    a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === 'F' ? -1 : 1));
+  const total = rows.reduce((sum, row) => ({
+    direct: sum.direct + row.direct, indirect: sum.indirect + row.indirect,
+  }), {direct: 0, indirect: 0});
+  const money = (cents: number) => formatCurrency(cents / 100);
+  const lastFpg = [...fpgMonths].sort().pop();
+
+  doc.addPage('a4', 'portrait');
+  doc.setFont('helvetica', 'bold').setFontSize(17).setTextColor(...PALETTE.navy);
+  doc.text('NOTAS E OBSERVAÇÕES', MARGIN_X, 17);
+  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...PALETTE.slate700);
+  doc.text(normalizePdfText(report.obra.code + ' | ' + report.period), MARGIN_X, 24);
+  let y = drawSectionHeading(doc, 32, 'NOTA 01 - Mão de Obra Direta e Indireta',
+    'Baixas gerenciais de férias e 13º salário');
+  const paragraph = (value: string, bold = false) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(9.5).setTextColor(...PALETTE.navy);
+    const lines = doc.splitTextToSize(normalizePdfText(value), CONTENT_W);
+    y = ensureSpace(doc, y, lines.length * 4.1 + 5);
+    doc.text(lines, MARGIN_X, y, {lineHeightFactor: 1.25});
+    y += lines.length * 4.1 + 5;
+  };
+  if (!rows.length) {
+    paragraph('Não há baixas gerenciais de férias e 13º de competências anteriores no período selecionado. Consulte o relatório completo para a conferência.');
+    return;
+  }
+  paragraph('A base de FPGs destas baixas termina em ' + (lastFpg ? formatMonthLabel(lastFpg) : 'competência anterior') +
+    '. Foram registrados pagamentos gerenciais de férias e 13º salário em datas posteriores à competência de origem, conforme detalhamento abaixo.');
+  autoTable(doc, {
+    startY: y, margin: {left: MARGIN_X, right: MARGIN_X, top: 18, bottom: 20},
+    head: [['Data da baixa', 'Descrição', 'MOD', 'MOI', 'Total']],
+    body: rows.map(row => [formatDateBR(row.date), row.kind === 'F' ? 'Férias' : '13º salário',
+      money(row.direct), money(row.indirect), money(row.direct + row.indirect)].map(normalizePdfText)),
+    foot: [['Total', '', money(total.direct), money(total.indirect), money(total.direct + total.indirect)].map(normalizePdfText)],
+    theme: 'striped', showFoot: 'lastPage', rowPageBreak: 'avoid',
+    styles: {font: 'helvetica', fontSize: 9, cellPadding: 2.1, halign: 'right', valign: 'middle'},
+    headStyles: {fillColor: PALETTE.navy, textColor: 255},
+    footStyles: {fillColor: PALETTE.navy, textColor: 255, fontStyle: 'bold'},
+    columnStyles: {0: {cellWidth: 30, halign: 'left'}, 1: {cellWidth: 47, halign: 'left'},
+      2: {cellWidth: 35}, 3: {cellWidth: 35}, 4: {cellWidth: 35, fontStyle: 'bold'}},
+  });
+  y = getFinalY(doc, y + 40) + 9;
+  paragraph('Questionamento ao Financeiro e Recursos Humanos:', true);
+  paragraph('Esclarecer o motivo dessas datas de baixa, confirmar se correspondem aos efetivos desembolsos ou à regularização gerencial de provisões de competências anteriores e apresentar os respectivos comprovantes de pagamento. Os lançamentos gerenciais, isoladamente, não comprovam a data do desembolso.');
+  if (lastFpg) {
+    const fgts = report.imported.filter(row => {
+      const label = row.descricao_controladoria || '';
+      const match = /FGTS FOLHA.*?FPG (\d{2})\.(\d{2})/i.exec(label);
+      return match && '20' + match[1] + '-' + match[2] === lastFpg && row.data_baixa.slice(0, 7) > lastFpg;
+    });
+    if (fgts.length) {
+      const cents = fgts.reduce((sum, row) => sum + Math.round(Number(row.debito) * 100), 0);
+      const dates = [...new Set(fgts.map(row => formatDateBR(row.data_baixa)))].join(', ');
+      paragraph('FGTS: ' + money(cents) + ', com baixa registrada em ' + dates + ', corresponde à última FPG analisada (' +
+        formatMonthLabel(lastFpg) + '). A baixa após a competência é compatível com o recolhimento no mês subsequente.');
+    }
+  }
+  paragraph('Situação: aguardando esclarecimentos dos departamentos responsáveis.', true);
+}
+
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget, visibleMonthly?: MonthlyBillingPoint[]) {
   const { obra, budget, paid, received, measurements, period } = report;
   const { spentCents, provisionCents, numericRows } = budgetRows(report, revisions, accruals);
@@ -2002,6 +2085,7 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
   drawMeasuredCash(doc,obra);
   if (budget > 0 || numericRows.some(row=>row.budgetCents>0)) drawDetailedBudget(doc, report, visibleBudget);
   drawMonthlyLaborComposition(doc, report, accruals, numericRows);
+  drawObraAuditNotes(doc, report);
   applyPageFooters(doc, 'Controladoria Projetele · '+obra.code);
   return doc;
 }
