@@ -1,3 +1,4 @@
+import {MeasuredCashPanel} from './MeasuredCashPanel';
 import {advanceEntry,ADVANCE} from '../utils/advances';
 import {OperationPanel} from './OperationPanel';
 import {modeName,report as financialReport} from '../utils/operation';
@@ -527,6 +528,7 @@ export function ObraDashboard({
       }
       if (!q || l.type === 'custo_realizado') return true;
       return (
+        (l.costCategory || (l.costCenterId ? ccMap.get(l.costCenterId)?.category : '') || '').toLowerCase().includes(q) ||
         l.description.toLowerCase().includes(q) ||
         l.supplierOrClient.toLowerCase().includes(q) ||
         l.documentNumber.toLowerCase().includes(q) ||
@@ -904,6 +906,7 @@ export function ObraDashboard({
       {obraTab==='dre'&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e desembolsos</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='cost-intelligence' && renderCostIntelligence()}
       {(obraTab==='summary'||obraTab==='forecast'||obraTab==='cash') && !importedLoading && !importedError && confirmedImportedObraId===obra.id && <OperationPanel views={[financialView]} editor={obraTab==='forecast'} />}
+      {obraTab==='summary' && !importedLoading && !importedError && confirmedImportedObraId===obra.id && <MeasuredCashPanel obra={chartObra}/> }
       {!(obraTab==='dre' && awaitingResults && dreMode==='manager')&&!(obraTab==='abc'&&importedRows.length>0)&&obraTab!=='forecast'&&obraTab!=='cost-intelligence'&&obraTab!=='summary'&&obraTab!=='ledger'&&obraTab!=='measurements'&&<ManagementView onOpenSchedule={() => setObraTab('schedule')} forecastPaid={cashflowBreakdown.totalPago} cashBasis={obraTab==='dre'&&(dreCash||managerial)} key={obra.id+'-'+obraTab} obras={[obraTab==='dre'&&managerial&&settledEntries?{...obra,lancamentos:[...settledEntries,...provisions]}:obraTab==='dre'&&!dreCash?portfolioFinancialView(sourceObra,allImportedRows,fiscalRows,false,year):financialView]} initialObraId={obra.id} embedded section={obraTab==='schedule'?'schedule':'analysis'} initialTab={obraTab==='schedule'?'plan':obraTab} hideNavigation />}
       {obraTab === 'measurements' && (() => {
         const paid = paidMeasurements.filter(e=>!advanceEntry(e));
@@ -1349,16 +1352,16 @@ export function ObraDashboard({
       </div>
       <div className={(obraTab==='ledger'||(obraTab==='summary'&&!awaitingResults))?'space-y-6':'hidden'}>
 
-      {/* Financial Ledger (Lançamentos da Obra) */}
+      {(!variableContract || filteredEntries.length>0 || obra.lancamentos.some(e=>e.type==='custo_previsto')) && <>
       <details open className="group rounded-xl surface-card overflow-hidden">
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
-          <span>Orçamento da Obra: Previsto e Gasto</span>
+          <span>Orçamento da obra e desembolsos</span>
           <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:hidden">Expandir tabela</span>
           <span className="hidden rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-blue-800 group-open:inline-block">Recolher tabela</span>
         </summary>
         <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-600">O período filtra os pagamentos. Gastos sem item previsto aparecem separadamente, sem criar verba. Os itens previstos continuam disponíveis para edição.</p>
+            <p className="text-xs text-slate-600">O período filtra os desembolsos. Itens sem orçamento aparecem separadamente.</p>
             <button type="button" onClick={() => onAddEntry(obra.costCenters[0]?.id ?? null, 'custo_previsto')} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800">
               <Plus className="h-4 w-4" /> Novo item previsto
             </button>
@@ -1371,18 +1374,18 @@ export function ObraDashboard({
                 aria-label="Buscar lançamentos da obra"
                 value={entrySearch}
                 onChange={(e) => setEntrySearch(e.target.value)}
-                placeholder="Buscar discriminação, unidade, fornecedor ou NF..."
+                placeholder="Buscar item do orçamento"
                 className="h-9 w-64 rounded-lg border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900 focus:border-blue-700 focus:outline-none"
               />
             </div>
 
             <select
-              aria-label="Filtrar lançamentos por categoria"
+              aria-label="Filtrar por item do orçamento"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-700 focus:border-blue-700 focus:outline-none"
             >
-              <option value="todas">Todas as Naturezas</option>
+              <option value="todas">Todos os itens do orçamento</option>
               {COST_CATEGORY_GROUPS.map((group) => (
                 <optgroup key={group.label} label={group.label}>
                   {group.items.map((cat) => (
@@ -1493,10 +1496,10 @@ export function ObraDashboard({
                     <th scope="col" className="w-[6.5%] py-3 pl-3 pr-2">Data</th>
                     <th scope="col" className="w-[7.5%] py-3 px-3">Tipo</th>
                     <th scope="col" className="w-[14%] py-3 px-3">Centro de Custo</th>
-                    <th scope="col" className="w-[15.5%] py-3 px-3">Discriminação e Documento</th>
+                    <th scope="col" className="w-[15.5%] py-3 px-3">Item do orçamento</th>
                     <th scope="col" className="w-[9%] py-3 px-3 text-right">Qtd. / Un.</th>
                     <th scope="col" className="w-[9%] py-3 px-3 text-right">Previsto</th>
-                    <th scope="col" className="w-[9%] bg-slate-100 px-3 py-3 text-right text-xs font-bold text-slate-900">Gasto</th>
+                    <th scope="col" className="w-[9%] bg-slate-100 px-3 py-3 text-right text-xs font-bold text-slate-900">Desembolsos</th>
                     <th scope="col" className="w-[9%] bg-rose-50 px-3 py-3 text-right text-rose-800">Valor ultrapassado</th>
                     <th scope="col" className="w-[7%] bg-rose-50 px-3 py-3 text-right text-rose-800">% ultrapassada</th>
                     <th scope="col" className="w-[8%] py-3 px-3 text-center">Status</th>
@@ -1547,34 +1550,14 @@ export function ObraDashboard({
                                 </span>
                                 {cc.name}
                               </div>
-                              <div
-                                className="mt-1 text-[11px] text-slate-500 whitespace-normal break-words"
-                                title={entry.costCategory || cc.category}
-                              >
-                                {entry.costCategory || cc.category}
-                              </div>
                             </div>
-                          ) : (
-                            <div>
-                              <div className="text-emerald-700 font-medium truncate">Receita</div>
-                              <div className="text-[11px] text-slate-500 truncate">Faturamento</div>
-                            </div>
-                          )}
+                          ) : 'Sem centro de custo'}
                         </td>
                         <td className="py-3 px-3 min-w-0">
                           <div
                             className="text-xs font-semibold text-slate-900 whitespace-normal break-words leading-snug"
-                            title={entry.description}
                           >
-                            {entry.description}
-                          </div>
-                          <div
-                            className="text-[11px] text-slate-500 mt-1 whitespace-normal break-words"
-                            title={`${entry.supplierOrClient} · ${entry.documentNumber}`}
-                          >
-                            <span>{entry.supplierOrClient}</span>
-                            <span aria-hidden="true"> · </span>
-                            <span className="font-mono">{entry.documentNumber}</span>
+                            {entry.costCategory?.trim() || cc?.category?.trim() || 'A classificar'}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right">
@@ -1679,10 +1662,10 @@ export function ObraDashboard({
                       <td className="py-3 px-3 font-medium text-slate-800">Desembolso</td>
                       <td className="py-3 px-3 text-slate-700 break-words">
                         {cc ? <><span className="block font-semibold text-slate-600">{cc.code}</span>{cc.name}</> : 'Sem centro de custo'}
-                        <p className="mt-1 text-[11px] text-slate-500">{row.nature}</p>
+
                       </td>
                       <td className="py-3 px-3 break-words">
-                        <p className="font-semibold text-slate-900">{row.description}</p>
+                        <p className="font-semibold text-slate-900">{row.nature}</p>
                         <p className="mt-1 text-[11px] text-slate-500">{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'} · Sem item previsto</p>
                       </td>
                       <td className="py-3 px-3 text-right text-slate-400">—</td>
@@ -1691,7 +1674,7 @@ export function ObraDashboard({
                       <td className="py-3 px-3 text-right font-semibold tabular-nums whitespace-nowrap text-rose-700">{overrun ? formatCurrency(overrun.excessCents / 100) : '—'}</td>
                       <td className="py-3 px-3 text-right text-slate-400" title="Sem orçamento para calcular percentual">—</td>
                       <td className="py-3 px-2 text-center"><span className="inline-block rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">Sem orçamento</span></td>
-                      <td className="py-3 px-2 text-center"><button type="button" onClick={() => {setFinancialNature(row.nature);setObraTab('ledger');window.scrollTo(0,0);}} className="text-xs font-medium text-blue-700 underline">Ver gastos</button></td>
+                      <td className="py-3 px-2 text-center"><button type="button" onClick={() => {setFinancialNature(row.nature);setObraTab('ledger');window.scrollTo(0,0);}} className="text-xs font-medium text-blue-700 underline">Ver desembolsos</button></td>
                     </tr>;
                   })}
                 </tbody>
@@ -1725,11 +1708,11 @@ export function ObraDashboard({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-slate-900 break-words">
-                          {entry.description}
+                          {entry.costCategory?.trim() || cc?.category?.trim() || 'A classificar'}
                         </p>
                         <p className="text-[11px] text-slate-500">
                           {formatDateBR(entry.date)} ·{' '}
-                          {cc ? `${cc.code} (${entry.costCategory || cc.category})` : 'Medição / Recebimento'}
+                          {cc ? cc.code : 'Sem centro de custo'}
                         </p>
                       </div>
                       <span
@@ -1748,13 +1731,11 @@ export function ObraDashboard({
                           : formatCurrency(-entry.amount)}
                       </span>
                     </div>
-                    {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-bold text-slate-950">Gasto {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
+                    {gastoPorPrevisto.has(entry.id) && <p className="text-xs font-bold text-slate-950">Desembolsos {formatCurrency((gastoPorPrevisto.get(entry.id) ?? 0) / 100)}</p>}
                     {overrun && <p className="text-xs font-bold text-rose-700">Valor ultrapassado: {formatCurrency(overrun.excessCents / 100)} · {overrun.excessPercent === null ? 'Sem orçamento' : formatOverrunPercent(overrun.excessPercent)}</p>}
                     {entry.type === 'custo_previsto' && <BudgetEntryStatus amount={entry.amount} expenseCents={gastoPorPrevisto.get(entry.id) ?? 0} />}
                     <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span className="truncate">
-                        {entry.supplierOrClient} · {entry.documentNumber}
-                      </span>
+
                       <div className="inline-flex items-center gap-2 shrink-0">
                         {!entry.id.startsWith('imported-cash:') && onToggleEntryStatus && entry.type !== 'custo_previsto' && (
                           <button
@@ -1793,14 +1774,14 @@ export function ObraDashboard({
               })}
               {unbudgetedRows.map(row => <div key={row.id} className="px-4 py-3.5 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0"><p className="text-xs font-semibold text-slate-900 break-words">{row.description}</p>
+                  <div className="min-w-0"><p className="text-xs font-semibold text-slate-900 break-words">{row.nature}</p>
                     <p className="text-[11px] text-slate-500">{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'} · Desembolso</p>
                   </div>
                   <span className="font-mono text-xs font-bold tabular-nums whitespace-nowrap text-slate-950">{formatCurrency(row.spentCents / 100)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800">Sem orçamento</span>
-                  <button type="button" onClick={() => {setFinancialNature(row.nature);setObraTab('ledger');window.scrollTo(0,0);}} className="text-xs font-medium text-blue-700 underline">Ver gastos</button>
+                  <button type="button" onClick={() => {setFinancialNature(row.nature);setObraTab('ledger');window.scrollTo(0,0);}} className="text-xs font-medium text-blue-700 underline">Ver desembolsos</button>
                 </div>
               </div>)}
             </div>
@@ -1809,6 +1790,7 @@ export function ObraDashboard({
         </div>
       </details>
       <BudgetOverrunTable summary={budgetOverruns} />
+      </>}
       </div>
       <div className={obraTab==='summary'?'space-y-6':'hidden'}>
       {/* 1. Evolução Mensal: Valor Previsto vs. Desembolso */}

@@ -1,3 +1,4 @@
+import {MeasuredCashPanel} from './MeasuredCashPanel';
 import {OperationPanel} from './OperationPanel';
 import {modeName} from '../utils/operation';
 import {useRegistrationYear,useFinancialYear} from './FinancialYear';
@@ -583,6 +584,7 @@ export function PortfolioDashboard({
       {cashError&&<p role="alert">Não foi possível carregar o caixa importado: {cashError}</p>}
       {hasObras&&<section className="surface-card p-4 flex flex-wrap gap-3 items-center"><label className="font-semibold">Base dos indicadores <select className="ml-2 rounded border p-1" value={basis} onChange={e=>setBasis(e.target.value==='cash'?'cash':'competencia')}><option value="cash">Caixa realizado</option><option value="competencia">Competência / medições</option></select></label>{cashMode&&<p className="text-sm text-slate-600">Recebimentos e desembolsos entram no ano da baixa. Valores em aberto seguem o vencimento. O saldo de caixa corresponde aos recebimentos menos os desembolsos.</p>}{!cashMode&&<p className="text-sm text-slate-600">Medições por competência ou emissão fiscal quando disponível; custos importados mantêm a data de baixa.</p>}</section>}
       {cashMode && <OperationPanel views={effectiveScopeObras}/> }
+      {cashMode && !cashError && effectiveScopeObras.map(o=><MeasuredCashPanel key={o.id} obra={o}/>)}
       <PortfolioKpiSection
         metrics={portfolioKpis} cashMode={cashMode} annual={year!=='all'}
         onViewReports={onViewReports}

@@ -1518,3 +1518,36 @@ test('adiantamento, crédito do cliente e débito do banco são eventos distinto
  assert.equal(paid.bank?.customers,10000);
  assert.equal(available(paid),100);
 });
+
+import {measuredCash,receiptShare} from './measuredCash';
+
+test('por medição usa o caixa de cada obra, inclusive adiantamento, estorno e mês sem recebimento',()=>{
+  const entry=sampleProfitObra.lancamentos[0];
+  const obra={...sampleProfitObra,contractMode:'variable' as const,financialBasis:'cash' as const,
+    lancamentos:[
+      {...entry,type:'receita' as const,date:'2025-12-20',status:'Pago' as const,amount:200,costCategory:'Adiantamento de Empreitada Global'},
+      {...entry,type:'receita' as const,date:'2026-02-05',status:'Pendente' as const,amount:500},
+      ...[123.45,-20.25,40].map((amount,i)=>({...entry,type:'custo_realizado' as const,date:'2026-02-01',amount,status:'Pago' as const,costCategory:i===2?'Transporte':'Salários'}))
+    ]};
+  const all=measuredCash(obra)!;
+  assert.equal(all.received,20000);
+  assert.equal(all.spent,14320);
+  assert.deepEqual(all.series.map(m=>m.spent),[0,0,14320]);
+  assert.equal(receiptShare(all.rows[0].spent,all.received),'51,60%');
+  assert.equal(receiptShare(all.spent,all.received),'71,60%');
+  const month=measuredCash(obra,{monthFrom:'2026-02',category:'Salários'})!;
+  assert.equal(month.spent,10320);
+  assert.equal(receiptShare(month.spent,month.received),'—');
+  assert.equal(measuredCash(obra,{obraId:'outra-obra'}),null);
+  assert.equal(measuredCash({...obra,contractMode:'fixed'}),null);
+});
+
+import {resolveCashCostNature} from './cashProjection';
+test('fretes e carretos entram em Mobilização nos dois modelos de obra',()=>{
+  for(const code of ['PR 2016 154','PR 2024 273']){
+    const obra={...sampleProfitObra,code};
+    assert.equal(resolveCashCostNature(obra,'Fretes e Carretos','2.01.03.02'),'Mobilização');
+    assert.equal(resolveCashCostNature(obra,'Frete e Carreto'),'Mobilização');
+    assert.equal(resolveCashCostNature(obra,'Transporte de Pessoal','2.01.03.07'),'Transporte de Pessoal');
+  }
+});

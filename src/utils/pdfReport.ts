@@ -1,3 +1,4 @@
+import {measuredCash,receiptShare} from './measuredCash';
 import {ADVANCE,advanceEntry,isAdvance} from './advances';
 import {portfolioFinancialView,type FiscalMeasurement} from './portfolioFinancialView';
 import {inFinancialYear, dueDate, cashDate, competenceDate} from './financialYear';
@@ -1781,6 +1782,46 @@ function drawMonthlyPerformance(
   }
 }
 
+function drawMeasuredCash(doc:JsPdfWithAutoTable, obra:Obra, filter?:ExpenseReportFilter) {
+  const data=measuredCash(obra,filter);
+  if(!data) return;
+  const {received,spent,series,rows}=data;
+  const value=(cents:number)=>normalizePdfText((cents/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}));
+  const first=series[0].key, last=series[series.length-1].key;
+  for(let start=0;start<series.length;start+=12){
+    const months=series.slice(start,start+12);
+    const title=obra.code+' · '+obra.name;
+    doc.addPage('a4','landscape');
+    autoTable(doc,{
+      margin:{left:10,right:10,top:36,bottom:16},startY:36,
+      head:[['Natureza','Desembolsos','% dos receb.',...months.map(m=>formatMonthLabel(m.key))]],
+      body:rows.map(row=>[normalizePdfText(row.name),value(row.spent),normalizePdfText(receiptShare(row.spent,received)),
+        ...months.map(m=>value(row.monthly.get(m.key)??0))]),
+      foot:[
+        ['Desembolsos',value(spent),normalizePdfText(receiptShare(spent,received)),...months.map(m=>value(m.spent))],
+        ['Recebimentos',value(received),'',...months.map(m=>value(m.received))],
+        ['% dos recebimentos',normalizePdfText(receiptShare(spent,received)),'',...months.map(m=>normalizePdfText(receiptShare(m.spent,m.received)))],
+      ],
+      showFoot:'lastPage',rowPageBreak:'avoid',theme:'striped',
+      styles:{font:'helvetica',fontSize:6.9,cellPadding:1.4,halign:'right',valign:'middle',textColor:PALETTE.navy},
+      headStyles:{fillColor:PALETTE.navy,textColor:PALETTE.white},
+      footStyles:{fillColor:PALETTE.navy,textColor:PALETTE.white},
+      columnStyles:{0:{cellWidth:49,halign:'left'},1:{cellWidth:23,fontStyle:'bold'},2:{cellWidth:19,fontStyle:'bold'}},
+      alternateRowStyles:{fillColor:PALETTE.slate50},
+      willDrawPage:()=>{
+        doc.setFont('helvetica','bold').setFontSize(9).setTextColor(...PALETTE.blue);
+        doc.text(normalizePdfText(title),10,9,{maxWidth:272});
+        doc.setFontSize(14).setTextColor(...PALETTE.navy);
+        doc.text('Desembolsos por natureza e evolução mensal',10,18);
+        doc.setFont('helvetica','normal').setFontSize(8);
+        doc.text(normalizePdfText(formatMonthLabel(first)+' a '+formatMonthLabel(last)+'   |   Recebimentos '+formatCurrency(received/100)+'   |   Desembolsos '+formatCurrency(spent/100)+'   |   Participação '+receiptShare(spent,received)),10,25);
+        doc.setTextColor(...PALETTE.slate700);
+        doc.text('Valores em R$. A participação de cada natureza usa os recebimentos da obra no período completo. O traço indica ausência de recebimentos positivos.',10,31);
+      }
+    });
+  }
+}
+
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget, visibleMonthly?: MonthlyBillingPoint[]) {
   const { obra, budget, paid, received, measurements, period } = report;
   const { spentCents, provisionCents, numericRows } = budgetRows(report, revisions, accruals);
@@ -1916,6 +1957,7 @@ export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevis
     },
   });
   drawMonthlyPerformance(doc, report, monthlySeries, header);
+  drawMeasuredCash(doc,obra);
   if (budget > 0 || numericRows.some(row=>row.budgetCents>0)) drawDetailedBudget(doc, report, visibleBudget);
   drawMonthlyLaborComposition(doc, report, accruals, numericRows);
   applyPageFooters(doc, 'Controladoria Projetele · '+obra.code);
@@ -2226,6 +2268,7 @@ export async function exportConsolidatedReportToPdf(params: {
     });
   }
 
+  for (const obra of obras) drawMeasuredCash(doc,obra,filter);
   applyPageFooters(
     doc,
     `Controladoria Projetele · Relatório Gerencial — ${model.scopeLabel}`

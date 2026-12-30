@@ -1,3 +1,4 @@
+import {MeasuredCashPanel} from './MeasuredCashPanel';
 import {OperationPanel} from './OperationPanel';
 import {useFinancialYear} from './FinancialYear';
 import {usePortfolioFinancialData} from './usePortfolioFinancialData';
@@ -822,6 +823,7 @@ export function ExpenseReportsView({
         </div>
       </section>
 
+      {cashMode && !cashError && scopedObras.map(o=><MeasuredCashPanel key={o.id} obra={o} filter={filter}/>)}
       {/* 1. Evolução Mensal: Valor Previsto vs. Desembolso */}
       <div ref={costCurveChartRef} data-pdf-chart="reports-cost-curve">
         {budgetedObras.length ? <CostEvolutionChart
