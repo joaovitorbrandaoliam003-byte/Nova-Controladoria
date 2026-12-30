@@ -402,7 +402,9 @@ export function ObraDashboard({
   },[obra.id,isAngloGold,importedVersion,editingLedger,dateRange.to,fpgCutoff]);
   // A fully settled payroll has no remaining provisions but still yields a valid report.
   const resultsReady = isAngloGold && fpg?.obraId === obra.id && fpg.cutoff===fpgCutoff && !fpg.failed && settledEntries !== null;
-  const provisions = resultsReady ? fpg.entries.filter(e=>inFinancialYear(e.date,year)) : [];
+  // No SV05, os saldos teóricos de férias/13º não são despesas nem obrigações em aberto comprovadas.
+  // As competências originais continuam disponíveis nas consultas FPG, sem gerar novos lançamentos.
+  const provisions: Lancamento[] = [];
   const provisionItems=new Map<string,number>();
   const managerialBudget=paidByCategory && new Map(paidByCategory);
   let vacation=0,bonus=0;
@@ -921,7 +923,7 @@ export function ObraDashboard({
       {importedError&&<p role="alert" className="text-amber-700">Movimentações financeiras: {importedError}</p>}
       {fpgRefreshError&&resultsReady&&<p role="status" className="text-amber-700">Não foi possível atualizar as provisões. Exibindo a última conciliação confirmada.</p>}
       {['cash','abc'].includes(obraTab)&&<ImportedFinancialSummary obra={obra} sourceObra={sourceObra} rows={allImportedRows} mode={obraTab} onViewNature={nature=>{setFinancialNature(nature);setObraTab('ledger');}} contract={obra.contractValue} budget={summary.totalPrevisto}/>}
-      {obraTab==='dre'&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}>{isAngloGold&&<option value="manager">Gerencial — recebimentos menos pagamentos e provisões</option>}<option value="cash">Caixa: receitas recebidas e desembolsos</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
+      {obraTab==='dre'&&<label className="block surface-card p-4 font-semibold">Base da DRE gerencial <select className="ml-2 rounded border p-1" value={managerial||awaitingResults&&dreMode==='manager'?'manager':dreCash?'cash':'competencia'} onChange={e=>setDreMode(e.target.value)}><option value="cash">Caixa: receitas recebidas e desembolsos</option><option value="competencia">Competência: medições e custos cadastrados</option></select></label>}
       {obraTab==='cost-intelligence' && renderCostIntelligence()}
       {(obraTab==='summary'||obraTab==='forecast'||obraTab==='cash') && !importedLoading && !importedError && confirmedImportedObraId===obra.id && <OperationPanel views={[financialView]} editor={obraTab==='forecast'} />}
       {obraTab==='summary' && !importedLoading && !importedError && confirmedImportedObraId===obra.id && <MeasuredCashPanel obra={chartObra}/> }
@@ -1845,7 +1847,7 @@ export function ObraDashboard({
           <MonthlyBillingChart
             series={billingSeries}
             cashMode={settledEntries !== null}
-            managerialMode={resultsReady}
+            managerialMode={managerial}
             onAddMeasurement={() => onAddEntry(null, 'receita')}
           />
         )}
