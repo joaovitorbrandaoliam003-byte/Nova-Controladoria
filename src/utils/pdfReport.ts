@@ -1879,8 +1879,8 @@ function drawMeasuredCash(doc:JsPdfWithAutoTable, obra:Obra, filter?:ExpenseRepo
  * not embedded in the application bundle, so they follow the selected scope. */
 function drawObraAuditNotes(doc: JsPdfWithAutoTable, report: ObraReport) {
   if (report.obra.id !== 'obra-17b2805f') return;
-  const grouped = new Map<string, { date: string; kind: 'F' | 'D'; direct: number; indirect: number }>();
-  const fpgMonths = new Set<string>();
+  type AuditRow = { competence: string; date: string; kind: 'F' | 'D'; direct: number; indirect: number; directCount: number; indirectCount: number };
+  const grouped = new Map<string, AuditRow>();
   for (const entry of report.periodCosts) {
     if (entry.status !== 'Pago' || entry.id.startsWith('imported-cash:')) continue;
     const match = /^FPG (\d{2})\.(\d{2})\s*\/\s*([FD])\s*\/\s*GER$/i.exec(entry.documentNumber?.trim() || '');
@@ -1890,58 +1890,122 @@ function drawObraAuditNotes(doc: JsPdfWithAutoTable, report: ObraReport) {
     const date = entry.settlementDate || entry.date;
     const competence = '20' + match[1] + '-' + match[2];
     if (!date || date.slice(0, 7) <= competence) continue;
-    fpgMonths.add(competence);
     const kind = match[3].toUpperCase() as 'F' | 'D';
-    const key = date + '|' + kind;
-    const row = grouped.get(key) ?? { date, kind, direct: 0, indirect: 0 };
-    if (nature === 'Mão de Obra Direta') row.direct += Math.round(entry.amount * 100);
-    else row.indirect += Math.round(entry.amount * 100);
+    const key = competence + '|' + date + '|' + kind;
+    const row = grouped.get(key) ?? {competence, date, kind, direct: 0, indirect: 0, directCount: 0, indirectCount: 0};
+    if (nature === 'Mão de Obra Direta') {
+      row.direct += Math.round(entry.amount * 100);
+      row.directCount++;
+    } else {
+      row.indirect += Math.round(entry.amount * 100);
+      row.indirectCount++;
+    }
     grouped.set(key, row);
   }
-  const rows = [...grouped.values()].sort((a, b) =>
-    a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === 'F' ? -1 : 1));
-  const total = rows.reduce((sum, row) => ({
-    direct: sum.direct + row.direct, indirect: sum.indirect + row.indirect,
-  }), {direct: 0, indirect: 0});
-  const money = (cents: number) => formatCurrency(cents / 100);
-  const lastFpg = [...fpgMonths].sort().pop();
+  const rows = [...grouped.values()];
+  const months = [...new Set(rows.map(r => r.competence))].sort();
+  const dates = [...new Set(rows.map(r => r.date))].sort();
+  const money = (cents: number) => normalizePdfText(formatCurrency(cents / 100));
+  const number = (cents: number) => (cents / 100).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const sum = (subset: AuditRow[]) => subset.reduce((s, r) => s + r.direct + r.indirect, 0);
+  const total = sum(rows);
+  const groups = (['F', 'D'] as const).flatMap(kind => {
+    const subset = rows.filter(r => r.kind === kind);
+    return (['direct', 'indirect'] as const).map(side => ({
+      name: (side === 'direct' ? 'MOD' : 'MOI') + ' - ' + (kind === 'F' ? 'Férias' : '13º salário'),
+      amount: subset.reduce((s, r) => s + r[side], 0),
+      count: subset.reduce((s, r) => s + (side === 'direct' ? r.directCount : r.indirectCount), 0),
+      side, kind,
+    }));
+  }).sort((a,b) => (a.side === b.side ? (a.kind === b.kind ? 0 : a.kind === 'F' ? -1 : 1) : a.side === 'direct' ? -1 : 1));
+  const count = groups.reduce((s, g) => s + g.count, 0);
+  const directTotal = groups.filter(g => g.side === 'direct').reduce((s, g) => s + g.amount, 0);
+  const indirectTotal = total - directTotal;
+  const lastFpg = months[months.length - 1];
 
   doc.addPage('a4', 'portrait');
   doc.setFont('helvetica', 'bold').setFontSize(17).setTextColor(...PALETTE.navy);
-  doc.text('NOTAS E OBSERVAÇÕES', MARGIN_X, 17);
-  doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...PALETTE.slate700);
-  doc.text(normalizePdfText(report.obra.code + ' | ' + report.period), MARGIN_X, 24);
-  let y = drawSectionHeading(doc, 32, 'NOTA 01 - Mão de Obra Direta e Indireta',
-    'Baixas gerenciais de férias e 13º salário');
-  const paragraph = (value: string, bold = false) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(9.5).setTextColor(...PALETTE.navy);
+  doc.text('NOTAS E OBSERVAÇÕES', MARGIN_X, 16);
+  doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...PALETTE.slate700);
+  doc.text(normalizePdfText(report.obra.code + ' | ' + report.period), MARGIN_X, 23);
+  let y = drawSectionHeading(doc, 28, 'NOTA 01 - Mão de Obra Direta e Indireta',
+    'Divergência nas datas de baixa de férias e 13º salário');
+  const paragraph = (value: string, bold = false, gap = 2.6) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(bold ? 9.1 : 8.8).setTextColor(...PALETTE.navy);
     const lines = doc.splitTextToSize(normalizePdfText(value), CONTENT_W);
-    y = ensureSpace(doc, y, lines.length * 4.1 + 5);
-    doc.text(lines, MARGIN_X, y, {lineHeightFactor: 1.25});
-    y += lines.length * 4.1 + 5;
+    y = ensureSpace(doc, y, lines.length * 3.65 + gap);
+    doc.text(lines, MARGIN_X, y, {lineHeightFactor: 1.18});
+    y += lines.length * 3.65 + gap;
   };
   if (!rows.length) {
     paragraph('Não há baixas gerenciais de férias e 13º de competências anteriores no período selecionado. Consulte o relatório completo para a conferência.');
     return;
   }
-  paragraph('A base de FPGs destas baixas termina em ' + (lastFpg ? formatMonthLabel(lastFpg) : 'competência anterior') +
-    '. Foram registrados pagamentos gerenciais de férias e 13º salário em datas posteriores à competência de origem, conforme detalhamento abaixo.');
+  const reference = formatMonthLabel(months[0]) + ' a ' + formatMonthLabel(lastFpg);
+  paragraph('Origem dos valores e metodologia de apuração', true, 1.2);
+  paragraph('Foram identificados ' + count + ' lançamentos gerenciais marcados como pagos, no total de ' + money(total) +
+    ', com baixas em ' + dates.map(formatDateBR).join(', ') + '. As referências dos documentos (F = férias; D = 13º; GER = gerencial) identificam as competências de origem (' +
+    reference + '). Os valores abaixo resultam da soma dos lançamentos por FPG, natureza (MOD/MOI), verba e data de baixa.');
+  const tableStyle = {
+    theme: 'striped' as const, showFoot: 'lastPage' as const, rowPageBreak: 'avoid' as const,
+    margin: {left: MARGIN_X, right: MARGIN_X, top: 18, bottom: 20},
+    styles: {font: 'helvetica' as const, fontSize: 8, cellPadding: 1.2, halign: 'right' as const, valign: 'middle' as const},
+    headStyles: {fillColor: PALETTE.navy, textColor: 255, fontSize: 7.8},
+    footStyles: {fillColor: PALETTE.navy, textColor: 255, fontStyle: 'bold' as const},
+    didParseCell: ({column, cell}: import('jspdf-autotable').CellHookData) => {
+      if(column.index === 0) cell.styles.halign = 'left';
+    },
+  };
   autoTable(doc, {
-    startY: y, margin: {left: MARGIN_X, right: MARGIN_X, top: 18, bottom: 20},
-    head: [['Data da baixa', 'Descrição', 'MOD', 'MOI', 'Total']],
-    body: rows.map(row => [formatDateBR(row.date), row.kind === 'F' ? 'Férias' : '13º salário',
-      money(row.direct), money(row.indirect), money(row.direct + row.indirect)].map(normalizePdfText)),
-    foot: [['Total', '', money(total.direct), money(total.indirect), money(total.direct + total.indirect)].map(normalizePdfText)],
-    theme: 'striped', showFoot: 'lastPage', rowPageBreak: 'avoid',
-    styles: {font: 'helvetica', fontSize: 9, cellPadding: 2.1, halign: 'right', valign: 'middle'},
-    headStyles: {fillColor: PALETTE.navy, textColor: 255},
-    footStyles: {fillColor: PALETTE.navy, textColor: 255, fontStyle: 'bold'},
-    columnStyles: {0: {cellWidth: 30, halign: 'left'}, 1: {cellWidth: 47, halign: 'left'},
-      2: {cellWidth: 35}, 3: {cellWidth: 35}, 4: {cellWidth: 35, fontStyle: 'bold'}},
+    ...tableStyle, startY: y,
+    head: [['Grupo', 'Quantidade de lançamentos', 'Valor']],
+    body: groups.map(g => [g.name, String(g.count), money(g.amount)]),
+    foot: [['Total', String(count), money(total)]],
+    columnStyles: {0: {cellWidth: 92, halign: 'left'}, 1: {cellWidth: 45}, 2: {cellWidth: 45, fontStyle: 'bold'}},
   });
-  y = getFinalY(doc, y + 40) + 9;
-  paragraph('Questionamento ao Financeiro e Recursos Humanos:', true);
-  paragraph('Esclarecer o motivo dessas datas de baixa, confirmar se correspondem aos efetivos desembolsos ou à regularização gerencial de provisões de competências anteriores e apresentar os respectivos comprovantes de pagamento. Os lançamentos gerenciais, isoladamente, não comprovam a data do desembolso.');
+  y = getFinalY(doc, y + 31) + 5.5;
+  paragraph('Detalhamento por competência e data de baixa (valores em R$, MOD e MOI somadas)', true, 1);
+  const referenceLabel = (month: string) => 'FPG ' + month.slice(2, 4) + '.' + month.slice(5);
+  const cell = (month: string, date: string, kind: 'F' | 'D') => sum(rows.filter(r =>
+    r.competence === month && r.date === date && r.kind === kind));
+  if (dates.length <= 2) {
+    const headers = dates.flatMap(date => ['Férias\n' + formatDateBR(date), '13º\n' + formatDateBR(date)]);
+    autoTable(doc, {
+      ...tableStyle, startY: y,
+      head: [['Referência', ...headers, 'Total']],
+      body: months.map(month => [
+        referenceLabel(month),
+        ...dates.flatMap(date => [number(cell(month, date, 'F')), number(cell(month, date, 'D'))]),
+        number(sum(rows.filter(r => r.competence === month))),
+      ]),
+      foot: [['Total', ...dates.flatMap(date => [
+        number(sum(rows.filter(r => r.date === date && r.kind === 'F'))),
+        number(sum(rows.filter(r => r.date === date && r.kind === 'D'))),
+      ]), number(total)]],
+      styles: {...tableStyle.styles, cellPadding: 0.85, fontSize: 7.8},
+      columnStyles: {0: {cellWidth: 24, halign: 'left'}, [headers.length + 1]: {cellWidth: 30, fontStyle: 'bold'}},
+    });
+  } else {
+    const byDate = months.flatMap(month => dates.map(date => ({month, date, f: cell(month,date,'F'), d:cell(month,date,'D')}))
+      .filter(r => r.f || r.d));
+    autoTable(doc, {
+      ...tableStyle, startY: y,
+      head: [['Referência', 'Data da baixa', 'Férias', '13º salário', 'Total']],
+      body: byDate.map(r => [referenceLabel(r.month), formatDateBR(r.date), number(r.f), number(r.d), number(r.f+r.d)]),
+      foot: [['Total', '', number(sum(rows.filter(r => r.kind==='F'))), number(sum(rows.filter(r => r.kind==='D'))), number(total)]],
+      columnStyles: {0:{halign:'left'},1:{halign:'left'},4:{fontStyle:'bold'}},
+    });
+  }
+  y = getFinalY(doc, y + 65) + 5.5;
+  paragraph('Fundamentação da conclusão', true, 1);
+  paragraph('A conferência de auditoria cruzou os lançamentos da Controladoria, as competências da base de encargos das FPGs, os registros de confirmação gerencial de quitação e a movimentação financeira importada. Os valores apurados referem-se a ' +
+    reference + ', mas as baixas acima são posteriores. Na conferência inicial, não foram identificados desembolsos correspondentes no movimento financeiro importado. A baixa gerencial não comprova, por si só, a data do efetivo pagamento.');
+  paragraph('Questionamento ao Financeiro e Recursos Humanos', true, 1);
+  const cutoff = report.annualYear === 'all' && !report.range.isActive
+    ? 'Considerando o encerramento do efetivo informado ao fim de ' + formatMonthLabel(lastFpg)
+    : 'Considerando o encerramento do efetivo informado para a obra';
+  paragraph(cutoff + ', esclarecer o motivo das datas de baixa, confirmar se correspondem a pagamentos efetivos ou regularizações gerenciais, apresentar os comprovantes de ' +
+    money(total) + ' e validar a apropriação ao centro de custo da obra. Total MOD: ' + money(directTotal) + '; MOI: ' + money(indirectTotal) + '.');
   if (lastFpg) {
     const fgts = report.imported.filter(row => {
       const label = row.descricao_controladoria || '';
@@ -1949,13 +2013,13 @@ function drawObraAuditNotes(doc: JsPdfWithAutoTable, report: ObraReport) {
       return match && '20' + match[1] + '-' + match[2] === lastFpg && row.data_baixa.slice(0, 7) > lastFpg;
     });
     if (fgts.length) {
-      const cents = fgts.reduce((sum, row) => sum + Math.round(Number(row.debito) * 100), 0);
-      const dates = [...new Set(fgts.map(row => formatDateBR(row.data_baixa)))].join(', ');
-      paragraph('FGTS: ' + money(cents) + ', com baixa registrada em ' + dates + ', corresponde à última FPG analisada (' +
-        formatMonthLabel(lastFpg) + '). A baixa após a competência é compatível com o recolhimento no mês subsequente.');
+      const cents = fgts.reduce((s, row) => s + Math.round(Number(row.debito) * 100), 0);
+      const fgtsDates = [...new Set(fgts.map(row => formatDateBR(row.data_baixa)))].join(', ');
+      paragraph('FGTS da última FPG (' + formatMonthLabel(lastFpg) + '): ' + money(cents) +
+        ', com baixa em ' + fgtsDates + ', compatível com o recolhimento no mês subsequente.');
     }
   }
-  paragraph('Situação: aguardando esclarecimentos dos departamentos responsáveis.', true);
+  paragraph('Situação: pendente de conciliação e esclarecimento pelos departamentos responsáveis.', true);
 }
 
 export function buildExecutiveObraPdf(report: ObraReport, revisions: BudgetRevision[] = [], accruals: BudgetAccrual[] = [], visibleBudget?: VisibleBudget, visibleMonthly?: MonthlyBillingPoint[]) {
