@@ -1,7 +1,7 @@
 import {advanceEntry,bankPosition,isAdvance} from './advances';
 import { annualBudget, inFinancialYear, competenceDate, dueDate } from './financialYear';
 import type { Lancamento, Obra } from '../types/construction';
-import { obraFromCash, isTaxPassThroughNature, resolveCashCostNature, measurementReceivedAmount, type CashRow } from './cashProjection';
+import { obraFromCash, isTaxPassThroughNature, resolveCashCostNature, measurementReceivedAmount, isTaxProvisionEntry, isObsoleteGerPayrollEntry, type CashRow } from './cashProjection';
 
 export interface FiscalMeasurement {
   obra_id: string;
@@ -75,7 +75,7 @@ export function portfolioFinancialView(obra: Obra, rows: CashRow[], fiscal: Fisc
       receivableAmount: entry.status === 'Pago' ? 0 : Math.max(0, cents(net) - cents(received)) / 100,
     };
   });
-  const pendingCosts = obra.lancamentos.filter(entry => entry.type === 'custo_realizado' && entry.status !== 'Pago').map(entry => ({
+  const pendingCosts = obra.lancamentos.filter(entry => entry.type === 'custo_realizado' && entry.status !== 'Pago' && !isTaxProvisionEntry(entry) && !isObsoleteGerPayrollEntry(obra.id,entry)).map(entry => ({
     ...entry,
     costCategory: resolveCashCostNature(obra, entry.costCategory || obra.costCenters.find(center => center.id === entry.costCenterId)?.category || 'Geral'),
   })).filter(entry => !isTaxPassThroughNature(entry.costCategory));
