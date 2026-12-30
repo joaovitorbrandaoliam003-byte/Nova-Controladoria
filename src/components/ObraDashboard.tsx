@@ -509,7 +509,9 @@ export function ObraDashboard({
   );
 
   const matchingEntries = useMemo(() => {
+    const normalizeSearch = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const q = entrySearch.trim().toLowerCase();
+    const terms = normalizeSearch(q).split(/\s+/);
     return (settledEntries ?? obra.lancamentos).filter((l) => {
       if (l.type !== 'custo_previsto' && (l.type !== 'custo_realizado' || l.status !== 'Pago')) return false;
       if (l.type === 'custo_realizado' && !isIsoDateInRange(l.date, dateFrom, dateTo)) return false;
@@ -527,6 +529,8 @@ export function ObraDashboard({
         }
       }
       if (!q || l.type === 'custo_realizado') return true;
+      const item = normalizeSearch(l.costCategory || (l.costCenterId ? ccMap.get(l.costCenterId)?.category : '') || '');
+      if (terms.every(term => item.includes(term))) return true;
       return (
         (l.costCategory || (l.costCenterId ? ccMap.get(l.costCenterId)?.category : '') || '').toLowerCase().includes(q) ||
         l.description.toLowerCase().includes(q) ||
