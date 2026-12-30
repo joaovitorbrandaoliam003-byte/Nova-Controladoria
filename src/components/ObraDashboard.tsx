@@ -1,3 +1,4 @@
+import {StrategyWorkspace} from './StrategyWorkspace';
 import {MeasuredCashPanel} from './MeasuredCashPanel';
 import {advanceEntry,ADVANCE} from '../utils/advances';
 import {OperationPanel} from './OperationPanel';
@@ -73,6 +74,7 @@ import { exportObraReportToExcel, createObraReportPdf } from '../utils/pdfReport
 interface ObraDashboardProps {
   obra: Obra;
   costIntelligenceOnly?: boolean;
+  strategyWorks?: Obra[];
   strategicModule?: StrategicModule;
   userScope?: string;
   onOpenWork?:()=>void;
@@ -98,7 +100,7 @@ interface ObraDashboardProps {
 export function ObraDashboard({
   obra:sourceObra,
   costIntelligenceOnly = false,
-  strategicModule, userScope, onOpenWork,
+  strategyWorks=[],strategicModule, userScope, onOpenWork,
   onOpenCostMovement,
   customCategories: savedCustomCategories = [],
   onBack,
@@ -417,6 +419,7 @@ export function ObraDashboard({
   const [payroll, setPayroll] = useState<{
     obraId: string;
     totals?: Record<string, number>;
+    staff?: {funcionario:string;competencia:string;natureza:string;valor:number}[];
     error?: string;
   }>();
 
@@ -426,18 +429,20 @@ export function ObraDashboard({
     async function loadPayroll() {
       const db = await planningClient();
       const totals: Record<string, number> = {};
+      const staff: NonNullable<NonNullable<typeof payroll>['staff']> = [];
       for (let start = 0; ; start += 500) {
         const { data, error } = await db.from('obra_folha_liquida')
-          .select('natureza,valor,competencia').eq('obra_id', obra.id)
+          .select('funcionario,natureza,valor,competencia').eq('obra_id', obra.id)
           .order('competencia').order('funcionario').range(start, start + 499);
         if (error) throw error;
         for (const row of data) {
           if(!inFinancialYear(row.competencia,year))continue;
+          staff.push(row);
           totals[row.natureza] = (totals[row.natureza] ?? 0) + Math.round(Number(row.valor) * 100);
         }
         if (data.length < 500) break;
       }
-      if (active) setPayroll(previous=>preserveUnchanged(previous,{obraId:obra.id,totals}));
+      if (active) setPayroll(previous=>preserveUnchanged(previous,{obraId:obra.id,totals,staff}));
     }
     loadPayroll().catch(() => {
       if (active) setPayroll(previous=>previous?.obraId===obra.id&&previous.totals?previous:{ obraId: obra.id, error: 'Não foi possível consultar a folha líquida.' });
@@ -723,11 +728,20 @@ export function ObraDashboard({
     {fpg?.failed||importedError?<><p>Não foi possível confirmar os dados da obra. Tente atualizar antes da análise.</p><button type="button" disabled={refreshing} className="mt-2 font-semibold text-blue-700 underline disabled:opacity-50" onClick={refreshImported}>Tentar novamente</button></>:<p>Conciliando a base financeira da obra…</p>}
   </div>;
   const renderCostIntelligence=()=>strategicReady?<div className="space-y-4">{refreshStatus}{refreshWarning}<CostIntelligence key={obra.id} obra={obra} entries={strategicEntries} imported={importedRows} onViewCategory={nature=>{if(costIntelligenceOnly&&onOpenCostMovement)onOpenCostMovement(nature);else{setFinancialNature(nature);setObraTab('ledger');}}}/></div>:initialAnalysisStatus;
-  if(strategicModule){
-    if(!strategicReady)return initialAnalysisStatus;
-    return <div className="space-y-4">{refreshStatus}{refreshWarning}{strategicModule==='controllership'&&<OperationPanel views={[financialView]}/>}<StrategicModules key={strategicModule+':'+obra.id} module={strategicModule} obra={financialView} entries={strategicEntries} cashEntries={strategicCashEntries} imported={importedRows} userScope={userScope??'local'} totals={{budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}} onViewCategory={nature=>onOpenCostMovement?.(nature)} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/></div>;
+  if(strategicModule||costIntelligenceOnly){
+    if(!strategicReady)return initialAnalysisStatus
+    const totals={budget:summary.totalPrevisto,spend:displayedSpend,revenue:displayedRevenue,result:displayedResult,measured:totalMeasured}
+    const viewCategory=(nature:string)=>onOpenCostMovement?.(nature)
+    return <div className="space-y-4 min-w-0">{refreshStatus}{refreshWarning}
+      <StrategyWorkspace key={(strategicModule||'cost')+obra.id} area={strategicModule||'cost'} source={sourceObra} staff={payroll?.obraId===obra.id?payroll.staff:undefined} view={financialView} imports={importedRows} works={strategyWorks} totals={totals} user={userScope||'local'} onOpen={viewCategory}>
+        {costIntelligenceOnly?<CostIntelligence obra={financialView} entries={strategicEntries} imported={importedRows} onViewCategory={viewCategory}/>:
+        strategicModule&&strategicModule!=='performance'&&strategicModule!=='audit'?<>
+          {strategicModule==='controllership'&&<OperationPanel views={[financialView]}/>}
+          <StrategicModules module={strategicModule} obra={financialView} entries={strategicEntries} cashEntries={strategicCashEntries} imported={importedRows} userScope={userScope??'local'} totals={totals} onViewCategory={viewCategory} onViewWork={onOpenWork??onBack} onViewReport={()=>onViewReport(obra.id)}/>
+        </>:null}
+      </StrategyWorkspace>
+    </div>
   }
-  if(costIntelligenceOnly)return renderCostIntelligence();
 
   return (
     <div className="space-y-8">

@@ -131,7 +131,7 @@ export default function App() {
   const data = usePortfolioFinancialData(obras, route.view);
   const annualWorks = useMemo(() => obras.map(obra => {
     const view = portfolioFinancialView(obra, data.cashRows.filter(r => r.obra_id === obra.id), data.fiscalRows, true);
-    return {obra, balance: computePortfolioKpiMetrics([view]).caixaReal};
+    return {obra, view, balance: computePortfolioKpiMetrics([view]).caixaReal};
   }), [obras, data.cashRows, data.fiscalRows]);
   const yearOptions = Array.from(new Set([currentFinancialYear(),currentFinancialYear()+1,...allObras.map(o=>o.registrationYear??Number(o.startDate.slice(0,4))),...(financialYear==='all'?[]:[Number(financialYear)])])).sort((a,b)=>b-a).map(y=><option key={y} value={y}>{y}</option>);
   function changeYear(next: string) {
@@ -1153,6 +1153,7 @@ export default function App() {
                 <ObraDashboard
                   key={activeObra.id}
                   obra={activeObra}
+                  strategyWorks={data.financialReady ? annualWorks.map(w=>w.view) : []}
                   costIntelligenceOnly={route.view === 'cost-intelligence'}
                   strategicModule={route.view==='strategic'?route.module:undefined}
                   userScope={userId??'local'}

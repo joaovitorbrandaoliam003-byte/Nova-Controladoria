@@ -1,0 +1,199 @@
+.strategy {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 14px;
+  color: #182d4d;
+}
+.strategy :is(header, article, aside, dialog) {
+  background: white;
+  border: 1px solid #dbe4ef;
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+.strategy header {
+  border-top: 4px solid #2257cc;
+}
+.strategy .st-line,
+.strategy nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.strategy nav {
+  justify-content: flex-start;
+  border-bottom: 1px solid #dee6f0;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.strategy h1 {
+  font-size: clamp(19px, 2vw, 25px);
+  font-weight: 730;
+  letter-spacing: -0.025em;
+}
+.strategy h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+.strategy header small {
+  font-weight: 750;
+  color: #2052b4;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.strategy :is(span, p) {
+  font-size: 13px;
+  color: #4a5e79;
+}
+.strategy p {
+  margin: 9px 0;
+}
+.strategy .st-grid,
+.strategy .st-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.strategy .st-grid {
+  margin: 16px 0;
+}
+.strategy .st-cards article {
+  height: 100%;
+}
+.strategy .st-cards b {
+  display: block;
+  font-size: clamp(18px, 1.6vw, 25px);
+  letter-spacing: -0.035em;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.strategy label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 0;
+}
+.strategy :is(button, input, select, textarea) {
+  border: 1px solid #cfdbea;
+  background: white;
+  color: #183459;
+  border-radius: 8px;
+  font: 500 13px/1.4 system-ui;
+  padding: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+.strategy button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  cursor: pointer;
+}
+.strategy button svg {
+  width: 15px;
+  height: 15px;
+}
+.strategy button:hover {
+  border-color: #2364dc;
+  color: #19489b;
+  background: #eff6ff;
+}
+.strategy button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.strategy button[aria-pressed='true'],
+.strategy button.st-main {
+  color: white;
+  background: #1d50bd;
+  border-color: #1d50bd;
+}
+.strategy aside {
+  border-left: 4px solid #d58b18;
+  background: #fffbef;
+  color: #72430c;
+}
+.strategy .st-scroll {
+  overflow: auto;
+  margin: 12px 0;
+}
+.strategy .st-scroll table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.strategy .st-scroll :is(th, td) {
+  padding: 12px 9px;
+  border-bottom: 1px solid #e2e8f0;
+  min-width: 105px;
+  overflow-wrap: anywhere;
+}
+.strategy .st-scroll th {
+  background: #f1f5fa;
+  color: #354e70;
+  font-size: 12px;
+}
+.strategy .st-scroll tr:hover {
+  background: #f7faff;
+}
+.strategy td.st-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.strategy dialog {
+  width: min(540px, 95vw);
+  margin: auto;
+  max-height: 90vh;
+  overflow: auto;
+}
+.strategy dialog::backdrop {
+  background: #08182d80;
+}
+.strategy form {
+  display: grid;
+  gap: 13px;
+}
+.strategy .st-old {
+  margin-top: 15px;
+}
+@media (max-width: 640px) {
+  .strategy :is(header, article, aside) {
+    padding: 12px;
+  }
+  .strategy .st-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .strategy .st-cards b {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.strategy button.st-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  position: relative;
+  margin-top: 8px;
+  text-align: left;
+  padding: 10px 0;
+  border-bottom: 4px solid #eef2f8;
+}
+.strategy button.st-bar i {
+  height: 4px;
+  background: #1f57ce;
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+}

@@ -272,18 +272,24 @@ test('executive PDF has a visual overview, measurements page and landscape budge
   assert.equal(report.received, 500);
   assert.equal(report.measurements[0]?.measured, 600);
   assert.equal(report.measurements[0]?.status, 'Já paga');
-  const pdf = buildExecutiveObraPdf(report);
-  assert.equal(pdf.getNumberOfPages(), 3);
+  // The dashboard supplies the visible budget separately from the monthly series.
+  const pdf = buildExecutiveObraPdf(report, [], [], {
+    layout:'dashboard',
+    rows:[['01/04/2026','Previsto',obra.code,'Equipamentos','1 un','2.247.047,64','9.950,00','—','—','Dentro da verba']],
+    subtotal:['Subtotal','','','','','2.247.047,64','9.950,00','—','—',''],
+  });
+  assert.equal(pdf.getNumberOfPages(), 4);
   pdf.setPage(1);
   assert.ok(pdf.internal.pageSize.getHeight() > pdf.internal.pageSize.getWidth());
   pdf.setPage(2);
   assert.ok(pdf.internal.pageSize.getHeight() > pdf.internal.pageSize.getWidth());
   // The executive card must never present a gross measurement as money paid.
   const pageTwo = (pdf.internal as unknown as { pages: string[][] }).pages[2].join('\n');
-  assert.ok(pageTwo.includes('Medições pagas'));
+  assert.ok(pageTwo.includes('Recebimentos'));
   assert.ok(pageTwo.includes('500,00'));
   assert.ok(!pageTwo.includes('Medições pagas - valor bruto'));
-  pdf.setPage(3);
+  pdf.setPage(4);
+  assert.ok((pdf.internal as unknown as { pages: string[][] }).pages[4].join(' ').includes('Equipamentos'));
   assert.ok(pdf.internal.pageSize.getWidth() > pdf.internal.pageSize.getHeight());
   const workbook = await buildObraReportWorkbook(report);
   const sheet = workbook.getWorksheet('Medições')!;
