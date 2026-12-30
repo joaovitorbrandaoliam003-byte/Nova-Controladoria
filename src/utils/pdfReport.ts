@@ -1577,7 +1577,7 @@ function drawMonthlyLaborComposition(doc: JsPdfWithAutoTable, report: ObraReport
   const cash=report.cashReport;
   const monetary=(r:LaborMonth)=>(cash
     ? [r.payrollCents,(r.payments.otherSalary??0)+(r.payments.other??0),r.payments.vacation??0,r.payments.bonus??0,
-       (r.payments.monthlyFund??0)+(r.payments.terminationFund??0)+(r.payments.otherFund??0),r.inssCents,r.taxCents,r.spentCents]
+       r.payments.fgts??0,r.inssCents,r.taxCents,r.spentCents]
     : [r.payrollCents,r.otherCents,r.vacationCents,r.bonusCents,r.taxCents,r.unpaidProvisionCents,r.spentCents]).map(c=>normalizePdfText(formatCurrency(c/100)));
   for(const {nature,rows,total} of groups){
     doc.addPage('a4','landscape');
