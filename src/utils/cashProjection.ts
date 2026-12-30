@@ -58,6 +58,20 @@ export function isTaxPassThroughRow(obra: Obra, row: FinancialRow): boolean {
  return isTaxPassThroughNature(resolveImportedCostNature(obra, row));
 }
 
+/** A provisão de encargos é reserva informativa, nunca baixa de caixa. */
+export function isTaxProvisionEntry(entry: Pick<Lancamento,'type'|'description'|'documentNumber'|'supplierOrClient'>): boolean {
+ const norm=(v:string)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ return entry.type==='custo_realizado' && (norm(entry.supplierOrClient)==='provisaodeimpostos'||norm(entry.documentNumber).startsWith('provimpostos')||norm(entry.description).startsWith('provisaodeimpostos'));
+}
+
+/** Lote gerencial indevido do SV05, que não representa recibos ou baixas bancárias. */
+export function isObsoleteGerPayrollEntry(obraId:string, entry:Pick<Lancamento,'id'|'type'|'description'|'documentNumber'|'date'|'settlementDate'>):boolean {
+ return obraId==='obra-17b2805f' && entry.type==='custo_realizado' && entry.id.startsWith('quit-fpg-') &&
+  /^FPG \d{2}\.\d{2}\s*\/\s*[FD]\s*\/\s*GER$/i.test(entry.documentNumber||'') &&
+  ['Férias','13º salário'].includes(entry.description) &&
+  ['2026-12-16','2026-12-17'].includes(entry.settlementDate||entry.date);
+}
+
 // Créditos do extrato entram na data da baixa, com ou sem medição.
 export function obraFromCash(obra:Obra,rows:FinancialRow[],includeTaxPassThrough = false):Obra {
  const cents=(n:number)=>Math.round(Number(n)*100);
@@ -71,7 +85,7 @@ export function obraFromCash(obra:Obra,rows:FinancialRow[],includeTaxPassThrough
  const normalize=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const references=new Set<string>(); const settlements=new Set<string>();
  for(const e of [...entries.filter(e=>e.costCategory!==ADVANCE),...rows.filter(r=>!isAdvance(r)&&r.credito_original!=null).map(r=>({type:'receita',amount:Number(r.credito_original),documentNumber:r.documento,date:r.data_baixa,supplierOrClient:r.contraparte}))]){const base=e.type+'|'+cents(e.amount)+'|';const doc=normalize(e.documentNumber), name=normalize(e.supplierOrClient);if(doc)references.add(base+doc);if(name)settlements.add(base+e.date+'|'+name);}
- const manual=obra.lancamentos.filter(l=>{if(l.type==='custo_previsto')return true;const received=l.type==='receita'?l.receivedAmount:undefined;if(l.status!=='Pago'&&!(received&&received>0))return false;const base=l.type+'|'+cents(received??l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+(l.settlementDate||l.date)+'|'+name));});
+ const manual=obra.lancamentos.filter(l=>{if(isTaxProvisionEntry(l)||isObsoleteGerPayrollEntry(obra.id,l))return false;if(l.type==='custo_previsto')return true;const received=l.type==='receita'?l.receivedAmount:undefined;if(l.status!=='Pago'&&!(received&&received>0))return false;const base=l.type+'|'+cents(received??l.amount)+'|';const doc=normalize(l.documentNumber), name=normalize(l.supplierOrClient);return !(doc&&references.has(base+doc))&&!(name&&settlements.has(base+(l.settlementDate||l.date)+'|'+name));});
  const projectedManual = manual.map(l => {
   if (l.type === 'receita' && l.receivedAmount !== undefined) return {...l, date:l.settlementDate||l.date, amount:l.receivedAmount, status:'Pago' as const};
   if (l.type !== 'custo_realizado') return l.type==='receita'?{...l,date:l.settlementDate||l.date}:l;
@@ -101,15 +115,16 @@ export function financialMovementRows(obra:Obra, imported:FinancialRow[]):Moveme
  const visible = new Set(paid.map(r=>r.manualId));
  const result:MovementRow[] = imported.map(r=>({...r,status:'Pago'}));
  const norm=(s:string)=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
- for(const entry of obra.lancamentos.filter(l=>l.type==='custo_realizado' && ['Pago','Pendente'].includes(l.status))){
+ for(const entry of obra.lancamentos.filter(l=>l.type==='custo_realizado' && ['Pago','Pendente'].includes(l.status) && !isObsoleteGerPayrollEntry(obra.id,l))){
   if(visible.has(entry.id)) continue;
-  if(entry.status==='Pago'){
+  const provision=isTaxProvisionEntry(entry);
+  if(entry.status==='Pago'&&!provision){
    const match=result.find(r=>!r.manualId && Math.round(r.debito*100)===Math.round(entry.amount*100) && ((norm(entry.documentNumber)&&norm(entry.documentNumber)===norm(r.documento))||(norm(entry.supplierOrClient)&&norm(entry.supplierOrClient)===norm(r.contraparte)&&(entry.settlementDate||entry.date)===r.data_baixa)));
    if(match){match.manualId=entry.id;continue;}
    if(entry.amount!==0) continue;
   }
   const nature=resolveCashCostNature(obra,entry.costCategory||obra.costCenters.find(c=>c.id===entry.costCenterId)?.category||'Geral');
-  result.push({id:'manual:'+entry.id,manualId:entry.id,status:entry.status==='Pago'?'Pago':'Pendente',pendingAmount:entry.status==='Pendente'?entry.amount:0,data_baixa:entry.status==='Pago'?(entry.settlementDate||entry.date):(entry.dueDate||entry.date),vencimento:entry.dueDate||null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
+  result.push({id:'manual:'+entry.id,manualId:entry.id,status:!provision&&entry.status==='Pago'?'Pago':'Pendente',pendingAmount:provision||entry.status==='Pendente'?entry.amount:0,data_baixa:provision?(entry.competenceDate||entry.date):entry.status==='Pago'?(entry.settlementDate||entry.date):(entry.dueDate||entry.date),vencimento:entry.dueDate||null,contraparte:entry.supplierOrClient||entry.description,titulo_parcela:'',documento:entry.documentNumber||'',codigo_plano:'',plano_financeiro:'Lançamento manual',categoria_controladoria:nature,descricao_controladoria:entry.description,item_orcamento:nature,credito:0,debito:0,saldo_origem:null,pagina_pdf:null,linha_origem:0});
  }
  for (const e of obraFromCash(obra,imported,true).lancamentos) {
    if(e.type!=='receita'||e.id.startsWith('imported-cash:')||!e.amount)continue;
