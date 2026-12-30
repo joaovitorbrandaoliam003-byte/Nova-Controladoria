@@ -1553,3 +1553,20 @@ test('apenas a SV05 direciona fretes para Mobilização',()=>{
   }
   assert.equal(resolveCashCostNature(sv,'Transporte de Pessoal','2.01.03.07'),'Transporte de Pessoal');
 });
+
+
+test('provisão de impostos fica visível como reserva, sem desembolso ou custo a pagar', async () => {
+ const {obraFromCash,financialMovementRows}=await import('./cashProjection');
+ const {portfolioFinancialView}=await import('./portfolioFinancialView');
+ const provision={...sampleProfitObra.lancamentos[0],id:'reserve-tax-test',type:'custo_realizado' as const,date:'2026-01-31',competenceDate:'2026-01-31',supplierOrClient:'Provisão de Impostos',description:'Provisão de impostos — Encargos sobre férias e 13º',documentNumber:'PROV. IMPOSTOS / FPG 26.01 / MOD / GER',amount:100,status:'Pago' as const};
+ for(const status of ['Pago','Pendente'] as const) {
+  const obra={...sampleProfitObra,lancamentos:[{...provision,status}]};
+  assert.equal(obraFromCash(obra,[]).lancamentos.length,0);
+  const rows=financialMovementRows(obra,[]);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].debito,0);
+  assert.equal(rows[0].pendingAmount,100);
+  assert.equal(rows[0].status,'Pendente');
+  assert.equal(portfolioFinancialView(obra,[],[],true).reportingPendingCosts?.length,0);
+ }
+});
